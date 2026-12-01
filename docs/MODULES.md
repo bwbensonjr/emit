@@ -1341,6 +1341,14 @@ This is Modules v0:
   the REPL retain full units so later execution or imports can use any binding. See
   [`docs/PERFORMANCE.md` P10](PERFORMANCE.md#p10--a-library-another-unit-imports-is-never-tree-shaken-the-substrate-ships-whole)
   for the implementation outcome and historical measurements.
+- **A library procedure takes any number of fixed parameters**, as a program's does. Library and
+  REPL units share one closure calling convention with eight positional argument slots, so a
+  procedure with more than eight fixed parameters receives the rest through the call's overflow
+  vector. That costs such calls one small allocation, as a call to a variadic procedure already
+  pays; calls with eight or fewer arguments are unchanged. See
+  [`docs/PERFORMANCE.md` P27](PERFORMANCE.md#p27--a-call-with-more-than-eight-arguments-to-a-library-procedure-allocates).
+  Before 0.15.0 such a library failed to load with `definition arity exceeds REPL max (8)`
+  (issue #215).
 - **An `include` produced by a macro template resolves against the importing unit's home**, not
   the file the template came from, because a rebuilt form carries no record of where it was
   written. An include written in a file, at any depth, resolves beside that file.

@@ -84,6 +84,7 @@ extern "C" {
   // Runtime REPL channel + value accessors (src/runtime/runtime.c).
   void rt_repl_set(intptr_t mode, const char *bytes, intptr_t len);
   void rt_set_command_line(int argc, const char *const *argv);
+  int rt_run_on_big_stack(int (*body)(int, char **), int argc, char **argv);
   intptr_t rt_fixnum_value(intptr_t v);
   intptr_t rt_is_pair_value(intptr_t v);
   intptr_t rt_is_symbol_value(intptr_t v);
@@ -4875,7 +4876,7 @@ static bool usage_for_verb(const std::string &verb, std::ostream &os) {
   return true;
 }
 
-int main(int argc, char **argv) {
+static int emit_main(int argc, char **argv) {
   g_argv0 = argc > 0 ? argv[0] : "emit";
   init_verbosity();
   if (argc < 2) {
@@ -4916,3 +4917,9 @@ int main(int argc, char **argv) {
   usage(std::cerr);
   return 2;
 }
+
+// Every command runs on the runtime's large Scheme stack (change:
+// fix-arity-stack-and-scheme-time, design D2): the compiler, a JIT-run program, and the
+// REPL all execute Scheme, and a built executable enters through the same function, so
+// `emit run` reaches the same recursion depth as the program it delivers.
+int main(int argc, char **argv) { return rt_run_on_big_stack(emit_main, argc, argv); }

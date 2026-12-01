@@ -100,6 +100,16 @@ for command in run build; do
     ok "installed $command resolves SRFI 132 and its SRFI 27 dependency from the install"
   else bad "installed $command of SRFI 132"; cat "$TMP/sort-$command.err"; fi
 done
+# (scheme time) is an ordinary standard library, so the install's lib root provides it
+# (time-library spec, issue #217).
+printf '%s\n' '(import (scheme base) (scheme write) (scheme time))' \
+  '(write (list (exact-integer? (current-jiffy)) (inexact? (current-second)) (jiffies-per-second)))' \
+  > timing.scm
+if got="$(EMIT_VERBOSITY=verbose "$EMIT" run timing.scm 2>"$TMP/time.err")" && \
+   [ "$got" = '(#t #t 1000000000)' ] && \
+   grep -Fq "resolve library (scheme time) -> $PREFIX_REAL/share/emit/lib/scheme/time.sld" "$TMP/time.err"; then
+  ok "installed run resolves (scheme time) from the install"
+else bad "installed (scheme time) => ${got:-}"; cat "$TMP/time.err"; fi
 printf '%s\n' '(define-library (installed-check) (import (scheme base) (srfi 2) (srfi 8)) (export answer) (begin (define answer (and-let* ((x 3)) (receive (a b) (values x 4) (+ a b))))))' > installed-check.sld
 if "$EMIT" lib installed-check.sld -o artifacts >"$TMP/lib.out" 2>"$TMP/lib.err" && \
    [ -s artifacts/installed-check.ll ] && [ -s artifacts/installed-check.exports ] && \

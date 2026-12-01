@@ -111,8 +111,8 @@ done
 # SRFI 132's pinned test program has its own harness, not SRFI 64: a failed check prints
 # "Error: test failed: NAME" and carries on, and the program ends by printing "Done.".  It
 # passes when the process exits 0, prints "Done.", and prints no "Error:" line.  It cannot
-# run unmodified (two libraries and a program in one file, two rational literals, a
-# (scheme time) import for disabled benchmarks, one binding Larceny supplies), so
+# run unmodified (two libraries and a program in one file, two rational literals, one
+# binding Larceny supplies), so
 # test/snow/srfi-132-split.py derives the runnable files from the pinned bytes each time,
 # with its assertions untouched; see test/snow/README.md.
 srfi132_ok () { # stem

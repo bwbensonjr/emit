@@ -772,6 +772,19 @@
 #     numbering.  scheme.base 704,267 -> 718,979 bytes (+14,712) per demo, scheme.read
 #     39,502 -> 47,454 (+7,952); aggregate capture 94,138,812 -> 95,353,148 bytes.
 #     lib/srfi/132 adds no demo.
+#   fix-arity-stack-and-scheme-time (#215, #216, #217) -- two new internal ops for
+#     (scheme time) add `declare i64 @rt_current_jiffy()` and `@rt_current_second()` to
+#     every module header, and `%append2`, `append` and `list-copy` become iterative.  A
+#     capture from a build/emit made in a detached worktree of main f5dbe6a reproduces all
+#     82 committed hashes.  Against the regenerated tree, with those two declare lines
+#     removed, all 168 units other than scheme.base are byte-identical (every program
+#     module, emit.internal, and the other dependencies).  In scheme.base, comparing
+#     function bodies as multisets with digit suffixes normalized, exactly four bodies
+#     change (`%append2`, `append`, append's minimum entry, `list-copy`) and three anonymous
+#     code_N bodies arrive -- the three named-let loops the rewrite introduces; nothing
+#     else moves.  The fixed-parameter overflow binding (#215) emits nothing for a
+#     procedure within K = 8, so no demo shows it.  scheme.base 718,979 -> 720,405 bytes
+#     (+1,426) per demo; aggregate capture 95,353,148 -> 95,481,000 bytes.
 #
 # Needs an LLVM discoverable via llvm-config + libgc (to link build/emit); no Chez.  Run from anywhere.
 set -u

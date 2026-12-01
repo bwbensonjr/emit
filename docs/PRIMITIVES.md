@@ -539,6 +539,46 @@ because it links `runtime.c` without `-ffunction-sections`/`--gc-sections`. Reco
 
 ---
 
+## The Scheme stack and the clock ops (change: `fix-arity-stack-and-scheme-time`)
+
+**Scheme runs on a stack the runtime maps itself**, not on the process main thread.
+`rt_run_on_big_stack` in `src/runtime/runtime.c` reserves `EMIT_STACK_SIZE` megabytes (default
+1024), makes its lowest page a `PROT_NONE` guard, and runs the program on a libgc-registered
+thread with that stack. The standalone `main`, the `schemec` filter `main`, and the `emit` host's
+`main` (`src/emit.cpp`) all go through it, so `emit run`, `emit repl`, the compiler, and a built
+executable reach the same depth. A non-tail frame is about 64 bytes, so the default holds roughly
+16 million frames; the reservation is not committed until the stack grows into it. This replaces
+the 8 MB main-thread stack, which overflowed near 130,000 frames with a bare SIGSEGV (issue #216).
+
+| `EMIT_STACK_SIZE` | effect |
+|---|---|
+| unset | 1024 MB |
+| a positive whole number | that many megabytes, up to 1048576 |
+| anything else (`0`, `-5`, `512M`, `big`) | `emit: invalid EMIT_STACK_SIZE ...` on stderr, exit 2, before any Scheme runs |
+
+If the reservation itself fails (strict overcommit, `ulimit -v`), the runtime warns once and runs on
+the default stack.
+
+**Stack exhaustion is a diagnostic, not a condition.** A fault in the guard page is handled on an
+alternate signal stack: it prints `emit: stack overflow (stack size N MB; set EMIT_STACK_SIZE to
+raise it)`, flushes stdout, and exits 1, the status of an uncaught runtime trap. It is not
+delivered to `guard` or `with-exception-handler`, and an `emit repl` session ends with it, because
+a handler cannot run on an exhausted stack and unwinding out of a fault inside libgc's allocator
+would leave its lock held. Any other fault goes to the handler installed before, so a real crash
+still crashes.
+
+```sh
+EMIT_STACK_SIZE=4096 build/emit run deep.scm   # 4 GB of stack for this run
+```
+
+**`%current-jiffy` and `%current-second`** are permanently internal ops behind `(scheme time)`
+(`lib/scheme/time.sld`). `rt_current_jiffy` returns `CLOCK_MONOTONIC` in nanoseconds as a fixnum,
+which covers about 36 years of uptime; `rt_current_second` returns `CLOCK_REALTIME` as a flonum of
+POSIX seconds (R7RS specifies TAI; POSIX time is the common approximation). Only the library calls
+them, so they landed with one regeneration (see "Adding a permanently-internal `%`-op").
+
+---
+
 ## Known limitation — shadowed n-ary folding ops (task 4.3, deferred)
 
 The n-ary → binary reduction for the folding ops (`+ - * = < string-append`) is done by the

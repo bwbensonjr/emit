@@ -500,6 +500,7 @@
     (%no-prelude? "rt_no_prelude_p") (%command-line "rt_command_line")
     (%get-environment-variable "rt_get_environment_variable")
     (%get-environment-variables "rt_get_environment_variables")
+    (%current-jiffy "rt_current_jiffy") (%current-second "rt_current_second")
     (%process-exit "rt_process_exit")
     (%process-emergency-exit "rt_process_emergency_exit") (%dump-level "rt_dump_level")
     (%stderr-write "rt_stderr_write") (repl-mode "rt_repl_mode")
@@ -1509,6 +1510,8 @@
     "declare i64 @rt_command_line()\n"
     "declare i64 @rt_get_environment_variable(i64)\n"
     "declare i64 @rt_get_environment_variables()\n"
+    "declare i64 @rt_current_jiffy()\n"
+    "declare i64 @rt_current_second()\n"
     "declare i64 @rt_process_exit(i64)\n"
     "declare i64 @rt_process_emergency_exit(i64)\n"
     "declare i64 @rt_list_length(i64)\n"
@@ -1590,6 +1593,18 @@
                           ", ptr %overflow)"))
     r))
 
+;; Operand for fixed parameter I under pinned arity K: its positional slot, or a
+;; load from the overflow vector for a parameter past K.
+(define (emit-fixed-param i k)
+  (if (< i k)
+      (string-append "%a" (number->string i))
+      (let* ([g (fresh-temp)] [v (fresh-temp)])
+        (emit! (string-append g
+                              " = getelementptr i64, ptr %overflow, i64 "
+                              (number->string (- i k))))
+        (emit! (string-append v " = load i64, ptr " g))
+        v)))
+
 ;; Emit one callable entry for a lifted body.  MINIMUM? selects the exact-minimum
 ;; entry for a variadic procedure: the lowering proof supplies the
 ;; accepted argc, and the rest binding is therefore the empty list without a
@@ -1604,16 +1619,21 @@
              (append
                (list "i64 %self" "i64 %argc")
                (map (lambda (i) (string-append "i64 %a" (number->string i))) (iota k))
-               (list "ptr %overflow")))]
-         [env0 (map (lambda (p i) (cons p (string-append "%a" (number->string i))))
-                    fixed
-                    (iota f))])
+               (list "ptr %overflow")))])
     (start-bb "entry")
     (unless minimum? (emit-arity-check f rest))
-    (let ([env (if rest
-                   (cons (cons rest (if minimum? "2" (emit-build-rest f k))) env0)
-                   env0)]
-          [saved-fset *fset*])
+    ;; Fixed parameter i < K arrives in slot %a<i>; one at i >= K arrives in the
+    ;; caller's heap overflow vector at index i-K (issue #215).  The arity check above
+    ;; (or the minimum entry's static proof) guarantees argc >= f, so the vector is
+    ;; non-null and long enough whenever a load runs, and loading here, before any
+    ;; call, keeps the values safe from a later tail call reusing the slots.  let*:
+    ;; these loads and the rest-list build both emit, so their order is fixed.
+    (let* ([ops (map-lr (lambda (i) (emit-fixed-param i k)) (iota f))]
+           [env0 (map cons fixed ops)]
+           [env (if rest
+                    (cons (cons rest (if minimum? "2" (emit-build-rest f k))) env0)
+                    env0)]
+           [saved-fset *fset*])
       ;; flonum-stable params of THIS code block drive f64 region selection in
       ;; its body (change: flonum-unboxing).  Empty for flonum-free code, so
       ;; emission is unchanged there.  Save/restore keeps each def independent.
@@ -1809,20 +1829,6 @@
                                ")\n"))
               labels)))
 
-(define (repl-check-arity prog) ; enforce the pinned K (design D6)
-  (match prog
-    [(program ,cdefs ,entry)
-      (for-each (lambda (d)
-                  (match d
-                    [(code ,l ,self ,fixed ,rest ,body)
-                      (when (> (length fixed) repl-arity)
-                        (error 'emit
-                               (string-append "definition arity exceeds REPL max ("
-                                              (number->string repl-arity)
-                                              ")")
-                               l))]))
-                cdefs)]))
-
 (define (emit-named-entry entry name) ; ccc thunk @name returning the value
   (set! emit-lines '())
   (set! current-bb "entry")
@@ -1850,7 +1856,6 @@
   (reset-emit!)
   (reset-symbols!)
   (set! *arity* repl-arity)
-  (for-each repl-check-arity progs)
   (let loop ([ps progs]
              [n 1]
              [bodies '()]
@@ -1927,7 +1932,6 @@
   (reset-emit!)
   (reset-symbols!)
   (set! *arity* repl-arity)
-  (repl-check-arity prog)
   (let* ([prior (if (pair? opt) (car opt) '())]
          [defd+refd (repl-scan-globals prog)]
          [defd (diff (car defd+refd) prior)] ; slots THIS form introduces
@@ -2046,7 +2050,6 @@
   (set! *emit-owned-globals*
     (apply append (map (lambda (p) (car (repl-scan-globals p))) progs)))
   (set! *arity* repl-arity)
-  (for-each repl-check-arity progs)
   (let ([qop (lambda (nm)
                (string-append "@\"" (mangle library-name nm) "\""))]) ; @-operand
     (let loop ([ps progs]
