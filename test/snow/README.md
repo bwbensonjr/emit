@@ -116,7 +116,19 @@ Artifacts are native-only; Chez parity outputs remain separate legacy units.
 
 The implementation units are unmodified from their archives. The two added package directories contain verbatim package metadata and upstream tests. The MIT notices remain in the implementation sources.
 
-`sources.sha256` guards the fourteen pinned source, metadata, and test files.
+### SRFI 132
+
+No snow-fort package provides SRFI 132. The reference implementation was downloaded
+2026-12-01 from the SRFI repository,
+`https://github.com/scheme-requests-for-implementation/srfi-132`, at commit
+`3e94af40ac389bb9dfd020e3f47728a470d61ec3` (2026-04-12). `packages/srfi-132-3e94af4/`
+holds its complete `sorting/` directory and its `README.org` byte for byte. Each file was
+checked against its git blob hash at that commit. The code is Olin Shivers' SRFI 32
+reference as adapted by John Cowan, and the test program is William D Clinger's. Shivers'
+notice ("You may do as you please with this code, as long as you do not delete this
+notice") heads each implementation file. The test program and the repository are MIT.
+
+`sources.sha256` guards the pinned source, metadata, and test files.
 The acceptance runner checks it before compiling; run `shasum -a 256 -c sources.sha256`
 from this directory to verify the same guard independently.
 
@@ -136,3 +148,36 @@ copies, applies the port patch in a temporary directory, and compares all four
 SRFI 64 implementation files. Regenerate the patch using `diff -u` with labels
 `a/srfi/64.sld`/`b/srfi/64.sld` and `a/srfi/64.scm`/`b/srfi/64.scm` against
 `packages/srfi-64-0.1.7/srfi/` and the repository's `lib/srfi/`.
+
+The SRFI 132 port is reproduced the same way, from a layout the test builds itself, because the
+reference ships no `srfi/` tree: `sorting/132.sld` becomes `srfi/132.sld`, and the eleven included
+implementation files become `srfi/132/*.scm`. `merge.scm` and `sortfaster.scm` serve only the
+reference's `(rnrs sorting)` branch and are not shipped. The test also fails if `lib/srfi/132/`
+gains or loses a file. To regenerate `srfi-132-emit.patch`, lay out the pristine and shipped files
+that way under `a/` and `b/`, then concatenate `diff -u --label a/srfi/PATH --label b/srfi/PATH`
+for `132.sld` and each `132/*.scm`, in that order.
+
+### SRFI 132 acceptance
+
+The pinned `srfi-132-test.sps` can't run as one file under Emit, so `srfi-132-split.py` derives
+the runnable files from the pinned bytes on every run, and `test/srfi-upstream-tests.sh` runs the
+result on `emit run`, `emit build`, `emit repl`, and the Chez driver. These are all the changes:
+
+- `(local olin)` and `(local benchmarking)` move verbatim into a temporary library root, one
+  library per file. Olin's includes point at the shipped `lib/srfi/132/` files, so his
+  randomized checks exercise the port.
+- The exact rationals `23/2` (an expected median) and `1/20` (a benchmark constant) become
+  `(/ 23 2)` and `(/ 1 20)`, because Emit's reader has no rational literals. Any other rational
+  literal fails the split.
+- A test-only `(scheme time)` stub raises on every call (Emit lacks the library, issue #217). Only the benchmarks, which upstream
+  disables, import it.
+- `(define vector-copy r7rs-vector-copy)` is added after upstream's "These definitions avoid
+  having to change Olin's code" comment. The program excludes `vector-copy` from
+  `(scheme base)` but calls it, which works under Larceny's global environment and nowhere
+  stricter.
+
+The harness prints `Error: test failed: NAME` and carries on, so the suite requires exit 0,
+`Done.`, and no `Error:` line. A control injects one failing check and must be rejected. Two
+known limits of the upstream checks motivated `test/srfi-132-tests.sh`: they sort only random
+vectors of up to 4,096 elements, so they pass with the reference's quadratic descending-input
+merge sort restored, and their merge ties use plain integers, so they can't observe stability.

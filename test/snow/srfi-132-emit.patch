@@ -1,0 +1,338 @@
+--- a/srfi/132.sld
++++ b/srfi/132.sld
+@@ -1,99 +1,38 @@
+-;;; If the (rnrs sorting) library is available, its sorting procedures
+-;;; are likely to be faster than the procedures defined by the SRFI 132
+-;;; reference implementation.  To use the (rnrs sorting) library if it
+-;;; is available, uncomment the following library definition.
+-
+-#;
+-(define-library (srfi 132 use-r6rs-sorting))
+-
+-(define-library (srfi 132 sorting)
+-
+-  (export list-sorted?               vector-sorted?
+-          list-sort                  vector-sort
+-          list-stable-sort           vector-stable-sort
+-          list-sort!                 vector-sort!
+-          list-stable-sort!          vector-stable-sort!
+-          list-merge                 vector-merge
+-          list-merge!                vector-merge!
+-          list-delete-neighbor-dups  vector-delete-neighbor-dups
+-          list-delete-neighbor-dups! vector-delete-neighbor-dups!
+-          vector-find-median         vector-find-median!
+-          vector-select!             vector-separate!
+-          )
+-
+-  (import (except (scheme base) vector-copy vector-copy!)
+-          (rename (only (scheme base) vector-copy vector-copy! vector-fill!)
+-                  (vector-copy  r7rs-vector-copy)
+-                  (vector-copy! r7rs-vector-copy!)
+-                  (vector-fill! r7rs-vector-fill!))
+-          (scheme cxr)
+-          (only (srfi 27) random-integer))
+-
+-  (cond-expand
+-
+-   ((and (library (srfi 132 use-r6rs-sorting))
+-         (library (rnrs sorting)))
+-    (import (rename (rnrs sorting)
+-                    (list-sort    r6rs-list-sort)
+-                    (vector-sort  r6rs-vector-sort)
+-                    (vector-sort! r6rs-vector-sort!))))
+-   (else))
+-
+-  (cond-expand
+-   ((library (rnrs base))
+-    (import (only (rnrs base) assert)))
+-   (else
+-    (begin
+-     (define (assert x)
+-       (if (not x)
+-           (error "assertion failure"))))))
+-
+-  ;; If the (srfi 132 use-r6rs-sorting) library is defined above,
+-  ;; we'll use the (rnrs sorting) library for all sorting and trim
+-  ;; Olin's reference implementation to remove unnecessary code.
+-  ;; The merge.scm file, for example, extracts the list-merge,
+-  ;; list-merge!, vector-merge, and vector-merge! procedures from
+-  ;; Olin's lmsort.scm and vmsort.scm files.
+-
+-  (cond-expand
+-
+-   ((and (library (srfi 132 use-r6rs-sorting))
+-         (library (rnrs sorting)))
+-    (include "merge.scm")
+-    (include "delndups.scm")     ; list-delete-neighbor-dups etc
+-    (include "sortp.scm")        ; list-sorted?, vector-sorted?
+-    (include "vector-util.scm")
+-    (include "sortfaster.scm"))
+-
+-   (else
+-    (include "delndups.scm")     ; list-delete-neighbor-dups etc
+-    (include "lmsort.scm")       ; list-merge, list-merge!
+-    (include "sortp.scm")        ; list-sorted?, vector-sorted?
+-    (include "vector-util.scm")
+-    (include "vhsort.scm")
+-    (include "visort.scm")
+-    (include "vmsort.scm")       ; vector-merge, vector-merge!
+-    (include "vqsort2.scm")
+-    (include "vqsort3.scm")
+-    (include "sort.scm")))
+-
+-  (include "select.scm")
+-
+-  )
+-
++;;; Emit port of the SRFI 132 reference implementation at srfi-132 commit 3e94af4; see
++;;; lib/srfi/README.md and test/snow/README.md.
++;;;
++;;; The reference 132.sld defines (srfi 132 sorting) and (srfi 132) in one file, and Emit
++;;; requires exactly one define-library per file, so this single library replaces both.
++;;; Its body is the reference's portable (else) branch.  The (rnrs sorting) fast path and
++;;; its merge.scm and sortfaster.scm are not shipped: Emit has no R6RS libraries.
+ (define-library (srfi 132)
+-
+-  (export list-sorted?               vector-sorted?
+-          list-sort                  vector-sort
+-          list-stable-sort           vector-stable-sort
+-          list-sort!                 vector-sort!
+-          list-stable-sort!          vector-stable-sort!
+-          list-merge                 vector-merge
+-          list-merge!                vector-merge!
+-          list-delete-neighbor-dups  vector-delete-neighbor-dups
+-          list-delete-neighbor-dups! vector-delete-neighbor-dups!
+-          vector-find-median         vector-find-median!
+-          vector-select!             vector-separate!
+-          )
+-
+-  (import (srfi 132 sorting)))
++  (export
++    list-sorted? vector-sorted? list-sort vector-sort list-stable-sort
++    vector-stable-sort list-sort! vector-sort! list-stable-sort! vector-stable-sort!
++    list-merge vector-merge list-merge! vector-merge! list-delete-neighbor-dups
++    vector-delete-neighbor-dups list-delete-neighbor-dups! vector-delete-neighbor-dups!
++    vector-find-median vector-find-median! vector-select! vector-separate!)
++  (import
++    (except (scheme base) vector-copy vector-copy!)
++    (rename (only (scheme base) vector-copy vector-copy! vector-fill!)
++            (vector-copy r7rs-vector-copy)
++            (vector-copy! r7rs-vector-copy!)
++            (vector-fill! r7rs-vector-fill!))
++    (scheme cxr)
++    (only (srfi 27) random-integer))
++  (begin (define (assert x) (if (not x) (error "assertion failure"))))
++  ;; list-delete-neighbor-dups etc
++  (include "132/delndups.scm")
++  ;; list-merge, list-merge!
++  (include "132/lmsort.scm")
++  ;; list-sorted?, vector-sorted?
++  (include "132/sortp.scm")
++  (include "132/vector-util.scm")
++  (include "132/vhsort.scm")
++  (include "132/visort.scm")
++  ;; vector-merge, vector-merge!
++  (include "132/vmsort.scm")
++  (include "132/vqsort2.scm")
++  (include "132/vqsort3.scm")
++  (include "132/sort.scm")
++  (include "132/select.scm"))
+--- a/srfi/132/delndups.scm
++++ b/srfi/132/delndups.scm
+@@ -60,22 +60,28 @@
+ ;;; This version tries to use cons cells from input by sharing longest
+ ;;; common tail between input & output. Still needs N stack frames, for ans
+ ;;; of length N.
++;;; Emit port: the version above recursed once per output element, which
++;;; overflows Emit's stack on long lists (issue #216).  This loop makes the same
++;;; comparisons in the same order and returns the same shape -- LIS itself when
++;;; nothing is deleted, otherwise fresh pairs up to the last deletion followed by
++;;; the input's shared tail -- in constant stack.  CUT is the last fresh pair
++;;; before the most recent deletion and SHARE the input tail after it; the fresh
++;;; pairs built past CUT are dropped when CUT is pointed at SHARE.
+ (define (list-delete-neighbor-dups = lis)
+   (if (pair? lis)
+-      (let* ((x0 (car lis))
+-	     (xs (cdr lis))
+-	     (ans (let recur ((x0 x0) (xs xs))
+-		    (if (pair? xs)
+-			(let ((x1  (car xs))
+-			      (x2+ (cdr xs)))
+-			  (if (= x0 x1)
+-			      (recur x0 x2+)
+-			      (let ((ans-tail (recur x1 x2+)))
+-				(if (eq? ans-tail x2+) xs
+-				    (cons x1 ans-tail)))))
+-			xs))))
+-	(if (eq? ans xs) lis (cons x0 ans)))
+-
++      (let ((head (cons (car lis) '())))
++	(let lp ((tail head) (x0 (car lis)) (xs (cdr lis)) (cut #f) (share '()))
++	  (if (pair? xs)
++	      (let ((x1  (car xs))
++		    (x2+ (cdr xs)))
++		(if (= x0 x1)
++		    (lp tail x0 x2+ tail x2+)
++		    (let ((cell (cons x1 '())))
++		      (set-cdr! tail cell)
++		      (lp cell x1 x2+ cut share))))
++	      (if cut
++		  (begin (set-cdr! cut share) head)
++		  lis))))
+       lis))
+ 
+ ;;; LIST-DELETE-NEIGHBOR-DUPS!
+@@ -113,19 +119,24 @@
+    (lambda () (vector-start+end v maybe-start+end))
+    (lambda (start end)
+      (if (< start end)
+-	 (let* ((x (vector-ref v start))
+-		(ans (let recur ((x x) (i start) (j 1))
+-		       (if (< i end)
+-			   (let ((y (vector-ref v i))
+-				 (nexti (+ i 1)))
+-			     (if (elt= x y)
+-				 (recur x nexti j)
+-				 (let ((ansvec (recur y nexti (+ j 1))))
+-				   (vector-set! ansvec j y)
+-				   ansvec)))
+-			   (make-vector j)))))
+-	   (vector-set! ans 0 x)
+-	   ans)
++	 ;; Emit port: the reference recursed once per surviving element, which
++	 ;; overflows Emit's stack on long vectors (issue #216).  This loop makes the
++	 ;; same comparisons, collects the survivors in reverse, and fills the answer
++	 ;; vector from its end, in constant stack.
++	 (let lp ((x (vector-ref v start)) (i start) (j 1)
++		  (kept (list (vector-ref v start))))
++	   (if (< i end)
++	       (let ((y (vector-ref v i))
++		     (nexti (+ i 1)))
++		 (if (elt= x y)
++		     (lp x nexti j kept)
++		     (lp y nexti (+ j 1) (cons y kept))))
++	       (let ((ans (make-vector j)))
++		 (let fill ((k (- j 1)) (kept kept))
++		   (if (>= k 0)
++		       (begin (vector-set! ans k (car kept))
++			      (fill (- k 1) (cdr kept)))))
++		 ans)))
+ 	 '#()))))
+ 
+ 
+--- a/srfi/132/lmsort.scm
++++ b/srfi/132/lmsort.scm
+@@ -85,19 +85,20 @@
+   ;; (merge a b) -> list
+   ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+   ;; List merge -- stably merge lists A (length > 0) & B (length > 0).
+-  ;; This version requires up to |a|+|b| stack frames.
++  ;; Emit port: the reference recursed once per output element, which overflows
++  ;; Emit's stack on long lists (issue #216).  This loop builds the same fresh
++  ;; pairs front to back and shares the leftover tail, in constant stack.
+   (define (merge a b)
+-    (let recur ((x (car a)) (a a)
+-		(y (car b)) (b b))
+-      (if (elt< y x)
+-	  (cons y (let ((b (cdr b)))
+-		    (if (pair? b)
+-			(recur x a (car b) b)
+-			a)))
+-	  (cons x (let ((a (cdr a)))
+-		    (if (pair? a)
+-			(recur (car a) a y b)
+-			b))))))
++    (let ((head (cons #f '())))
++      (let lp ((tail head) (x (car a)) (a a) (y (car b)) (b b))
++	(if (elt< y x)
++	    (let ((cell (cons y '())) (b (cdr b)))
++	      (set-cdr! tail cell)
++	      (if (pair? b) (lp cell x a (car b) b) (set-cdr! cell a)))
++	    (let ((cell (cons x '())) (a (cdr a)))
++	      (set-cdr! tail cell)
++	      (if (pair? a) (lp cell (car a) a y b) (set-cdr! cell b)))))
++      (cdr head)))
+ 
+   ;; (grow s ls ls2 u lw) -> [a la unused]
+   ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+@@ -284,24 +285,26 @@
+ ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+ ;;; These two merge procedures are stable -- ties favor list A.
+ 
++;;; Emit port: iterative, in constant stack, where the reference recursed once
++;;; per output element (issue #216).  It allocates the same fresh pairs and
++;;; shares the same leftover tail.
+ (define (list-merge < a b)
+   (cond ((not (pair? a)) b)
+ 	((not (pair? b)) a)
+-	(else (let recur ((x (car a)) (a a)	; A is a pair; X = (CAR A).
+-			  (y (car b)) (b b))	; B is a pair; Y = (CAR B).
+-		(if (< y x)
++	(else (let ((head (cons #f '())))
++		(let lp ((tail head)
++			 (x (car a)) (a a)	; A is a pair; X = (CAR A).
++			 (y (car b)) (b b))	; B is a pair; Y = (CAR B).
++		  (if (< y x)
++		      (let ((cell (cons y '())) (b (cdr b)))
++			(set-cdr! tail cell)
++			(if (pair? b) (lp cell x a (car b) b) (set-cdr! cell a)))
++		      (let ((cell (cons x '())) (a (cdr a)))
++			(set-cdr! tail cell)
++			(if (pair? a) (lp cell (car a) a y b) (set-cdr! cell b)))))
++		(cdr head)))))
+ 
+-		    (let ((b (cdr b)))
+-		      (if (pair? b)
+-			  (cons y (recur x a (car b) b))
+-			  (cons y a)))
+ 
+-		    (let ((a (cdr a)))
+-		      (if (pair? a)
+-			  (cons x (recur (car a) a y b))
+-			  (cons x b))))))))
+-
+-
+ ;;; This destructive merge does as few SET-CDR!s as it can -- for example, if
+ ;;; the list is already sorted, it does no SET-CDR!s at all. It is also
+ ;;; iterative, running in constant stack.
+--- a/srfi/132/vmsort.scm
++++ b/srfi/132/vmsort.scm
+@@ -56,7 +56,11 @@
+ ;;; safely convert this procedure to use unsafe ops -- which is why it isn't
+ ;;; exported. This will provide *huge* speedup.
+ 
+-(define (%vector-merge! elt< v v1 v2 start start1 end1 start2 end2)
++;;; Emit port: START2 and END2 arrive as a trailing rest list, because an Emit library
++;;; procedure takes at most eight fixed parameters (issue #215).  The two callers above
++;;; are unchanged.  Restore the nine-parameter header once #215 is fixed.
++(define (%vector-merge! elt< v v1 v2 start start1 end1 . start2+end2)
++ (let ((start2 (car start2+end2)) (end2 (cadr start2+end2)))
+   (letrec ((vblit (lambda (fromv j i end) ; Blit FROMV[J,END) to V[I,?].
+ 		    (let lp ((j j) (i i))
+ 		      (vector-set! v i (vector-ref fromv j))
+@@ -81,7 +85,7 @@
+ 			  (vector-set! v i x)
+ 			  (if (< j end1)
+ 			      (lp i1 j (vector-ref v1 j) k y)
+-			      (vblit v2 k i1 end2))))))))))
++			      (vblit v2 k i1 end2)))))))))))
+ 
+ 
+ ;;; (vector-merge-sort  < v [start end temp]) -> vector
+@@ -195,9 +199,15 @@
+ 		      (v=v0? #t))
+ 	       (if (or (>= pfxlen want) (= pfxlen len))
+ 		   (values pfxlen v v=v0?)
++		   ;; Emit port: the reference tested (<= j pfxlen), which yields the
++		   ;; smallest power of 2 ABOVE pfxlen.  On descending input every nested
++		   ;; RECUR then asks for 2 again instead of halving, so recursion is N
++		   ;; deep and the sort is quadratic -- under any Scheme, and on Emit it
++		   ;; overflows the stack (issue #216).  Testing j*2, as lmsort.scm's GROW
++		   ;; does, computes the largest power of 2 <= pfxlen the comment promises.
+ 		   (let ((pfxlen2 (let lp ((j pfxlen2))
+ 				    (let ((j*2 (+ j j)))
+-				      (if (<= j pfxlen) (lp j*2) j))))
++				      (if (<= j*2 pfxlen) (lp j*2) j))))
+ 			 (tail-len (- len pfxlen)))
+ 		     ;; PFXLEN2 is now the largest power of 2 <= PFXLEN.
+ 		     ;; (Just think of it as being roughly PFXLEN.)

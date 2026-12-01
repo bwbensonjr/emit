@@ -29,3 +29,28 @@ known answers, pristine references, digests, and adaptation details live under
 `test/random-sources/`; the public API and replay contract are in
 `docs/RANDOM.md`. Source construction is deterministic and does not consume
 entropy. These sources are optional and are not cryptographic random generators.
+
+SRFI 132 (sort libraries) is an Emit port of the reference implementation at
+`https://github.com/scheme-requests-for-implementation/srfi-132`, commit
+`3e94af40ac389bb9dfd020e3f47728a470d61ec3`. That's Olin Shivers' SRFI 32 code as adapted by John
+Cowan and William D Clinger. No snow-fort package exists. `132-LICENSE.txt` gives the terms, and
+Shivers' notice stays in each implementation file. `(srfi 132)` imports `(srfi 27)` for its
+selection pivot. A `list-sort` program builds to 56,712 bytes, against 36,840 for the same
+program without the import. The source repository keeps the pristine reference, the patch that
+reproduces these files (`test/snow/srfi-132-emit.patch`), and acceptance details in `test/snow/`.
+There are four adaptations:
+
+- **One library.** The reference's `132.sld` defines `(srfi 132 sorting)` and `(srfi 132)` in one
+  file, and Emit takes one `define-library` per file. `132.sld` is the reference's portable
+  branch, including `132/*.scm`. The `(rnrs sorting)` fast path is not shipped.
+- **Arity** (issue #215). `%vector-merge!` takes its last two indices as a rest list, because an
+  Emit library procedure takes at most eight fixed parameters.
+- **Stack depth** (issue #216). `list-merge`, the merge inside `list-stable-sort`, and both
+  `*-delete-neighbor-dups` procedures loop instead of recursing once per element. They keep the
+  same comparisons, results, and tail sharing.
+- **An upstream bug.** The vector merge sort's power-of-two step was off by one. On descending
+  input it recursed N deep and ran in quadratic time on any Scheme, so `vector-stable-sort`
+  crashed on a million descending elements. The port fixes the test.
+
+Emit has no exact rationals, so `vector-find-median` on an even-length vector of integers
+returns the inexact mean, `2.5` where R7RS implementations with rationals give `5/2`.

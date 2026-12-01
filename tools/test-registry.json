@@ -2675,6 +2675,26 @@
       "legacy": []
     },
     {
+      "id": "srfi-132",
+      "label": "SRFI 132 known answers on run, REPL, and standalone",
+      "command": [
+        "bash",
+        "test/srfi-132-tests.sh"
+      ],
+      "profiles": [
+        "full"
+      ],
+      "categories": [
+        "library"
+      ],
+      "isolation": "workspace",
+      "chez": false,
+      "coverage": [
+        "srfi-132"
+      ],
+      "legacy": []
+    },
+    {
       "id": "srfi-27-install",
       "label": "Installed SRFI 27 closure and fixture package roots",
       "command": [

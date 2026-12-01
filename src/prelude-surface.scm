@@ -177,8 +177,8 @@
     ;; case-insensitive compare the non-finite tokens are matched with.
     rd-intraline rd-line-continuation rd-hex-digit? rd-char-hex rd-ci=?
     ;; port representation
-    %port-rtd-cell %port-rtd %make-port %check-input-port %check-output-port %port-buf
-    %port-at-eof? %stdout-port %stderr-port %stdin-port
+    %port-rtd-cell %port-rtd %make-port %check-input-port %input-port-arg
+    %check-output-port %port-buf %port-at-eof? %stdout-port %stderr-port %stdin-port
     ;; The two private TRANSFORMERS `guard` and `do` are written on top of (change:
     ;; library-body-macro-scope).  Macros can be exported now, so a transformer's
     ;; visibility is an ordinary question and this is where the answer goes -- the same
@@ -427,8 +427,10 @@
 ;;; (scheme base).  It is stateless, so the library that needs one defines its own -- here,
 ;;; a second private copy in (scheme read), resolving `error` and `input-port?` through its
 ;;; (scheme base) import.  (scheme file) needs no copy: it reaches %make-port in the
-;;; substrate and everything else in (scheme base).
-(define *port-guards-shared-with-read* '(%check-input-port))
+;;; substrate and everything else in (scheme base).  %input-port-arg, the optional-port
+;;; resolver every textual input procedure shares, raises for the same reason and is
+;;; copied for the same reason.
+(define *port-guards-shared-with-read* '(%check-input-port %input-port-arg))
 
 ;;; `rd-report` is the same story one layer up (change: reader-lexical-conformance).
 ;;; The reader's lexeme layer answers a sentinel because it cannot raise; rd-report is

@@ -180,6 +180,20 @@ because its source is installed. Libraries outside Emit itself, such as
 `(malt learner)`, live in the [emit-packages](https://github.com/bwbensonjr/emit-packages) collection, whose `lib/` is an
 ordinary library root, normally placed at the user library root described below.
 
+`(srfi 132)` provides the SRFI 132 sort library. Each procedure takes the comparison first:
+`list-sort`, `list-stable-sort`, `vector-sort`, `vector-stable-sort`, their `!` variants, the
+merges, `list-sorted?` and `vector-sorted?`, neighbor-duplicate deletion, and vector selection
+and median. It is an Emit port of the reference implementation. The port's adaptations and the
+inexact even-length median are listed in `lib/srfi/README.md`.
+
+```scheme
+(import (scheme base) (scheme write) (srfi 132))
+(write (list-sort < (list 3 1 2)))                        ; (1 2 3)
+(write (vector-sort < (vector 9 4 7 1 8) 1 4))            ; #(1 4 7)
+(write (list-stable-sort (lambda (a b) (< (abs a) (abs b)))
+                         (list 3 -1 1 -3 2)))             ; (-1 1 2 3 -3)
+```
+
 | Library | Pinned version | Upstream package assertions |
 |---|---|---|
 | SRFI 1 | 0.1.3 | 147 passes |
@@ -187,6 +201,7 @@ ordinary library root, normally placed at the user library root described below.
 | SRFI 8 | 0.1.2 | 2 passes |
 | SRFI 227 | 0.1.3 | 13 passes |
 | SRFI 64 Emit port | 0.1.7 | 47 passes, 2 upstream-declared expected failures |
+| SRFI 132 Emit port | commit `3e94af4` | upstream test program completes with no failed checks; 75 Emit known answers |
 
 The four target package suites execute unchanged through source-driven Chez and
 native run/build/REPL acceptance. Their runner checks exact counts and completion

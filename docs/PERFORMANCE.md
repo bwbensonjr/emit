@@ -40,6 +40,7 @@ speed items in this list.
 | [P23](#p23--the-repl-materializes-every-manifest-library-at-startup-imported-or-not) | The REPL materializes every manifest library at startup, imported or not | startup speed | **high** | low–med | `defer-manifest-library-init` (fix 1) | ☐ |
 | [P24](#p24--validation-repeats-setup-and-coverage-across-local-and-ci-runs) | Validation repeats setup and coverage across local and CI runs | developer feedback + CI build time | high | med | `streamline-build-and-test` | ☐ |
 | [P25](#p25-malt-object-traversal-and-writer-retention) | Malt object traversal and writer retention | speed + size | low | medium | `improve-writer-performance` (writer investigation; tensor work deferred) | pending |
+| [P26](#p26--an-explicit-port-costs-every-textual-input-call-a-rest-list) | An explicit port costs every textual input call a rest list | speed | low | med | — | ☐ |
 
 Legend — **Value**: benefit if fixed. **Cost**: rough implementation effort/risk. These are
 estimates to aid sequencing, not commitments.
@@ -2548,6 +2549,53 @@ one outermost context. Revisit it for a demonstrated callback-heavy application,
 with the existing depth, allocation, saved-handle, and unwind fixtures; do not
 reuse escaped invocation identities or treat fewer allocations as measured
 latency improvement.
+
+## P26 — An explicit port costs every textual input call a rest list
+
+**Status:** ☐ open (found implementing `add-srfi-132-and-default-input-port`, issue #214)
+
+**Symptom.** R7RS makes the port of `read-char`, `peek-char`, `read-line`, `read-string`, and
+`read` optional, so `src/prelude.scm` now defines each with a rest parameter
+(`(define (read-char . port) ...)`) resolved by the private `%input-port-arg`. Code that passes the
+port explicitly, which is every parser loop (pitch's reader calls `peek-char`/`read-char` per
+character), got slower per call, although its behavior is unchanged.
+
+**Measured cost.** A 10,000,000-iteration `read-char` loop over a 10 MB string port, built with
+`emit build`, macOS arm64, LLVM 23.1.4, five alternating runs each:
+
+| | real |
+|---|---|
+| explicit port, fixed arity (0.13.0) | **0.22 s** |
+| explicit port, rest parameter (this change) | **0.38 s** |
+| no port, `parameterize`d `current-input-port` (this change) | **0.35 s** |
+
+About **16 ns per call**, +73% on a loop that does nothing else. A control loop of `string-ref`
+over the same string measured 0.03 s under both compilers, so the delta is the procedure, not the
+toolchain. A user-level reproduction under one compiler isolates it: a fixed-arity procedure ran
+10M calls in 0.04 s, the same body behind a rest parameter in 0.21 s, and adding the
+`%input-port-arg` helper call 0.22 s. The cost is the rest list, not the helper.
+
+**Cause.** P9's `variadic-min-arity-fast-entry` makes a call at exactly the minimum arity bind the
+rest parameter to `()` without `rt_build_rest`. That is the port-less call, and its remaining
+cost is the helper call plus the parameter lookup in `(current-input-port)`. A call *above* the
+minimum, the explicit-port call, takes the ordinary entry, which builds and heap-allocates a
+one-pair rest list on every call. `case-lambda` does not help: `(scheme case-lambda)` is itself a
+`(lambda args ...)` plus `apply`, and it is not available where the prelude defines these.
+
+**Possible fix.** Give a variadic body a second specialized entry at *minimum + 1*, binding the
+rest parameter to a one-element list only if the body actually escapes it. More simply, give the
+compiler a native optional-parameter form (or a native multi-entry `case-lambda`), so a clause per
+arity is a direct entry with no list at all. Either one applies to every prelude procedure with a
+trailing optional argument (`number->string` from P9, the input procedures), not
+just these five. The integrable-primitive route the output side uses (`docs/PRIMITIVES.md`, "The
+I/O primitives") also works, but it moves pure-Scheme port logic into the runtime for one family of
+names.
+
+**Value:** low. Real input is dominated by what happens per character, not by the call. pitch
+reading a 100 KB file pays a few milliseconds of a run measured in tens of seconds. **Cost:** med,
+because it's a calling-convention addition and needs compiler regeneration.
+
+---
 
 ## Maintaining this file
 

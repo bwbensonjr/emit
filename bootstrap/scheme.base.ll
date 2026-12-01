@@ -260,24 +260,25 @@ declare {i64, i1} @llvm.smul.with.overflow.i64(i64, i64)
 @.str.lit.83 = private unnamed_addr constant [20 x i8] c"unrecognized syntax\00"
 @.str.lit.84 = private unnamed_addr constant [18 x i8] c"not an input port\00"
 @.str.lit.85 = private unnamed_addr constant [15 x i8] c"port is closed\00"
-@.str.lit.86 = private unnamed_addr constant [19 x i8] c"not an output port\00"
-@.str.lit.87 = private unnamed_addr constant [15 x i8] c"port is closed\00"
-@.str.sym.88 = private unnamed_addr constant [10 x i8] c"read-char\00"
-@.str.sym.89 = private unnamed_addr constant [10 x i8] c"peek-char\00"
-@.str.sym.90 = private unnamed_addr constant [10 x i8] c"read-line\00"
-@.str.sym.91 = private unnamed_addr constant [12 x i8] c"read-string\00"
-@.str.sym.92 = private unnamed_addr constant [19 x i8] c"open-output-string\00"
-@.str.lit.93 = private unnamed_addr constant [34 x i8] c"cannot open an output string port\00"
-@.str.sym.94 = private unnamed_addr constant [18 x i8] c"get-output-string\00"
-@.str.lit.95 = private unnamed_addr constant [19 x i8] c"not an output port\00"
-@.str.lit.96 = private unnamed_addr constant [18 x i8] c"not a string port\00"
-@.str.sym.97 = private unnamed_addr constant [18 x i8] c"flush-output-port\00"
-@.str.sym.98 = private unnamed_addr constant [11 x i8] c"close-port\00"
-@.str.lit.99 = private unnamed_addr constant [11 x i8] c"not a port\00"
-@.str.sym.100 = private unnamed_addr constant [17 x i8] c"close-input-port\00"
-@.str.lit.101 = private unnamed_addr constant [18 x i8] c"not an input port\00"
-@.str.sym.102 = private unnamed_addr constant [18 x i8] c"close-output-port\00"
-@.str.lit.103 = private unnamed_addr constant [19 x i8] c"not an output port\00"
+@.str.lit.86 = private unnamed_addr constant [19 x i8] c"too many arguments\00"
+@.str.lit.87 = private unnamed_addr constant [19 x i8] c"not an output port\00"
+@.str.lit.88 = private unnamed_addr constant [15 x i8] c"port is closed\00"
+@.str.sym.89 = private unnamed_addr constant [10 x i8] c"read-char\00"
+@.str.sym.90 = private unnamed_addr constant [10 x i8] c"peek-char\00"
+@.str.sym.91 = private unnamed_addr constant [10 x i8] c"read-line\00"
+@.str.sym.92 = private unnamed_addr constant [12 x i8] c"read-string\00"
+@.str.sym.93 = private unnamed_addr constant [19 x i8] c"open-output-string\00"
+@.str.lit.94 = private unnamed_addr constant [34 x i8] c"cannot open an output string port\00"
+@.str.sym.95 = private unnamed_addr constant [18 x i8] c"get-output-string\00"
+@.str.lit.96 = private unnamed_addr constant [19 x i8] c"not an output port\00"
+@.str.lit.97 = private unnamed_addr constant [18 x i8] c"not a string port\00"
+@.str.sym.98 = private unnamed_addr constant [18 x i8] c"flush-output-port\00"
+@.str.sym.99 = private unnamed_addr constant [11 x i8] c"close-port\00"
+@.str.lit.100 = private unnamed_addr constant [11 x i8] c"not a port\00"
+@.str.sym.101 = private unnamed_addr constant [17 x i8] c"close-input-port\00"
+@.str.lit.102 = private unnamed_addr constant [18 x i8] c"not an input port\00"
+@.str.sym.103 = private unnamed_addr constant [18 x i8] c"close-output-port\00"
+@.str.lit.104 = private unnamed_addr constant [19 x i8] c"not an output port\00"
 @"emit.internal:rd-number" = external global i64
 @"emit.internal:rd-fail-pos" = external global i64
 @"emit.internal:rd-token-at" = external global i64
@@ -501,6 +502,7 @@ declare fastcc i64 @"emit.internal:code:%port-buf"(i64, i64, i64, i64, i64, i64,
 @"scheme.base:input-port-open?" = global i64 0
 @"scheme.base:output-port-open?" = global i64 0
 @"scheme.base:%check-input-port" = global i64 0
+@"scheme.base:%input-port-arg" = global i64 0
 @"scheme.base:%check-output-port" = global i64 0
 @"scheme.base:open-input-string" = global i64 0
 @"scheme.base:%port-at-eof?" = global i64 0
@@ -14574,7 +14576,7 @@ else1757:
   ret i64 %a0
 }
 
-define fastcc i64 @"scheme.base:code:%check-output-port"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
+define fastcc i64 @"scheme.base:code:%input-port-arg"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
   %t8336 = icmp eq i64 %argc, 2
   br i1 %t8336, label %argok1759, label %arityerr1758
@@ -14582,1083 +14584,1408 @@ arityerr1758:
   call void @rt_arity_error(i64 2, i64 %argc)
   unreachable
 argok1759:
-  %t8337 = load i64, ptr @"scheme.base:output-port?"
-  call void @rt_check_callable(i64 %t8337)
-  %t8338 = and i64 %t8337, -8
-  %t8339 = inttoptr i64 %t8338 to ptr
-  %t8340 = load i64, ptr %t8339
-  %t8341 = inttoptr i64 %t8340 to ptr
-  %t8342 = call fastcc i64%t8341(i64 %t8337, i64 1, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  %t8343 = call i64 @rt_not(i64 %t8342)
-  %t8344 = icmp ne i64 %t8343, 1
-  br i1 %t8344, label %then1760, label %else1761
+  %t8337 = call i64 @rt_null_p(i64 %a0)
+  %t8338 = icmp ne i64 %t8337, 1
+  br i1 %t8338, label %then1760, label %else1761
 then1760:
-  %t8345 = call i64 @rt_make_string(ptr @.str.lit.86, i64 18)
-  %t8346 = load i64, ptr @"scheme.base:error"
-  call void @rt_check_callable(i64 %t8346)
-  %t8347 = and i64 %t8346, -8
-  %t8348 = inttoptr i64 %t8347 to ptr
-  %t8349 = load i64, ptr %t8348
-  %t8350 = inttoptr i64 %t8349 to ptr
-  %t8351 = musttail call fastcc i64 %t8350(i64 %t8346, i64 3, i64 %a1, i64 %t8345, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  ret i64 %t8351
+  %t8339 = load i64, ptr @"scheme.base:current-input-port"
+  call void @rt_check_callable(i64 %t8339)
+  %t8340 = and i64 %t8339, -8
+  %t8341 = inttoptr i64 %t8340 to ptr
+  %t8342 = load i64, ptr %t8341
+  %t8343 = inttoptr i64 %t8342 to ptr
+  %t8344 = call fastcc i64%t8343(i64 %t8339, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t8345 = load i64, ptr @"scheme.base:%check-input-port"
+  call void @rt_check_callable(i64 %t8345)
+  %t8346 = and i64 %t8345, -8
+  %t8347 = inttoptr i64 %t8346 to ptr
+  %t8348 = load i64, ptr %t8347
+  %t8349 = inttoptr i64 %t8348 to ptr
+  %t8350 = musttail call fastcc i64 %t8349(i64 %t8345, i64 2, i64 %t8344, i64 %a1, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  ret i64 %t8350
 else1761:
-  %t8352 = call i64 @rt_record_ref(i64 %a0, i64 40)
+  %t8351 = call i64 @rt_cdr(i64 %a0)
+  %t8352 = call i64 @rt_null_p(i64 %t8351)
   %t8353 = icmp ne i64 %t8352, 1
   br i1 %t8353, label %then1762, label %else1763
 then1762:
-  %t8354 = call i64 @rt_make_string(ptr @.str.lit.87, i64 14)
-  %t8355 = load i64, ptr @"scheme.base:error"
+  %t8354 = call i64 @rt_car(i64 %a0)
+  %t8355 = load i64, ptr @"scheme.base:%check-input-port"
   call void @rt_check_callable(i64 %t8355)
   %t8356 = and i64 %t8355, -8
   %t8357 = inttoptr i64 %t8356 to ptr
   %t8358 = load i64, ptr %t8357
   %t8359 = inttoptr i64 %t8358 to ptr
-  %t8360 = musttail call fastcc i64 %t8359(i64 %t8355, i64 3, i64 %a1, i64 %t8354, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t8360 = musttail call fastcc i64 %t8359(i64 %t8355, i64 2, i64 %t8354, i64 %a1, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t8360
 else1763:
+  %t8361 = call i64 @rt_make_string(ptr @.str.lit.86, i64 18)
+  %t8362 = load i64, ptr @"scheme.base:error"
+  call void @rt_check_callable(i64 %t8362)
+  %t8363 = and i64 %t8362, -8
+  %t8364 = inttoptr i64 %t8363 to ptr
+  %t8365 = load i64, ptr %t8364
+  %t8366 = inttoptr i64 %t8365 to ptr
+  %t8367 = musttail call fastcc i64 %t8366(i64 %t8362, i64 3, i64 %a1, i64 %t8361, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  ret i64 %t8367
+}
+
+define fastcc i64 @"scheme.base:code:%check-output-port"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
+entry:
+  %t8372 = icmp eq i64 %argc, 2
+  br i1 %t8372, label %argok1765, label %arityerr1764
+arityerr1764:
+  call void @rt_arity_error(i64 2, i64 %argc)
+  unreachable
+argok1765:
+  %t8373 = load i64, ptr @"scheme.base:output-port?"
+  call void @rt_check_callable(i64 %t8373)
+  %t8374 = and i64 %t8373, -8
+  %t8375 = inttoptr i64 %t8374 to ptr
+  %t8376 = load i64, ptr %t8375
+  %t8377 = inttoptr i64 %t8376 to ptr
+  %t8378 = call fastcc i64%t8377(i64 %t8373, i64 1, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t8379 = call i64 @rt_not(i64 %t8378)
+  %t8380 = icmp ne i64 %t8379, 1
+  br i1 %t8380, label %then1766, label %else1767
+then1766:
+  %t8381 = call i64 @rt_make_string(ptr @.str.lit.87, i64 18)
+  %t8382 = load i64, ptr @"scheme.base:error"
+  call void @rt_check_callable(i64 %t8382)
+  %t8383 = and i64 %t8382, -8
+  %t8384 = inttoptr i64 %t8383 to ptr
+  %t8385 = load i64, ptr %t8384
+  %t8386 = inttoptr i64 %t8385 to ptr
+  %t8387 = musttail call fastcc i64 %t8386(i64 %t8382, i64 3, i64 %a1, i64 %t8381, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  ret i64 %t8387
+else1767:
+  %t8388 = call i64 @rt_record_ref(i64 %a0, i64 40)
+  %t8389 = icmp ne i64 %t8388, 1
+  br i1 %t8389, label %then1768, label %else1769
+then1768:
+  %t8390 = call i64 @rt_make_string(ptr @.str.lit.88, i64 14)
+  %t8391 = load i64, ptr @"scheme.base:error"
+  call void @rt_check_callable(i64 %t8391)
+  %t8392 = and i64 %t8391, -8
+  %t8393 = inttoptr i64 %t8392 to ptr
+  %t8394 = load i64, ptr %t8393
+  %t8395 = inttoptr i64 %t8394 to ptr
+  %t8396 = musttail call fastcc i64 %t8395(i64 %t8391, i64 3, i64 %a1, i64 %t8390, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  ret i64 %t8396
+else1769:
   ret i64 %a0
 }
 
 define fastcc i64 @"scheme.base:code:open-input-string"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
-  %t8365 = icmp eq i64 %argc, 1
-  br i1 %t8365, label %argok1765, label %arityerr1764
-arityerr1764:
+  %t8401 = icmp eq i64 %argc, 1
+  br i1 %t8401, label %argok1771, label %arityerr1770
+arityerr1770:
   call void @rt_arity_error(i64 1, i64 %argc)
   unreachable
-argok1765:
-  %t8366 = load i64, ptr @"emit.internal:%make-port"
-  %t8367 = musttail call fastcc i64 @"emit.internal:code:%make-port"(i64 %t8366, i64 6, i64 1, i64 257, i64 %a0, i64 0, i64 257, i64 1, i64 0, i64 0, ptr null)
-  ret i64 %t8367
+argok1771:
+  %t8402 = load i64, ptr @"emit.internal:%make-port"
+  %t8403 = musttail call fastcc i64 @"emit.internal:code:%make-port"(i64 %t8402, i64 6, i64 1, i64 257, i64 %a0, i64 0, i64 257, i64 1, i64 0, i64 0, ptr null)
+  ret i64 %t8403
 }
 
 define fastcc i64 @"scheme.base:code:%port-at-eof?"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
-  %t8372 = icmp eq i64 %argc, 1
-  br i1 %t8372, label %argok1767, label %arityerr1766
-arityerr1766:
+  %t8408 = icmp eq i64 %argc, 1
+  br i1 %t8408, label %argok1773, label %arityerr1772
+arityerr1772:
   call void @rt_arity_error(i64 1, i64 %argc)
   unreachable
-argok1767:
-  %t8373 = call i64 @rt_record_ref(i64 %a0, i64 24)
-  %t8374 = load i64, ptr @"emit.internal:%port-buf"
-  %t8375 = call fastcc i64 @"emit.internal:code:%port-buf"(i64 %t8374, i64 1, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  %t8376 = call i64 @rt_string_length(i64 %t8375)
-  %t8377 = or i64 %t8376, %t8373
-  %t8378 = and i64 %t8377, 7
-  %t8379 = icmp eq i64 %t8378, 0
-  br i1 %t8379, label %fixfast1768, label %fixslow1769
-fixfast1768:
-  %t8380 = icmp slt i64 %t8376, %t8373
-  %t8381 = select i1 %t8380, i64 257, i64 1
-  br label %fixmerge1770
-fixslow1769:
-  %t8382 = call i64 @rt_lt(i64 %t8376, i64 %t8373)
-  br label %fixmerge1770
-fixmerge1770:
-  %t8383 = phi i64 [ %t8381, %fixfast1768 ], [ %t8382, %fixslow1769 ]
-  %t8384 = icmp ne i64 %t8383, 1
-  br i1 %t8384, label %then1771, label %else1772
-then1771:
+argok1773:
+  %t8409 = call i64 @rt_record_ref(i64 %a0, i64 24)
+  %t8410 = load i64, ptr @"emit.internal:%port-buf"
+  %t8411 = call fastcc i64 @"emit.internal:code:%port-buf"(i64 %t8410, i64 1, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t8412 = call i64 @rt_string_length(i64 %t8411)
+  %t8413 = or i64 %t8412, %t8409
+  %t8414 = and i64 %t8413, 7
+  %t8415 = icmp eq i64 %t8414, 0
+  br i1 %t8415, label %fixfast1774, label %fixslow1775
+fixfast1774:
+  %t8416 = icmp slt i64 %t8412, %t8409
+  %t8417 = select i1 %t8416, i64 257, i64 1
+  br label %fixmerge1776
+fixslow1775:
+  %t8418 = call i64 @rt_lt(i64 %t8412, i64 %t8409)
+  br label %fixmerge1776
+fixmerge1776:
+  %t8419 = phi i64 [ %t8417, %fixfast1774 ], [ %t8418, %fixslow1775 ]
+  %t8420 = icmp ne i64 %t8419, 1
+  br i1 %t8420, label %then1777, label %else1778
+then1777:
   ret i64 257
-else1772:
-  %t8385 = or i64 %t8373, %t8376
-  %t8386 = and i64 %t8385, 7
-  %t8387 = icmp eq i64 %t8386, 0
-  br i1 %t8387, label %fixfast1773, label %fixslow1774
-fixfast1773:
-  %t8388 = icmp eq i64 %t8373, %t8376
-  %t8389 = select i1 %t8388, i64 257, i64 1
-  br label %fixmerge1775
-fixslow1774:
-  %t8390 = call i64 @rt_num_eq(i64 %t8373, i64 %t8376)
-  br label %fixmerge1775
-fixmerge1775:
-  %t8391 = phi i64 [ %t8389, %fixfast1773 ], [ %t8390, %fixslow1774 ]
-  ret i64 %t8391
+else1778:
+  %t8421 = or i64 %t8409, %t8412
+  %t8422 = and i64 %t8421, 7
+  %t8423 = icmp eq i64 %t8422, 0
+  br i1 %t8423, label %fixfast1779, label %fixslow1780
+fixfast1779:
+  %t8424 = icmp eq i64 %t8409, %t8412
+  %t8425 = select i1 %t8424, i64 257, i64 1
+  br label %fixmerge1781
+fixslow1780:
+  %t8426 = call i64 @rt_num_eq(i64 %t8409, i64 %t8412)
+  br label %fixmerge1781
+fixmerge1781:
+  %t8427 = phi i64 [ %t8425, %fixfast1779 ], [ %t8426, %fixslow1780 ]
+  ret i64 %t8427
 }
 
 define fastcc i64 @"scheme.base:code:read-char"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
-  %t8396 = icmp eq i64 %argc, 1
-  br i1 %t8396, label %argok1777, label %arityerr1776
-arityerr1776:
-  call void @rt_arity_error(i64 1, i64 %argc)
+  %t8432 = icmp sge i64 %argc, 0
+  br i1 %t8432, label %argok1783, label %arityerr1782
+arityerr1782:
+  call void @rt_arity_error(i64 0, i64 %argc)
   unreachable
-argok1777:
-  %t8397 = call i64 @rt_intern(ptr @.str.sym.88)
-  %t8398 = load i64, ptr @"scheme.base:%check-input-port"
-  call void @rt_check_callable(i64 %t8398)
-  %t8399 = and i64 %t8398, -8
-  %t8400 = inttoptr i64 %t8399 to ptr
-  %t8401 = load i64, ptr %t8400
-  %t8402 = inttoptr i64 %t8401 to ptr
-  %t8403 = call fastcc i64%t8402(i64 %t8398, i64 2, i64 %a0, i64 %t8397, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  %t8404 = load i64, ptr @"scheme.base:%port-at-eof?"
-  call void @rt_check_callable(i64 %t8404)
-  %t8405 = and i64 %t8404, -8
-  %t8406 = inttoptr i64 %t8405 to ptr
-  %t8407 = load i64, ptr %t8406
-  %t8408 = inttoptr i64 %t8407 to ptr
-  %t8409 = call fastcc i64%t8408(i64 %t8404, i64 1, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  %t8410 = icmp ne i64 %t8409, 1
-  br i1 %t8410, label %then1778, label %else1779
-then1778:
-  %t8411 = call i64 @rt_eof_object()
-  ret i64 %t8411
-else1779:
-  %t8412 = call i64 @rt_record_ref(i64 %a0, i64 24)
-  %t8413 = or i64 %t8412, 8
-  %t8414 = and i64 %t8413, 7
-  %t8415 = icmp eq i64 %t8414, 0
-  br i1 %t8415, label %fixfast1780, label %fixslow1781
-fixfast1780:
-  %t8416 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %t8412, i64 8)
-  %t8417 = extractvalue {i64, i1} %t8416, 0
-  %t8418 = extractvalue {i64, i1} %t8416, 1
-  br i1 %t8418, label %fixslow1781, label %fixmerge1782
-fixslow1781:
-  %t8419 = call i64 @rt_add(i64 %t8412, i64 8)
-  br label %fixmerge1782
-fixmerge1782:
-  %t8420 = phi i64 [ %t8417, %fixfast1780 ], [ %t8419, %fixslow1781 ]
-  %t8421 = call i64 @rt_record_set(i64 %a0, i64 24, i64 %t8420)
-  %t8422 = load i64, ptr @"emit.internal:%port-buf"
-  %t8423 = call fastcc i64 @"emit.internal:code:%port-buf"(i64 %t8422, i64 1, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  %t8424 = call i64 @rt_string_ref(i64 %t8423, i64 %t8412)
-  ret i64 %t8424
+argok1783:
+  %t8433 = call ptr @rt_alloc_words(i64 8)
+  %t8434 = getelementptr i64, ptr %t8433, i64 0
+  store i64 %a0, ptr %t8434
+  %t8435 = getelementptr i64, ptr %t8433, i64 1
+  store i64 %a1, ptr %t8435
+  %t8436 = getelementptr i64, ptr %t8433, i64 2
+  store i64 %a2, ptr %t8436
+  %t8437 = getelementptr i64, ptr %t8433, i64 3
+  store i64 %a3, ptr %t8437
+  %t8438 = getelementptr i64, ptr %t8433, i64 4
+  store i64 %a4, ptr %t8438
+  %t8439 = getelementptr i64, ptr %t8433, i64 5
+  store i64 %a5, ptr %t8439
+  %t8440 = getelementptr i64, ptr %t8433, i64 6
+  store i64 %a6, ptr %t8440
+  %t8441 = getelementptr i64, ptr %t8433, i64 7
+  store i64 %a7, ptr %t8441
+  %t8442 = call i64 @rt_build_rest(i64 %argc, i64 0, i64 8, ptr %t8433, ptr %overflow)
+  %t8443 = call i64 @rt_intern(ptr @.str.sym.89)
+  %t8444 = load i64, ptr @"scheme.base:%input-port-arg"
+  call void @rt_check_callable(i64 %t8444)
+  %t8445 = and i64 %t8444, -8
+  %t8446 = inttoptr i64 %t8445 to ptr
+  %t8447 = load i64, ptr %t8446
+  %t8448 = inttoptr i64 %t8447 to ptr
+  %t8449 = call fastcc i64%t8448(i64 %t8444, i64 2, i64 %t8442, i64 %t8443, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t8450 = load i64, ptr @"scheme.base:%port-at-eof?"
+  call void @rt_check_callable(i64 %t8450)
+  %t8451 = and i64 %t8450, -8
+  %t8452 = inttoptr i64 %t8451 to ptr
+  %t8453 = load i64, ptr %t8452
+  %t8454 = inttoptr i64 %t8453 to ptr
+  %t8455 = call fastcc i64%t8454(i64 %t8450, i64 1, i64 %t8449, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t8456 = icmp ne i64 %t8455, 1
+  br i1 %t8456, label %then1784, label %else1785
+then1784:
+  %t8457 = call i64 @rt_eof_object()
+  ret i64 %t8457
+else1785:
+  %t8458 = call i64 @rt_record_ref(i64 %t8449, i64 24)
+  %t8459 = or i64 %t8458, 8
+  %t8460 = and i64 %t8459, 7
+  %t8461 = icmp eq i64 %t8460, 0
+  br i1 %t8461, label %fixfast1786, label %fixslow1787
+fixfast1786:
+  %t8462 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %t8458, i64 8)
+  %t8463 = extractvalue {i64, i1} %t8462, 0
+  %t8464 = extractvalue {i64, i1} %t8462, 1
+  br i1 %t8464, label %fixslow1787, label %fixmerge1788
+fixslow1787:
+  %t8465 = call i64 @rt_add(i64 %t8458, i64 8)
+  br label %fixmerge1788
+fixmerge1788:
+  %t8466 = phi i64 [ %t8463, %fixfast1786 ], [ %t8465, %fixslow1787 ]
+  %t8467 = call i64 @rt_record_set(i64 %t8449, i64 24, i64 %t8466)
+  %t8468 = load i64, ptr @"emit.internal:%port-buf"
+  %t8469 = call fastcc i64 @"emit.internal:code:%port-buf"(i64 %t8468, i64 1, i64 %t8449, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t8470 = call i64 @rt_string_ref(i64 %t8469, i64 %t8458)
+  ret i64 %t8470
+}
+
+define fastcc i64 @"min-entry:$scheme.base$ccode$cread-char"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
+entry:
+  %t8471 = call i64 @rt_intern(ptr @.str.sym.89)
+  %t8472 = load i64, ptr @"scheme.base:%input-port-arg"
+  call void @rt_check_callable(i64 %t8472)
+  %t8473 = and i64 %t8472, -8
+  %t8474 = inttoptr i64 %t8473 to ptr
+  %t8475 = load i64, ptr %t8474
+  %t8476 = inttoptr i64 %t8475 to ptr
+  %t8477 = call fastcc i64%t8476(i64 %t8472, i64 2, i64 2, i64 %t8471, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t8478 = load i64, ptr @"scheme.base:%port-at-eof?"
+  call void @rt_check_callable(i64 %t8478)
+  %t8479 = and i64 %t8478, -8
+  %t8480 = inttoptr i64 %t8479 to ptr
+  %t8481 = load i64, ptr %t8480
+  %t8482 = inttoptr i64 %t8481 to ptr
+  %t8483 = call fastcc i64%t8482(i64 %t8478, i64 1, i64 %t8477, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t8484 = icmp ne i64 %t8483, 1
+  br i1 %t8484, label %then1789, label %else1790
+then1789:
+  %t8485 = call i64 @rt_eof_object()
+  ret i64 %t8485
+else1790:
+  %t8486 = call i64 @rt_record_ref(i64 %t8477, i64 24)
+  %t8487 = or i64 %t8486, 8
+  %t8488 = and i64 %t8487, 7
+  %t8489 = icmp eq i64 %t8488, 0
+  br i1 %t8489, label %fixfast1791, label %fixslow1792
+fixfast1791:
+  %t8490 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %t8486, i64 8)
+  %t8491 = extractvalue {i64, i1} %t8490, 0
+  %t8492 = extractvalue {i64, i1} %t8490, 1
+  br i1 %t8492, label %fixslow1792, label %fixmerge1793
+fixslow1792:
+  %t8493 = call i64 @rt_add(i64 %t8486, i64 8)
+  br label %fixmerge1793
+fixmerge1793:
+  %t8494 = phi i64 [ %t8491, %fixfast1791 ], [ %t8493, %fixslow1792 ]
+  %t8495 = call i64 @rt_record_set(i64 %t8477, i64 24, i64 %t8494)
+  %t8496 = load i64, ptr @"emit.internal:%port-buf"
+  %t8497 = call fastcc i64 @"emit.internal:code:%port-buf"(i64 %t8496, i64 1, i64 %t8477, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t8498 = call i64 @rt_string_ref(i64 %t8497, i64 %t8486)
+  ret i64 %t8498
 }
 
 define fastcc i64 @"scheme.base:code:peek-char"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
-  %t8429 = icmp eq i64 %argc, 1
-  br i1 %t8429, label %argok1784, label %arityerr1783
-arityerr1783:
-  call void @rt_arity_error(i64 1, i64 %argc)
+  %t8503 = icmp sge i64 %argc, 0
+  br i1 %t8503, label %argok1795, label %arityerr1794
+arityerr1794:
+  call void @rt_arity_error(i64 0, i64 %argc)
   unreachable
-argok1784:
-  %t8430 = call i64 @rt_intern(ptr @.str.sym.89)
-  %t8431 = load i64, ptr @"scheme.base:%check-input-port"
-  call void @rt_check_callable(i64 %t8431)
-  %t8432 = and i64 %t8431, -8
-  %t8433 = inttoptr i64 %t8432 to ptr
-  %t8434 = load i64, ptr %t8433
-  %t8435 = inttoptr i64 %t8434 to ptr
-  %t8436 = call fastcc i64%t8435(i64 %t8431, i64 2, i64 %a0, i64 %t8430, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  %t8437 = load i64, ptr @"scheme.base:%port-at-eof?"
-  call void @rt_check_callable(i64 %t8437)
-  %t8438 = and i64 %t8437, -8
-  %t8439 = inttoptr i64 %t8438 to ptr
-  %t8440 = load i64, ptr %t8439
-  %t8441 = inttoptr i64 %t8440 to ptr
-  %t8442 = call fastcc i64%t8441(i64 %t8437, i64 1, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  %t8443 = icmp ne i64 %t8442, 1
-  br i1 %t8443, label %then1785, label %else1786
-then1785:
-  %t8444 = call i64 @rt_eof_object()
-  ret i64 %t8444
-else1786:
-  %t8445 = load i64, ptr @"emit.internal:%port-buf"
-  %t8446 = call fastcc i64 @"emit.internal:code:%port-buf"(i64 %t8445, i64 1, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  %t8447 = call i64 @rt_record_ref(i64 %a0, i64 24)
-  %t8448 = call i64 @rt_string_ref(i64 %t8446, i64 %t8447)
-  ret i64 %t8448
+argok1795:
+  %t8504 = call ptr @rt_alloc_words(i64 8)
+  %t8505 = getelementptr i64, ptr %t8504, i64 0
+  store i64 %a0, ptr %t8505
+  %t8506 = getelementptr i64, ptr %t8504, i64 1
+  store i64 %a1, ptr %t8506
+  %t8507 = getelementptr i64, ptr %t8504, i64 2
+  store i64 %a2, ptr %t8507
+  %t8508 = getelementptr i64, ptr %t8504, i64 3
+  store i64 %a3, ptr %t8508
+  %t8509 = getelementptr i64, ptr %t8504, i64 4
+  store i64 %a4, ptr %t8509
+  %t8510 = getelementptr i64, ptr %t8504, i64 5
+  store i64 %a5, ptr %t8510
+  %t8511 = getelementptr i64, ptr %t8504, i64 6
+  store i64 %a6, ptr %t8511
+  %t8512 = getelementptr i64, ptr %t8504, i64 7
+  store i64 %a7, ptr %t8512
+  %t8513 = call i64 @rt_build_rest(i64 %argc, i64 0, i64 8, ptr %t8504, ptr %overflow)
+  %t8514 = call i64 @rt_intern(ptr @.str.sym.90)
+  %t8515 = load i64, ptr @"scheme.base:%input-port-arg"
+  call void @rt_check_callable(i64 %t8515)
+  %t8516 = and i64 %t8515, -8
+  %t8517 = inttoptr i64 %t8516 to ptr
+  %t8518 = load i64, ptr %t8517
+  %t8519 = inttoptr i64 %t8518 to ptr
+  %t8520 = call fastcc i64%t8519(i64 %t8515, i64 2, i64 %t8513, i64 %t8514, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t8521 = load i64, ptr @"scheme.base:%port-at-eof?"
+  call void @rt_check_callable(i64 %t8521)
+  %t8522 = and i64 %t8521, -8
+  %t8523 = inttoptr i64 %t8522 to ptr
+  %t8524 = load i64, ptr %t8523
+  %t8525 = inttoptr i64 %t8524 to ptr
+  %t8526 = call fastcc i64%t8525(i64 %t8521, i64 1, i64 %t8520, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t8527 = icmp ne i64 %t8526, 1
+  br i1 %t8527, label %then1796, label %else1797
+then1796:
+  %t8528 = call i64 @rt_eof_object()
+  ret i64 %t8528
+else1797:
+  %t8529 = load i64, ptr @"emit.internal:%port-buf"
+  %t8530 = call fastcc i64 @"emit.internal:code:%port-buf"(i64 %t8529, i64 1, i64 %t8520, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t8531 = call i64 @rt_record_ref(i64 %t8520, i64 24)
+  %t8532 = call i64 @rt_string_ref(i64 %t8530, i64 %t8531)
+  ret i64 %t8532
 }
 
-define fastcc i64 @"scheme.base:code_1387"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
+define fastcc i64 @"min-entry:$scheme.base$ccode$cpeek-char"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
-  %t8453 = icmp eq i64 %argc, 1
-  br i1 %t8453, label %argok1788, label %arityerr1787
-arityerr1787:
+  %t8533 = call i64 @rt_intern(ptr @.str.sym.90)
+  %t8534 = load i64, ptr @"scheme.base:%input-port-arg"
+  call void @rt_check_callable(i64 %t8534)
+  %t8535 = and i64 %t8534, -8
+  %t8536 = inttoptr i64 %t8535 to ptr
+  %t8537 = load i64, ptr %t8536
+  %t8538 = inttoptr i64 %t8537 to ptr
+  %t8539 = call fastcc i64%t8538(i64 %t8534, i64 2, i64 2, i64 %t8533, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t8540 = load i64, ptr @"scheme.base:%port-at-eof?"
+  call void @rt_check_callable(i64 %t8540)
+  %t8541 = and i64 %t8540, -8
+  %t8542 = inttoptr i64 %t8541 to ptr
+  %t8543 = load i64, ptr %t8542
+  %t8544 = inttoptr i64 %t8543 to ptr
+  %t8545 = call fastcc i64%t8544(i64 %t8540, i64 1, i64 %t8539, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t8546 = icmp ne i64 %t8545, 1
+  br i1 %t8546, label %then1798, label %else1799
+then1798:
+  %t8547 = call i64 @rt_eof_object()
+  ret i64 %t8547
+else1799:
+  %t8548 = load i64, ptr @"emit.internal:%port-buf"
+  %t8549 = call fastcc i64 @"emit.internal:code:%port-buf"(i64 %t8548, i64 1, i64 %t8539, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t8550 = call i64 @rt_record_ref(i64 %t8539, i64 24)
+  %t8551 = call i64 @rt_string_ref(i64 %t8549, i64 %t8550)
+  ret i64 %t8551
+}
+
+define fastcc i64 @"scheme.base:code_1393"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
+entry:
+  %t8556 = icmp eq i64 %argc, 1
+  br i1 %t8556, label %argok1801, label %arityerr1800
+arityerr1800:
   call void @rt_arity_error(i64 1, i64 %argc)
   unreachable
-argok1788:
-  %t8454 = and i64 %self, -8
-  %t8455 = inttoptr i64 %t8454 to ptr
-  %t8456 = getelementptr i64, ptr %t8455, i64 1
-  %t8457 = load i64, ptr %t8456
-  %t8458 = or i64 %t8457, %a0
-  %t8459 = and i64 %t8458, 7
-  %t8460 = icmp eq i64 %t8459, 0
-  br i1 %t8460, label %fixfast1789, label %fixslow1790
-fixfast1789:
-  %t8461 = icmp slt i64 %t8457, %a0
-  %t8462 = select i1 %t8461, i64 257, i64 1
-  br label %fixmerge1791
-fixslow1790:
-  %t8463 = call i64 @rt_lt(i64 %t8457, i64 %a0)
-  br label %fixmerge1791
-fixmerge1791:
-  %t8464 = phi i64 [ %t8462, %fixfast1789 ], [ %t8463, %fixslow1790 ]
-  %t8465 = icmp ne i64 %t8464, 1
-  br i1 %t8465, label %then1792, label %else1793
-then1792:
-  br label %merge1794
-else1793:
-  %t8466 = or i64 %a0, %t8457
-  %t8467 = and i64 %t8466, 7
-  %t8468 = icmp eq i64 %t8467, 0
-  br i1 %t8468, label %fixfast1795, label %fixslow1796
-fixfast1795:
-  %t8469 = icmp eq i64 %a0, %t8457
-  %t8470 = select i1 %t8469, i64 257, i64 1
-  br label %fixmerge1797
-fixslow1796:
-  %t8471 = call i64 @rt_num_eq(i64 %a0, i64 %t8457)
-  br label %fixmerge1797
-fixmerge1797:
-  %t8472 = phi i64 [ %t8470, %fixfast1795 ], [ %t8471, %fixslow1796 ]
-  br label %merge1794
-merge1794:
-  %t8473 = phi i64 [ 257, %then1792 ], [ %t8472, %fixmerge1797 ]
-  %t8474 = icmp ne i64 %t8473, 1
-  br i1 %t8474, label %then1798, label %else1799
-then1798:
-  %t8475 = and i64 %self, -8
-  %t8476 = inttoptr i64 %t8475 to ptr
-  %t8477 = getelementptr i64, ptr %t8476, i64 2
-  %t8478 = load i64, ptr %t8477
-  %t8479 = call i64 @rt_record_ref(i64 %t8478, i64 24)
-  %t8480 = and i64 %self, -8
-  %t8481 = inttoptr i64 %t8480 to ptr
-  %t8482 = getelementptr i64, ptr %t8481, i64 2
-  %t8483 = load i64, ptr %t8482
-  %t8484 = and i64 %self, -8
-  %t8485 = inttoptr i64 %t8484 to ptr
-  %t8486 = getelementptr i64, ptr %t8485, i64 1
-  %t8487 = load i64, ptr %t8486
-  %t8488 = call i64 @rt_record_set(i64 %t8483, i64 24, i64 %t8487)
-  %t8489 = and i64 %self, -8
-  %t8490 = inttoptr i64 %t8489 to ptr
-  %t8491 = getelementptr i64, ptr %t8490, i64 3
-  %t8492 = load i64, ptr %t8491
-  %t8493 = and i64 %self, -8
-  %t8494 = inttoptr i64 %t8493 to ptr
-  %t8495 = getelementptr i64, ptr %t8494, i64 1
-  %t8496 = load i64, ptr %t8495
-  %t8497 = call i64 @rt_substring(i64 %t8492, i64 %t8479, i64 %t8496)
-  ret i64 %t8497
-else1799:
-  %t8498 = and i64 %self, -8
-  %t8499 = inttoptr i64 %t8498 to ptr
-  %t8500 = getelementptr i64, ptr %t8499, i64 3
-  %t8501 = load i64, ptr %t8500
-  %t8502 = call i64 @rt_string_ref(i64 %t8501, i64 %a0)
-  %t8503 = load i64, ptr @"scheme.base:char=?"
-  call void @rt_check_callable(i64 %t8503)
-  %t8504 = and i64 %t8503, -8
-  %t8505 = inttoptr i64 %t8504 to ptr
-  %t8506 = load i64, ptr %t8505
-  %t8507 = inttoptr i64 %t8506 to ptr
-  %t8508 = call fastcc i64%t8507(i64 %t8503, i64 2, i64 %t8502, i64 2569, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  %t8509 = icmp ne i64 %t8508, 1
-  br i1 %t8509, label %then1800, label %else1801
-then1800:
-  %t8510 = and i64 %self, -8
-  %t8511 = inttoptr i64 %t8510 to ptr
-  %t8512 = getelementptr i64, ptr %t8511, i64 2
-  %t8513 = load i64, ptr %t8512
-  %t8514 = call i64 @rt_record_ref(i64 %t8513, i64 24)
-  %t8515 = and i64 %self, -8
-  %t8516 = inttoptr i64 %t8515 to ptr
-  %t8517 = getelementptr i64, ptr %t8516, i64 2
-  %t8518 = load i64, ptr %t8517
-  %t8519 = or i64 %a0, 8
-  %t8520 = and i64 %t8519, 7
-  %t8521 = icmp eq i64 %t8520, 0
-  br i1 %t8521, label %fixfast1802, label %fixslow1803
+argok1801:
+  %t8557 = and i64 %self, -8
+  %t8558 = inttoptr i64 %t8557 to ptr
+  %t8559 = getelementptr i64, ptr %t8558, i64 1
+  %t8560 = load i64, ptr %t8559
+  %t8561 = or i64 %t8560, %a0
+  %t8562 = and i64 %t8561, 7
+  %t8563 = icmp eq i64 %t8562, 0
+  br i1 %t8563, label %fixfast1802, label %fixslow1803
 fixfast1802:
-  %t8522 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %a0, i64 8)
-  %t8523 = extractvalue {i64, i1} %t8522, 0
-  %t8524 = extractvalue {i64, i1} %t8522, 1
-  br i1 %t8524, label %fixslow1803, label %fixmerge1804
+  %t8564 = icmp slt i64 %t8560, %a0
+  %t8565 = select i1 %t8564, i64 257, i64 1
+  br label %fixmerge1804
 fixslow1803:
-  %t8525 = call i64 @rt_add(i64 %a0, i64 8)
+  %t8566 = call i64 @rt_lt(i64 %t8560, i64 %a0)
   br label %fixmerge1804
 fixmerge1804:
-  %t8526 = phi i64 [ %t8523, %fixfast1802 ], [ %t8525, %fixslow1803 ]
-  %t8527 = call i64 @rt_record_set(i64 %t8518, i64 24, i64 %t8526)
-  %t8528 = and i64 %self, -8
-  %t8529 = inttoptr i64 %t8528 to ptr
-  %t8530 = getelementptr i64, ptr %t8529, i64 3
-  %t8531 = load i64, ptr %t8530
-  %t8532 = call i64 @rt_substring(i64 %t8531, i64 %t8514, i64 %a0)
-  ret i64 %t8532
-else1801:
-  %t8533 = or i64 %a0, 8
-  %t8534 = and i64 %t8533, 7
-  %t8535 = icmp eq i64 %t8534, 0
-  br i1 %t8535, label %fixfast1805, label %fixslow1806
-fixfast1805:
-  %t8536 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %a0, i64 8)
-  %t8537 = extractvalue {i64, i1} %t8536, 0
-  %t8538 = extractvalue {i64, i1} %t8536, 1
-  br i1 %t8538, label %fixslow1806, label %fixmerge1807
-fixslow1806:
-  %t8539 = call i64 @rt_add(i64 %a0, i64 8)
-  br label %fixmerge1807
-fixmerge1807:
-  %t8540 = phi i64 [ %t8537, %fixfast1805 ], [ %t8539, %fixslow1806 ]
-  %t8541 = musttail call fastcc i64 @"scheme.base:code_1387"(i64 %self, i64 1, i64 %t8540, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  ret i64 %t8541
+  %t8567 = phi i64 [ %t8565, %fixfast1802 ], [ %t8566, %fixslow1803 ]
+  %t8568 = icmp ne i64 %t8567, 1
+  br i1 %t8568, label %then1805, label %else1806
+then1805:
+  br label %merge1807
+else1806:
+  %t8569 = or i64 %a0, %t8560
+  %t8570 = and i64 %t8569, 7
+  %t8571 = icmp eq i64 %t8570, 0
+  br i1 %t8571, label %fixfast1808, label %fixslow1809
+fixfast1808:
+  %t8572 = icmp eq i64 %a0, %t8560
+  %t8573 = select i1 %t8572, i64 257, i64 1
+  br label %fixmerge1810
+fixslow1809:
+  %t8574 = call i64 @rt_num_eq(i64 %a0, i64 %t8560)
+  br label %fixmerge1810
+fixmerge1810:
+  %t8575 = phi i64 [ %t8573, %fixfast1808 ], [ %t8574, %fixslow1809 ]
+  br label %merge1807
+merge1807:
+  %t8576 = phi i64 [ 257, %then1805 ], [ %t8575, %fixmerge1810 ]
+  %t8577 = icmp ne i64 %t8576, 1
+  br i1 %t8577, label %then1811, label %else1812
+then1811:
+  %t8578 = and i64 %self, -8
+  %t8579 = inttoptr i64 %t8578 to ptr
+  %t8580 = getelementptr i64, ptr %t8579, i64 2
+  %t8581 = load i64, ptr %t8580
+  %t8582 = call i64 @rt_record_ref(i64 %t8581, i64 24)
+  %t8583 = and i64 %self, -8
+  %t8584 = inttoptr i64 %t8583 to ptr
+  %t8585 = getelementptr i64, ptr %t8584, i64 2
+  %t8586 = load i64, ptr %t8585
+  %t8587 = and i64 %self, -8
+  %t8588 = inttoptr i64 %t8587 to ptr
+  %t8589 = getelementptr i64, ptr %t8588, i64 1
+  %t8590 = load i64, ptr %t8589
+  %t8591 = call i64 @rt_record_set(i64 %t8586, i64 24, i64 %t8590)
+  %t8592 = and i64 %self, -8
+  %t8593 = inttoptr i64 %t8592 to ptr
+  %t8594 = getelementptr i64, ptr %t8593, i64 3
+  %t8595 = load i64, ptr %t8594
+  %t8596 = and i64 %self, -8
+  %t8597 = inttoptr i64 %t8596 to ptr
+  %t8598 = getelementptr i64, ptr %t8597, i64 1
+  %t8599 = load i64, ptr %t8598
+  %t8600 = call i64 @rt_substring(i64 %t8595, i64 %t8582, i64 %t8599)
+  ret i64 %t8600
+else1812:
+  %t8601 = and i64 %self, -8
+  %t8602 = inttoptr i64 %t8601 to ptr
+  %t8603 = getelementptr i64, ptr %t8602, i64 3
+  %t8604 = load i64, ptr %t8603
+  %t8605 = call i64 @rt_string_ref(i64 %t8604, i64 %a0)
+  %t8606 = load i64, ptr @"scheme.base:char=?"
+  call void @rt_check_callable(i64 %t8606)
+  %t8607 = and i64 %t8606, -8
+  %t8608 = inttoptr i64 %t8607 to ptr
+  %t8609 = load i64, ptr %t8608
+  %t8610 = inttoptr i64 %t8609 to ptr
+  %t8611 = call fastcc i64%t8610(i64 %t8606, i64 2, i64 %t8605, i64 2569, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t8612 = icmp ne i64 %t8611, 1
+  br i1 %t8612, label %then1813, label %else1814
+then1813:
+  %t8613 = and i64 %self, -8
+  %t8614 = inttoptr i64 %t8613 to ptr
+  %t8615 = getelementptr i64, ptr %t8614, i64 2
+  %t8616 = load i64, ptr %t8615
+  %t8617 = call i64 @rt_record_ref(i64 %t8616, i64 24)
+  %t8618 = and i64 %self, -8
+  %t8619 = inttoptr i64 %t8618 to ptr
+  %t8620 = getelementptr i64, ptr %t8619, i64 2
+  %t8621 = load i64, ptr %t8620
+  %t8622 = or i64 %a0, 8
+  %t8623 = and i64 %t8622, 7
+  %t8624 = icmp eq i64 %t8623, 0
+  br i1 %t8624, label %fixfast1815, label %fixslow1816
+fixfast1815:
+  %t8625 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %a0, i64 8)
+  %t8626 = extractvalue {i64, i1} %t8625, 0
+  %t8627 = extractvalue {i64, i1} %t8625, 1
+  br i1 %t8627, label %fixslow1816, label %fixmerge1817
+fixslow1816:
+  %t8628 = call i64 @rt_add(i64 %a0, i64 8)
+  br label %fixmerge1817
+fixmerge1817:
+  %t8629 = phi i64 [ %t8626, %fixfast1815 ], [ %t8628, %fixslow1816 ]
+  %t8630 = call i64 @rt_record_set(i64 %t8621, i64 24, i64 %t8629)
+  %t8631 = and i64 %self, -8
+  %t8632 = inttoptr i64 %t8631 to ptr
+  %t8633 = getelementptr i64, ptr %t8632, i64 3
+  %t8634 = load i64, ptr %t8633
+  %t8635 = call i64 @rt_substring(i64 %t8634, i64 %t8617, i64 %a0)
+  ret i64 %t8635
+else1814:
+  %t8636 = or i64 %a0, 8
+  %t8637 = and i64 %t8636, 7
+  %t8638 = icmp eq i64 %t8637, 0
+  br i1 %t8638, label %fixfast1818, label %fixslow1819
+fixfast1818:
+  %t8639 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %a0, i64 8)
+  %t8640 = extractvalue {i64, i1} %t8639, 0
+  %t8641 = extractvalue {i64, i1} %t8639, 1
+  br i1 %t8641, label %fixslow1819, label %fixmerge1820
+fixslow1819:
+  %t8642 = call i64 @rt_add(i64 %a0, i64 8)
+  br label %fixmerge1820
+fixmerge1820:
+  %t8643 = phi i64 [ %t8640, %fixfast1818 ], [ %t8642, %fixslow1819 ]
+  %t8644 = musttail call fastcc i64 @"scheme.base:code_1393"(i64 %self, i64 1, i64 %t8643, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  ret i64 %t8644
 }
 
 define fastcc i64 @"scheme.base:code:read-line"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
-  %t8542 = icmp eq i64 %argc, 1
-  br i1 %t8542, label %argok1809, label %arityerr1808
-arityerr1808:
-  call void @rt_arity_error(i64 1, i64 %argc)
+  %t8645 = icmp sge i64 %argc, 0
+  br i1 %t8645, label %argok1822, label %arityerr1821
+arityerr1821:
+  call void @rt_arity_error(i64 0, i64 %argc)
   unreachable
-argok1809:
-  %t8543 = call i64 @rt_intern(ptr @.str.sym.90)
-  %t8544 = load i64, ptr @"scheme.base:%check-input-port"
-  call void @rt_check_callable(i64 %t8544)
-  %t8545 = and i64 %t8544, -8
-  %t8546 = inttoptr i64 %t8545 to ptr
-  %t8547 = load i64, ptr %t8546
-  %t8548 = inttoptr i64 %t8547 to ptr
-  %t8549 = call fastcc i64%t8548(i64 %t8544, i64 2, i64 %a0, i64 %t8543, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  %t8550 = load i64, ptr @"scheme.base:%port-at-eof?"
-  call void @rt_check_callable(i64 %t8550)
-  %t8551 = and i64 %t8550, -8
-  %t8552 = inttoptr i64 %t8551 to ptr
-  %t8553 = load i64, ptr %t8552
-  %t8554 = inttoptr i64 %t8553 to ptr
-  %t8555 = call fastcc i64%t8554(i64 %t8550, i64 1, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  %t8556 = icmp ne i64 %t8555, 1
-  br i1 %t8556, label %then1810, label %else1811
-then1810:
-  %t8557 = call i64 @rt_eof_object()
-  ret i64 %t8557
-else1811:
-  %t8558 = load i64, ptr @"emit.internal:%port-buf"
-  %t8559 = call fastcc i64 @"emit.internal:code:%port-buf"(i64 %t8558, i64 1, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  %t8560 = call i64 @rt_string_length(i64 %t8559)
-  %t8561 = call ptr @rt_alloc_words(i64 5)
-  %t8562 = ptrtoint ptr %t8561 to i64
-  store i64 ptrtoint (ptr @"scheme.base:code_1387" to i64), ptr %t8561
-  %t8563 = or i64 %t8562, 4
-  %t8564 = getelementptr i64, ptr %t8561, i64 1
-  store i64 %t8560, ptr %t8564
-  %t8565 = getelementptr i64, ptr %t8561, i64 2
-  store i64 %a0, ptr %t8565
-  %t8566 = getelementptr i64, ptr %t8561, i64 3
-  store i64 %t8559, ptr %t8566
-  %t8567 = getelementptr i64, ptr %t8561, i64 4
-  store i64 %t8563, ptr %t8567
-  %t8568 = call i64 @rt_record_ref(i64 %a0, i64 24)
-  %t8569 = musttail call fastcc i64 @"scheme.base:code_1387"(i64 %t8563, i64 1, i64 %t8568, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  ret i64 %t8569
+argok1822:
+  %t8646 = call ptr @rt_alloc_words(i64 8)
+  %t8647 = getelementptr i64, ptr %t8646, i64 0
+  store i64 %a0, ptr %t8647
+  %t8648 = getelementptr i64, ptr %t8646, i64 1
+  store i64 %a1, ptr %t8648
+  %t8649 = getelementptr i64, ptr %t8646, i64 2
+  store i64 %a2, ptr %t8649
+  %t8650 = getelementptr i64, ptr %t8646, i64 3
+  store i64 %a3, ptr %t8650
+  %t8651 = getelementptr i64, ptr %t8646, i64 4
+  store i64 %a4, ptr %t8651
+  %t8652 = getelementptr i64, ptr %t8646, i64 5
+  store i64 %a5, ptr %t8652
+  %t8653 = getelementptr i64, ptr %t8646, i64 6
+  store i64 %a6, ptr %t8653
+  %t8654 = getelementptr i64, ptr %t8646, i64 7
+  store i64 %a7, ptr %t8654
+  %t8655 = call i64 @rt_build_rest(i64 %argc, i64 0, i64 8, ptr %t8646, ptr %overflow)
+  %t8656 = call i64 @rt_intern(ptr @.str.sym.91)
+  %t8657 = load i64, ptr @"scheme.base:%input-port-arg"
+  call void @rt_check_callable(i64 %t8657)
+  %t8658 = and i64 %t8657, -8
+  %t8659 = inttoptr i64 %t8658 to ptr
+  %t8660 = load i64, ptr %t8659
+  %t8661 = inttoptr i64 %t8660 to ptr
+  %t8662 = call fastcc i64%t8661(i64 %t8657, i64 2, i64 %t8655, i64 %t8656, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t8663 = load i64, ptr @"scheme.base:%port-at-eof?"
+  call void @rt_check_callable(i64 %t8663)
+  %t8664 = and i64 %t8663, -8
+  %t8665 = inttoptr i64 %t8664 to ptr
+  %t8666 = load i64, ptr %t8665
+  %t8667 = inttoptr i64 %t8666 to ptr
+  %t8668 = call fastcc i64%t8667(i64 %t8663, i64 1, i64 %t8662, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t8669 = icmp ne i64 %t8668, 1
+  br i1 %t8669, label %then1823, label %else1824
+then1823:
+  %t8670 = call i64 @rt_eof_object()
+  ret i64 %t8670
+else1824:
+  %t8671 = load i64, ptr @"emit.internal:%port-buf"
+  %t8672 = call fastcc i64 @"emit.internal:code:%port-buf"(i64 %t8671, i64 1, i64 %t8662, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t8673 = call i64 @rt_string_length(i64 %t8672)
+  %t8674 = call ptr @rt_alloc_words(i64 5)
+  %t8675 = ptrtoint ptr %t8674 to i64
+  store i64 ptrtoint (ptr @"scheme.base:code_1393" to i64), ptr %t8674
+  %t8676 = or i64 %t8675, 4
+  %t8677 = getelementptr i64, ptr %t8674, i64 1
+  store i64 %t8673, ptr %t8677
+  %t8678 = getelementptr i64, ptr %t8674, i64 2
+  store i64 %t8662, ptr %t8678
+  %t8679 = getelementptr i64, ptr %t8674, i64 3
+  store i64 %t8672, ptr %t8679
+  %t8680 = getelementptr i64, ptr %t8674, i64 4
+  store i64 %t8676, ptr %t8680
+  %t8681 = call i64 @rt_record_ref(i64 %t8662, i64 24)
+  %t8682 = musttail call fastcc i64 @"scheme.base:code_1393"(i64 %t8676, i64 1, i64 %t8681, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  ret i64 %t8682
+}
+
+define fastcc i64 @"min-entry:$scheme.base$ccode$cread-line"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
+entry:
+  %t8683 = call i64 @rt_intern(ptr @.str.sym.91)
+  %t8684 = load i64, ptr @"scheme.base:%input-port-arg"
+  call void @rt_check_callable(i64 %t8684)
+  %t8685 = and i64 %t8684, -8
+  %t8686 = inttoptr i64 %t8685 to ptr
+  %t8687 = load i64, ptr %t8686
+  %t8688 = inttoptr i64 %t8687 to ptr
+  %t8689 = call fastcc i64%t8688(i64 %t8684, i64 2, i64 2, i64 %t8683, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t8690 = load i64, ptr @"scheme.base:%port-at-eof?"
+  call void @rt_check_callable(i64 %t8690)
+  %t8691 = and i64 %t8690, -8
+  %t8692 = inttoptr i64 %t8691 to ptr
+  %t8693 = load i64, ptr %t8692
+  %t8694 = inttoptr i64 %t8693 to ptr
+  %t8695 = call fastcc i64%t8694(i64 %t8690, i64 1, i64 %t8689, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t8696 = icmp ne i64 %t8695, 1
+  br i1 %t8696, label %then1825, label %else1826
+then1825:
+  %t8697 = call i64 @rt_eof_object()
+  ret i64 %t8697
+else1826:
+  %t8698 = load i64, ptr @"emit.internal:%port-buf"
+  %t8699 = call fastcc i64 @"emit.internal:code:%port-buf"(i64 %t8698, i64 1, i64 %t8689, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t8700 = call i64 @rt_string_length(i64 %t8699)
+  %t8701 = call ptr @rt_alloc_words(i64 5)
+  %t8702 = ptrtoint ptr %t8701 to i64
+  store i64 ptrtoint (ptr @"scheme.base:code_1393" to i64), ptr %t8701
+  %t8703 = or i64 %t8702, 4
+  %t8704 = getelementptr i64, ptr %t8701, i64 1
+  store i64 %t8700, ptr %t8704
+  %t8705 = getelementptr i64, ptr %t8701, i64 2
+  store i64 %t8689, ptr %t8705
+  %t8706 = getelementptr i64, ptr %t8701, i64 3
+  store i64 %t8699, ptr %t8706
+  %t8707 = getelementptr i64, ptr %t8701, i64 4
+  store i64 %t8703, ptr %t8707
+  %t8708 = call i64 @rt_record_ref(i64 %t8689, i64 24)
+  %t8709 = musttail call fastcc i64 @"scheme.base:code_1393"(i64 %t8703, i64 1, i64 %t8708, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  ret i64 %t8709
 }
 
 define fastcc i64 @"scheme.base:code:read-string"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
-  %t8574 = icmp eq i64 %argc, 2
-  br i1 %t8574, label %argok1813, label %arityerr1812
-arityerr1812:
-  call void @rt_arity_error(i64 2, i64 %argc)
+  %t8714 = icmp sge i64 %argc, 1
+  br i1 %t8714, label %argok1828, label %arityerr1827
+arityerr1827:
+  call void @rt_arity_error(i64 1, i64 %argc)
   unreachable
-argok1813:
-  %t8575 = call i64 @rt_intern(ptr @.str.sym.91)
-  %t8576 = load i64, ptr @"scheme.base:%check-input-port"
-  call void @rt_check_callable(i64 %t8576)
-  %t8577 = and i64 %t8576, -8
-  %t8578 = inttoptr i64 %t8577 to ptr
-  %t8579 = load i64, ptr %t8578
-  %t8580 = inttoptr i64 %t8579 to ptr
-  %t8581 = call fastcc i64%t8580(i64 %t8576, i64 2, i64 %a1, i64 %t8575, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  %t8582 = load i64, ptr @"scheme.base:%port-at-eof?"
-  call void @rt_check_callable(i64 %t8582)
-  %t8583 = and i64 %t8582, -8
-  %t8584 = inttoptr i64 %t8583 to ptr
-  %t8585 = load i64, ptr %t8584
-  %t8586 = inttoptr i64 %t8585 to ptr
-  %t8587 = call fastcc i64%t8586(i64 %t8582, i64 1, i64 %a1, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  %t8588 = icmp ne i64 %t8587, 1
-  br i1 %t8588, label %then1814, label %else1815
-then1814:
-  %t8589 = call i64 @rt_eof_object()
-  ret i64 %t8589
-else1815:
-  %t8590 = load i64, ptr @"emit.internal:%port-buf"
-  %t8591 = call fastcc i64 @"emit.internal:code:%port-buf"(i64 %t8590, i64 1, i64 %a1, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  %t8592 = call i64 @rt_string_length(i64 %t8591)
-  %t8593 = call i64 @rt_record_ref(i64 %a1, i64 24)
-  %t8594 = or i64 %t8593, %a0
-  %t8595 = and i64 %t8594, 7
-  %t8596 = icmp eq i64 %t8595, 0
-  br i1 %t8596, label %fixfast1816, label %fixslow1817
-fixfast1816:
-  %t8597 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %t8593, i64 %a0)
-  %t8598 = extractvalue {i64, i1} %t8597, 0
-  %t8599 = extractvalue {i64, i1} %t8597, 1
-  br i1 %t8599, label %fixslow1817, label %fixmerge1818
-fixslow1817:
-  %t8600 = call i64 @rt_add(i64 %t8593, i64 %a0)
-  br label %fixmerge1818
-fixmerge1818:
-  %t8601 = phi i64 [ %t8598, %fixfast1816 ], [ %t8600, %fixslow1817 ]
-  %t8602 = or i64 %t8592, %t8601
-  %t8603 = and i64 %t8602, 7
-  %t8604 = icmp eq i64 %t8603, 0
-  br i1 %t8604, label %fixfast1819, label %fixslow1820
-fixfast1819:
-  %t8605 = icmp slt i64 %t8592, %t8601
-  %t8606 = select i1 %t8605, i64 257, i64 1
-  br label %fixmerge1821
-fixslow1820:
-  %t8607 = call i64 @rt_lt(i64 %t8592, i64 %t8601)
-  br label %fixmerge1821
-fixmerge1821:
-  %t8608 = phi i64 [ %t8606, %fixfast1819 ], [ %t8607, %fixslow1820 ]
-  %t8609 = icmp ne i64 %t8608, 1
-  br i1 %t8609, label %then1822, label %else1823
-then1822:
-  br label %merge1824
-else1823:
-  %t8610 = or i64 %t8593, %a0
-  %t8611 = and i64 %t8610, 7
-  %t8612 = icmp eq i64 %t8611, 0
-  br i1 %t8612, label %fixfast1825, label %fixslow1826
-fixfast1825:
-  %t8613 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %t8593, i64 %a0)
-  %t8614 = extractvalue {i64, i1} %t8613, 0
-  %t8615 = extractvalue {i64, i1} %t8613, 1
-  br i1 %t8615, label %fixslow1826, label %fixmerge1827
-fixslow1826:
-  %t8616 = call i64 @rt_add(i64 %t8593, i64 %a0)
-  br label %fixmerge1827
-fixmerge1827:
-  %t8617 = phi i64 [ %t8614, %fixfast1825 ], [ %t8616, %fixslow1826 ]
-  br label %merge1824
-merge1824:
-  %t8618 = phi i64 [ %t8592, %then1822 ], [ %t8617, %fixmerge1827 ]
-  %t8619 = call i64 @rt_record_set(i64 %a1, i64 24, i64 %t8618)
-  %t8620 = call i64 @rt_substring(i64 %t8591, i64 %t8593, i64 %t8618)
-  ret i64 %t8620
+argok1828:
+  %t8715 = call ptr @rt_alloc_words(i64 8)
+  %t8716 = getelementptr i64, ptr %t8715, i64 0
+  store i64 %a0, ptr %t8716
+  %t8717 = getelementptr i64, ptr %t8715, i64 1
+  store i64 %a1, ptr %t8717
+  %t8718 = getelementptr i64, ptr %t8715, i64 2
+  store i64 %a2, ptr %t8718
+  %t8719 = getelementptr i64, ptr %t8715, i64 3
+  store i64 %a3, ptr %t8719
+  %t8720 = getelementptr i64, ptr %t8715, i64 4
+  store i64 %a4, ptr %t8720
+  %t8721 = getelementptr i64, ptr %t8715, i64 5
+  store i64 %a5, ptr %t8721
+  %t8722 = getelementptr i64, ptr %t8715, i64 6
+  store i64 %a6, ptr %t8722
+  %t8723 = getelementptr i64, ptr %t8715, i64 7
+  store i64 %a7, ptr %t8723
+  %t8724 = call i64 @rt_build_rest(i64 %argc, i64 1, i64 8, ptr %t8715, ptr %overflow)
+  %t8725 = call i64 @rt_intern(ptr @.str.sym.92)
+  %t8726 = load i64, ptr @"scheme.base:%input-port-arg"
+  call void @rt_check_callable(i64 %t8726)
+  %t8727 = and i64 %t8726, -8
+  %t8728 = inttoptr i64 %t8727 to ptr
+  %t8729 = load i64, ptr %t8728
+  %t8730 = inttoptr i64 %t8729 to ptr
+  %t8731 = call fastcc i64%t8730(i64 %t8726, i64 2, i64 %t8724, i64 %t8725, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t8732 = load i64, ptr @"scheme.base:%port-at-eof?"
+  call void @rt_check_callable(i64 %t8732)
+  %t8733 = and i64 %t8732, -8
+  %t8734 = inttoptr i64 %t8733 to ptr
+  %t8735 = load i64, ptr %t8734
+  %t8736 = inttoptr i64 %t8735 to ptr
+  %t8737 = call fastcc i64%t8736(i64 %t8732, i64 1, i64 %t8731, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t8738 = icmp ne i64 %t8737, 1
+  br i1 %t8738, label %then1829, label %else1830
+then1829:
+  %t8739 = call i64 @rt_eof_object()
+  ret i64 %t8739
+else1830:
+  %t8740 = load i64, ptr @"emit.internal:%port-buf"
+  %t8741 = call fastcc i64 @"emit.internal:code:%port-buf"(i64 %t8740, i64 1, i64 %t8731, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t8742 = call i64 @rt_string_length(i64 %t8741)
+  %t8743 = call i64 @rt_record_ref(i64 %t8731, i64 24)
+  %t8744 = or i64 %t8743, %a0
+  %t8745 = and i64 %t8744, 7
+  %t8746 = icmp eq i64 %t8745, 0
+  br i1 %t8746, label %fixfast1831, label %fixslow1832
+fixfast1831:
+  %t8747 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %t8743, i64 %a0)
+  %t8748 = extractvalue {i64, i1} %t8747, 0
+  %t8749 = extractvalue {i64, i1} %t8747, 1
+  br i1 %t8749, label %fixslow1832, label %fixmerge1833
+fixslow1832:
+  %t8750 = call i64 @rt_add(i64 %t8743, i64 %a0)
+  br label %fixmerge1833
+fixmerge1833:
+  %t8751 = phi i64 [ %t8748, %fixfast1831 ], [ %t8750, %fixslow1832 ]
+  %t8752 = or i64 %t8742, %t8751
+  %t8753 = and i64 %t8752, 7
+  %t8754 = icmp eq i64 %t8753, 0
+  br i1 %t8754, label %fixfast1834, label %fixslow1835
+fixfast1834:
+  %t8755 = icmp slt i64 %t8742, %t8751
+  %t8756 = select i1 %t8755, i64 257, i64 1
+  br label %fixmerge1836
+fixslow1835:
+  %t8757 = call i64 @rt_lt(i64 %t8742, i64 %t8751)
+  br label %fixmerge1836
+fixmerge1836:
+  %t8758 = phi i64 [ %t8756, %fixfast1834 ], [ %t8757, %fixslow1835 ]
+  %t8759 = icmp ne i64 %t8758, 1
+  br i1 %t8759, label %then1837, label %else1838
+then1837:
+  br label %merge1839
+else1838:
+  %t8760 = or i64 %t8743, %a0
+  %t8761 = and i64 %t8760, 7
+  %t8762 = icmp eq i64 %t8761, 0
+  br i1 %t8762, label %fixfast1840, label %fixslow1841
+fixfast1840:
+  %t8763 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %t8743, i64 %a0)
+  %t8764 = extractvalue {i64, i1} %t8763, 0
+  %t8765 = extractvalue {i64, i1} %t8763, 1
+  br i1 %t8765, label %fixslow1841, label %fixmerge1842
+fixslow1841:
+  %t8766 = call i64 @rt_add(i64 %t8743, i64 %a0)
+  br label %fixmerge1842
+fixmerge1842:
+  %t8767 = phi i64 [ %t8764, %fixfast1840 ], [ %t8766, %fixslow1841 ]
+  br label %merge1839
+merge1839:
+  %t8768 = phi i64 [ %t8742, %then1837 ], [ %t8767, %fixmerge1842 ]
+  %t8769 = call i64 @rt_record_set(i64 %t8731, i64 24, i64 %t8768)
+  %t8770 = call i64 @rt_substring(i64 %t8741, i64 %t8743, i64 %t8768)
+  ret i64 %t8770
+}
+
+define fastcc i64 @"min-entry:$scheme.base$ccode$cread-string"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
+entry:
+  %t8771 = call i64 @rt_intern(ptr @.str.sym.92)
+  %t8772 = load i64, ptr @"scheme.base:%input-port-arg"
+  call void @rt_check_callable(i64 %t8772)
+  %t8773 = and i64 %t8772, -8
+  %t8774 = inttoptr i64 %t8773 to ptr
+  %t8775 = load i64, ptr %t8774
+  %t8776 = inttoptr i64 %t8775 to ptr
+  %t8777 = call fastcc i64%t8776(i64 %t8772, i64 2, i64 2, i64 %t8771, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t8778 = load i64, ptr @"scheme.base:%port-at-eof?"
+  call void @rt_check_callable(i64 %t8778)
+  %t8779 = and i64 %t8778, -8
+  %t8780 = inttoptr i64 %t8779 to ptr
+  %t8781 = load i64, ptr %t8780
+  %t8782 = inttoptr i64 %t8781 to ptr
+  %t8783 = call fastcc i64%t8782(i64 %t8778, i64 1, i64 %t8777, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t8784 = icmp ne i64 %t8783, 1
+  br i1 %t8784, label %then1843, label %else1844
+then1843:
+  %t8785 = call i64 @rt_eof_object()
+  ret i64 %t8785
+else1844:
+  %t8786 = load i64, ptr @"emit.internal:%port-buf"
+  %t8787 = call fastcc i64 @"emit.internal:code:%port-buf"(i64 %t8786, i64 1, i64 %t8777, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t8788 = call i64 @rt_string_length(i64 %t8787)
+  %t8789 = call i64 @rt_record_ref(i64 %t8777, i64 24)
+  %t8790 = or i64 %t8789, %a0
+  %t8791 = and i64 %t8790, 7
+  %t8792 = icmp eq i64 %t8791, 0
+  br i1 %t8792, label %fixfast1845, label %fixslow1846
+fixfast1845:
+  %t8793 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %t8789, i64 %a0)
+  %t8794 = extractvalue {i64, i1} %t8793, 0
+  %t8795 = extractvalue {i64, i1} %t8793, 1
+  br i1 %t8795, label %fixslow1846, label %fixmerge1847
+fixslow1846:
+  %t8796 = call i64 @rt_add(i64 %t8789, i64 %a0)
+  br label %fixmerge1847
+fixmerge1847:
+  %t8797 = phi i64 [ %t8794, %fixfast1845 ], [ %t8796, %fixslow1846 ]
+  %t8798 = or i64 %t8788, %t8797
+  %t8799 = and i64 %t8798, 7
+  %t8800 = icmp eq i64 %t8799, 0
+  br i1 %t8800, label %fixfast1848, label %fixslow1849
+fixfast1848:
+  %t8801 = icmp slt i64 %t8788, %t8797
+  %t8802 = select i1 %t8801, i64 257, i64 1
+  br label %fixmerge1850
+fixslow1849:
+  %t8803 = call i64 @rt_lt(i64 %t8788, i64 %t8797)
+  br label %fixmerge1850
+fixmerge1850:
+  %t8804 = phi i64 [ %t8802, %fixfast1848 ], [ %t8803, %fixslow1849 ]
+  %t8805 = icmp ne i64 %t8804, 1
+  br i1 %t8805, label %then1851, label %else1852
+then1851:
+  br label %merge1853
+else1852:
+  %t8806 = or i64 %t8789, %a0
+  %t8807 = and i64 %t8806, 7
+  %t8808 = icmp eq i64 %t8807, 0
+  br i1 %t8808, label %fixfast1854, label %fixslow1855
+fixfast1854:
+  %t8809 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %t8789, i64 %a0)
+  %t8810 = extractvalue {i64, i1} %t8809, 0
+  %t8811 = extractvalue {i64, i1} %t8809, 1
+  br i1 %t8811, label %fixslow1855, label %fixmerge1856
+fixslow1855:
+  %t8812 = call i64 @rt_add(i64 %t8789, i64 %a0)
+  br label %fixmerge1856
+fixmerge1856:
+  %t8813 = phi i64 [ %t8810, %fixfast1854 ], [ %t8812, %fixslow1855 ]
+  br label %merge1853
+merge1853:
+  %t8814 = phi i64 [ %t8788, %then1851 ], [ %t8813, %fixmerge1856 ]
+  %t8815 = call i64 @rt_record_set(i64 %t8777, i64 24, i64 %t8814)
+  %t8816 = call i64 @rt_substring(i64 %t8787, i64 %t8789, i64 %t8814)
+  ret i64 %t8816
 }
 
 define fastcc i64 @"scheme.base:code:open-output-string"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
-  %t8625 = icmp eq i64 %argc, 0
-  br i1 %t8625, label %argok1829, label %arityerr1828
-arityerr1828:
+  %t8821 = icmp eq i64 %argc, 0
+  br i1 %t8821, label %argok1858, label %arityerr1857
+arityerr1857:
   call void @rt_arity_error(i64 0, i64 %argc)
   unreachable
-argok1829:
-  %t8626 = call i64 @rt_port_open_output_string()
-  %t8627 = icmp ne i64 %t8626, 1
-  br i1 %t8627, label %then1830, label %else1831
-then1830:
-  %t8628 = load i64, ptr @"emit.internal:%make-port"
-  %t8629 = musttail call fastcc i64 @"emit.internal:code:%make-port"(i64 %t8628, i64 6, i64 %t8626, i64 1, i64 1, i64 0, i64 257, i64 1, i64 0, i64 0, ptr null)
-  ret i64 %t8629
-else1831:
-  %t8630 = call i64 @rt_intern(ptr @.str.sym.92)
-  %t8631 = call i64 @rt_make_string(ptr @.str.lit.93, i64 33)
-  %t8632 = load i64, ptr @"scheme.base:error"
-  call void @rt_check_callable(i64 %t8632)
-  %t8633 = and i64 %t8632, -8
-  %t8634 = inttoptr i64 %t8633 to ptr
-  %t8635 = load i64, ptr %t8634
-  %t8636 = inttoptr i64 %t8635 to ptr
-  %t8637 = musttail call fastcc i64 %t8636(i64 %t8632, i64 2, i64 %t8630, i64 %t8631, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  ret i64 %t8637
+argok1858:
+  %t8822 = call i64 @rt_port_open_output_string()
+  %t8823 = icmp ne i64 %t8822, 1
+  br i1 %t8823, label %then1859, label %else1860
+then1859:
+  %t8824 = load i64, ptr @"emit.internal:%make-port"
+  %t8825 = musttail call fastcc i64 @"emit.internal:code:%make-port"(i64 %t8824, i64 6, i64 %t8822, i64 1, i64 1, i64 0, i64 257, i64 1, i64 0, i64 0, ptr null)
+  ret i64 %t8825
+else1860:
+  %t8826 = call i64 @rt_intern(ptr @.str.sym.93)
+  %t8827 = call i64 @rt_make_string(ptr @.str.lit.94, i64 33)
+  %t8828 = load i64, ptr @"scheme.base:error"
+  call void @rt_check_callable(i64 %t8828)
+  %t8829 = and i64 %t8828, -8
+  %t8830 = inttoptr i64 %t8829 to ptr
+  %t8831 = load i64, ptr %t8830
+  %t8832 = inttoptr i64 %t8831 to ptr
+  %t8833 = musttail call fastcc i64 %t8832(i64 %t8828, i64 2, i64 %t8826, i64 %t8827, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  ret i64 %t8833
 }
 
 define fastcc i64 @"scheme.base:code:get-output-string"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
-  %t8642 = icmp eq i64 %argc, 1
-  br i1 %t8642, label %argok1833, label %arityerr1832
-arityerr1832:
+  %t8838 = icmp eq i64 %argc, 1
+  br i1 %t8838, label %argok1862, label %arityerr1861
+arityerr1861:
   call void @rt_arity_error(i64 1, i64 %argc)
   unreachable
-argok1833:
-  %t8643 = load i64, ptr @"scheme.base:output-port?"
-  call void @rt_check_callable(i64 %t8643)
-  %t8644 = and i64 %t8643, -8
-  %t8645 = inttoptr i64 %t8644 to ptr
-  %t8646 = load i64, ptr %t8645
-  %t8647 = inttoptr i64 %t8646 to ptr
-  %t8648 = call fastcc i64%t8647(i64 %t8643, i64 1, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  %t8649 = call i64 @rt_not(i64 %t8648)
-  %t8650 = icmp ne i64 %t8649, 1
-  br i1 %t8650, label %then1834, label %else1835
-then1834:
-  %t8651 = call i64 @rt_intern(ptr @.str.sym.94)
-  %t8652 = call i64 @rt_make_string(ptr @.str.lit.95, i64 18)
-  %t8653 = load i64, ptr @"scheme.base:error"
-  call void @rt_check_callable(i64 %t8653)
-  %t8654 = and i64 %t8653, -8
-  %t8655 = inttoptr i64 %t8654 to ptr
-  %t8656 = load i64, ptr %t8655
-  %t8657 = inttoptr i64 %t8656 to ptr
-  %t8658 = musttail call fastcc i64 %t8657(i64 %t8653, i64 3, i64 %t8651, i64 %t8652, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  ret i64 %t8658
-else1835:
-  %t8659 = call i64 @rt_record_ref(i64 %a0, i64 32)
-  %t8660 = call i64 @rt_not(i64 %t8659)
-  %t8661 = icmp ne i64 %t8660, 1
-  br i1 %t8661, label %then1836, label %else1837
-then1836:
-  %t8662 = call i64 @rt_intern(ptr @.str.sym.94)
-  %t8663 = call i64 @rt_make_string(ptr @.str.lit.96, i64 17)
-  %t8664 = load i64, ptr @"scheme.base:error"
-  call void @rt_check_callable(i64 %t8664)
-  %t8665 = and i64 %t8664, -8
-  %t8666 = inttoptr i64 %t8665 to ptr
-  %t8667 = load i64, ptr %t8666
-  %t8668 = inttoptr i64 %t8667 to ptr
-  %t8669 = musttail call fastcc i64 %t8668(i64 %t8664, i64 3, i64 %t8662, i64 %t8663, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  ret i64 %t8669
-else1837:
-  %t8670 = call i64 @rt_record_ref(i64 %a0, i64 0)
-  %t8671 = call i64 @rt_port_get_output_string(i64 %t8670)
-  ret i64 %t8671
+argok1862:
+  %t8839 = load i64, ptr @"scheme.base:output-port?"
+  call void @rt_check_callable(i64 %t8839)
+  %t8840 = and i64 %t8839, -8
+  %t8841 = inttoptr i64 %t8840 to ptr
+  %t8842 = load i64, ptr %t8841
+  %t8843 = inttoptr i64 %t8842 to ptr
+  %t8844 = call fastcc i64%t8843(i64 %t8839, i64 1, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t8845 = call i64 @rt_not(i64 %t8844)
+  %t8846 = icmp ne i64 %t8845, 1
+  br i1 %t8846, label %then1863, label %else1864
+then1863:
+  %t8847 = call i64 @rt_intern(ptr @.str.sym.95)
+  %t8848 = call i64 @rt_make_string(ptr @.str.lit.96, i64 18)
+  %t8849 = load i64, ptr @"scheme.base:error"
+  call void @rt_check_callable(i64 %t8849)
+  %t8850 = and i64 %t8849, -8
+  %t8851 = inttoptr i64 %t8850 to ptr
+  %t8852 = load i64, ptr %t8851
+  %t8853 = inttoptr i64 %t8852 to ptr
+  %t8854 = musttail call fastcc i64 %t8853(i64 %t8849, i64 3, i64 %t8847, i64 %t8848, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  ret i64 %t8854
+else1864:
+  %t8855 = call i64 @rt_record_ref(i64 %a0, i64 32)
+  %t8856 = call i64 @rt_not(i64 %t8855)
+  %t8857 = icmp ne i64 %t8856, 1
+  br i1 %t8857, label %then1865, label %else1866
+then1865:
+  %t8858 = call i64 @rt_intern(ptr @.str.sym.95)
+  %t8859 = call i64 @rt_make_string(ptr @.str.lit.97, i64 17)
+  %t8860 = load i64, ptr @"scheme.base:error"
+  call void @rt_check_callable(i64 %t8860)
+  %t8861 = and i64 %t8860, -8
+  %t8862 = inttoptr i64 %t8861 to ptr
+  %t8863 = load i64, ptr %t8862
+  %t8864 = inttoptr i64 %t8863 to ptr
+  %t8865 = musttail call fastcc i64 %t8864(i64 %t8860, i64 3, i64 %t8858, i64 %t8859, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  ret i64 %t8865
+else1866:
+  %t8866 = call i64 @rt_record_ref(i64 %a0, i64 0)
+  %t8867 = call i64 @rt_port_get_output_string(i64 %t8866)
+  ret i64 %t8867
 }
 
 define fastcc i64 @"scheme.base:code:flush-output-port"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
-  %t8676 = icmp eq i64 %argc, 1
-  br i1 %t8676, label %argok1839, label %arityerr1838
-arityerr1838:
+  %t8872 = icmp eq i64 %argc, 1
+  br i1 %t8872, label %argok1868, label %arityerr1867
+arityerr1867:
   call void @rt_arity_error(i64 1, i64 %argc)
   unreachable
-argok1839:
-  %t8677 = call i64 @rt_intern(ptr @.str.sym.97)
-  %t8678 = load i64, ptr @"scheme.base:%check-output-port"
-  call void @rt_check_callable(i64 %t8678)
-  %t8679 = and i64 %t8678, -8
-  %t8680 = inttoptr i64 %t8679 to ptr
-  %t8681 = load i64, ptr %t8680
-  %t8682 = inttoptr i64 %t8681 to ptr
-  %t8683 = call fastcc i64%t8682(i64 %t8678, i64 2, i64 %a0, i64 %t8677, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  %t8684 = call i64 @rt_record_ref(i64 %a0, i64 0)
-  %t8685 = call i64 @rt_port_flush(i64 %t8684)
-  ret i64 %t8685
+argok1868:
+  %t8873 = call i64 @rt_intern(ptr @.str.sym.98)
+  %t8874 = load i64, ptr @"scheme.base:%check-output-port"
+  call void @rt_check_callable(i64 %t8874)
+  %t8875 = and i64 %t8874, -8
+  %t8876 = inttoptr i64 %t8875 to ptr
+  %t8877 = load i64, ptr %t8876
+  %t8878 = inttoptr i64 %t8877 to ptr
+  %t8879 = call fastcc i64%t8878(i64 %t8874, i64 2, i64 %a0, i64 %t8873, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t8880 = call i64 @rt_record_ref(i64 %a0, i64 0)
+  %t8881 = call i64 @rt_port_flush(i64 %t8880)
+  ret i64 %t8881
 }
 
 define fastcc i64 @"scheme.base:code:close-port"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
-  %t8690 = icmp eq i64 %argc, 1
-  br i1 %t8690, label %argok1841, label %arityerr1840
-arityerr1840:
+  %t8886 = icmp eq i64 %argc, 1
+  br i1 %t8886, label %argok1870, label %arityerr1869
+arityerr1869:
   call void @rt_arity_error(i64 1, i64 %argc)
   unreachable
-argok1841:
-  %t8691 = load i64, ptr @"scheme.base:port?"
-  call void @rt_check_callable(i64 %t8691)
-  %t8692 = and i64 %t8691, -8
-  %t8693 = inttoptr i64 %t8692 to ptr
-  %t8694 = load i64, ptr %t8693
-  %t8695 = inttoptr i64 %t8694 to ptr
-  %t8696 = call fastcc i64%t8695(i64 %t8691, i64 1, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  %t8697 = call i64 @rt_not(i64 %t8696)
-  %t8698 = icmp ne i64 %t8697, 1
-  br i1 %t8698, label %then1842, label %else1843
-then1842:
-  %t8699 = call i64 @rt_intern(ptr @.str.sym.98)
-  %t8700 = call i64 @rt_make_string(ptr @.str.lit.99, i64 10)
-  %t8701 = load i64, ptr @"scheme.base:error"
-  call void @rt_check_callable(i64 %t8701)
-  %t8702 = and i64 %t8701, -8
-  %t8703 = inttoptr i64 %t8702 to ptr
-  %t8704 = load i64, ptr %t8703
-  %t8705 = inttoptr i64 %t8704 to ptr
-  %t8706 = musttail call fastcc i64 %t8705(i64 %t8701, i64 3, i64 %t8699, i64 %t8700, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  ret i64 %t8706
-else1843:
-  %t8707 = call i64 @rt_record_ref(i64 %a0, i64 40)
-  %t8708 = icmp ne i64 %t8707, 1
-  br i1 %t8708, label %then1844, label %else1845
-then1844:
-  %t8709 = icmp ne i64 1, 1
-  br i1 %t8709, label %then1846, label %else1847
-then1846:
+argok1870:
+  %t8887 = load i64, ptr @"scheme.base:port?"
+  call void @rt_check_callable(i64 %t8887)
+  %t8888 = and i64 %t8887, -8
+  %t8889 = inttoptr i64 %t8888 to ptr
+  %t8890 = load i64, ptr %t8889
+  %t8891 = inttoptr i64 %t8890 to ptr
+  %t8892 = call fastcc i64%t8891(i64 %t8887, i64 1, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t8893 = call i64 @rt_not(i64 %t8892)
+  %t8894 = icmp ne i64 %t8893, 1
+  br i1 %t8894, label %then1871, label %else1872
+then1871:
+  %t8895 = call i64 @rt_intern(ptr @.str.sym.99)
+  %t8896 = call i64 @rt_make_string(ptr @.str.lit.100, i64 10)
+  %t8897 = load i64, ptr @"scheme.base:error"
+  call void @rt_check_callable(i64 %t8897)
+  %t8898 = and i64 %t8897, -8
+  %t8899 = inttoptr i64 %t8898 to ptr
+  %t8900 = load i64, ptr %t8899
+  %t8901 = inttoptr i64 %t8900 to ptr
+  %t8902 = musttail call fastcc i64 %t8901(i64 %t8897, i64 3, i64 %t8895, i64 %t8896, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  ret i64 %t8902
+else1872:
+  %t8903 = call i64 @rt_record_ref(i64 %a0, i64 40)
+  %t8904 = icmp ne i64 %t8903, 1
+  br i1 %t8904, label %then1873, label %else1874
+then1873:
+  %t8905 = icmp ne i64 1, 1
+  br i1 %t8905, label %then1875, label %else1876
+then1875:
   ret i64 1
-else1847:
+else1876:
   ret i64 17
-else1845:
-  %t8710 = call i64 @rt_record_ref(i64 %a0, i64 8)
-  %t8711 = call i64 @rt_not(i64 %t8710)
-  %t8712 = icmp ne i64 %t8711, 1
-  br i1 %t8712, label %then1848, label %else1849
-then1848:
-  %t8713 = call i64 @rt_record_ref(i64 %a0, i64 0)
-  %t8714 = call i64 @rt_port_close(i64 %t8713)
-  br label %merge1850
-else1849:
-  br label %merge1850
-merge1850:
-  %t8715 = phi i64 [ %t8714, %then1848 ], [ 17, %else1849 ]
-  %t8716 = call i64 @rt_record_set(i64 %a0, i64 40, i64 257)
-  %t8717 = icmp ne i64 1, 1
-  br i1 %t8717, label %then1851, label %else1852
-then1851:
+else1874:
+  %t8906 = call i64 @rt_record_ref(i64 %a0, i64 8)
+  %t8907 = call i64 @rt_not(i64 %t8906)
+  %t8908 = icmp ne i64 %t8907, 1
+  br i1 %t8908, label %then1877, label %else1878
+then1877:
+  %t8909 = call i64 @rt_record_ref(i64 %a0, i64 0)
+  %t8910 = call i64 @rt_port_close(i64 %t8909)
+  br label %merge1879
+else1878:
+  br label %merge1879
+merge1879:
+  %t8911 = phi i64 [ %t8910, %then1877 ], [ 17, %else1878 ]
+  %t8912 = call i64 @rt_record_set(i64 %a0, i64 40, i64 257)
+  %t8913 = icmp ne i64 1, 1
+  br i1 %t8913, label %then1880, label %else1881
+then1880:
   ret i64 1
-else1852:
+else1881:
   ret i64 17
 }
 
 define fastcc i64 @"scheme.base:code:close-input-port"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
-  %t8722 = icmp eq i64 %argc, 1
-  br i1 %t8722, label %argok1854, label %arityerr1853
-arityerr1853:
+  %t8918 = icmp eq i64 %argc, 1
+  br i1 %t8918, label %argok1883, label %arityerr1882
+arityerr1882:
   call void @rt_arity_error(i64 1, i64 %argc)
   unreachable
-argok1854:
-  %t8723 = load i64, ptr @"scheme.base:input-port?"
-  call void @rt_check_callable(i64 %t8723)
-  %t8724 = and i64 %t8723, -8
-  %t8725 = inttoptr i64 %t8724 to ptr
-  %t8726 = load i64, ptr %t8725
-  %t8727 = inttoptr i64 %t8726 to ptr
-  %t8728 = call fastcc i64%t8727(i64 %t8723, i64 1, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  %t8729 = icmp ne i64 %t8728, 1
-  br i1 %t8729, label %then1855, label %else1856
-then1855:
-  %t8730 = load i64, ptr @"scheme.base:close-port"
-  call void @rt_check_callable(i64 %t8730)
-  %t8731 = and i64 %t8730, -8
-  %t8732 = inttoptr i64 %t8731 to ptr
-  %t8733 = load i64, ptr %t8732
-  %t8734 = inttoptr i64 %t8733 to ptr
-  %t8735 = musttail call fastcc i64 %t8734(i64 %t8730, i64 1, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  ret i64 %t8735
-else1856:
-  %t8736 = call i64 @rt_intern(ptr @.str.sym.100)
-  %t8737 = call i64 @rt_make_string(ptr @.str.lit.101, i64 17)
-  %t8738 = load i64, ptr @"scheme.base:error"
-  call void @rt_check_callable(i64 %t8738)
-  %t8739 = and i64 %t8738, -8
-  %t8740 = inttoptr i64 %t8739 to ptr
-  %t8741 = load i64, ptr %t8740
-  %t8742 = inttoptr i64 %t8741 to ptr
-  %t8743 = musttail call fastcc i64 %t8742(i64 %t8738, i64 3, i64 %t8736, i64 %t8737, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  ret i64 %t8743
+argok1883:
+  %t8919 = load i64, ptr @"scheme.base:input-port?"
+  call void @rt_check_callable(i64 %t8919)
+  %t8920 = and i64 %t8919, -8
+  %t8921 = inttoptr i64 %t8920 to ptr
+  %t8922 = load i64, ptr %t8921
+  %t8923 = inttoptr i64 %t8922 to ptr
+  %t8924 = call fastcc i64%t8923(i64 %t8919, i64 1, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t8925 = icmp ne i64 %t8924, 1
+  br i1 %t8925, label %then1884, label %else1885
+then1884:
+  %t8926 = load i64, ptr @"scheme.base:close-port"
+  call void @rt_check_callable(i64 %t8926)
+  %t8927 = and i64 %t8926, -8
+  %t8928 = inttoptr i64 %t8927 to ptr
+  %t8929 = load i64, ptr %t8928
+  %t8930 = inttoptr i64 %t8929 to ptr
+  %t8931 = musttail call fastcc i64 %t8930(i64 %t8926, i64 1, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  ret i64 %t8931
+else1885:
+  %t8932 = call i64 @rt_intern(ptr @.str.sym.101)
+  %t8933 = call i64 @rt_make_string(ptr @.str.lit.102, i64 17)
+  %t8934 = load i64, ptr @"scheme.base:error"
+  call void @rt_check_callable(i64 %t8934)
+  %t8935 = and i64 %t8934, -8
+  %t8936 = inttoptr i64 %t8935 to ptr
+  %t8937 = load i64, ptr %t8936
+  %t8938 = inttoptr i64 %t8937 to ptr
+  %t8939 = musttail call fastcc i64 %t8938(i64 %t8934, i64 3, i64 %t8932, i64 %t8933, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  ret i64 %t8939
 }
 
 define fastcc i64 @"scheme.base:code:close-output-port"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
-  %t8748 = icmp eq i64 %argc, 1
-  br i1 %t8748, label %argok1858, label %arityerr1857
-arityerr1857:
+  %t8944 = icmp eq i64 %argc, 1
+  br i1 %t8944, label %argok1887, label %arityerr1886
+arityerr1886:
   call void @rt_arity_error(i64 1, i64 %argc)
   unreachable
-argok1858:
-  %t8749 = load i64, ptr @"scheme.base:output-port?"
-  call void @rt_check_callable(i64 %t8749)
-  %t8750 = and i64 %t8749, -8
-  %t8751 = inttoptr i64 %t8750 to ptr
-  %t8752 = load i64, ptr %t8751
-  %t8753 = inttoptr i64 %t8752 to ptr
-  %t8754 = call fastcc i64%t8753(i64 %t8749, i64 1, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  %t8755 = icmp ne i64 %t8754, 1
-  br i1 %t8755, label %then1859, label %else1860
-then1859:
-  %t8756 = load i64, ptr @"scheme.base:close-port"
-  call void @rt_check_callable(i64 %t8756)
-  %t8757 = and i64 %t8756, -8
-  %t8758 = inttoptr i64 %t8757 to ptr
-  %t8759 = load i64, ptr %t8758
-  %t8760 = inttoptr i64 %t8759 to ptr
-  %t8761 = musttail call fastcc i64 %t8760(i64 %t8756, i64 1, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  ret i64 %t8761
-else1860:
-  %t8762 = call i64 @rt_intern(ptr @.str.sym.102)
-  %t8763 = call i64 @rt_make_string(ptr @.str.lit.103, i64 18)
-  %t8764 = load i64, ptr @"scheme.base:error"
-  call void @rt_check_callable(i64 %t8764)
-  %t8765 = and i64 %t8764, -8
-  %t8766 = inttoptr i64 %t8765 to ptr
-  %t8767 = load i64, ptr %t8766
-  %t8768 = inttoptr i64 %t8767 to ptr
-  %t8769 = musttail call fastcc i64 %t8768(i64 %t8764, i64 3, i64 %t8762, i64 %t8763, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  ret i64 %t8769
+argok1887:
+  %t8945 = load i64, ptr @"scheme.base:output-port?"
+  call void @rt_check_callable(i64 %t8945)
+  %t8946 = and i64 %t8945, -8
+  %t8947 = inttoptr i64 %t8946 to ptr
+  %t8948 = load i64, ptr %t8947
+  %t8949 = inttoptr i64 %t8948 to ptr
+  %t8950 = call fastcc i64%t8949(i64 %t8945, i64 1, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t8951 = icmp ne i64 %t8950, 1
+  br i1 %t8951, label %then1888, label %else1889
+then1888:
+  %t8952 = load i64, ptr @"scheme.base:close-port"
+  call void @rt_check_callable(i64 %t8952)
+  %t8953 = and i64 %t8952, -8
+  %t8954 = inttoptr i64 %t8953 to ptr
+  %t8955 = load i64, ptr %t8954
+  %t8956 = inttoptr i64 %t8955 to ptr
+  %t8957 = musttail call fastcc i64 %t8956(i64 %t8952, i64 1, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  ret i64 %t8957
+else1889:
+  %t8958 = call i64 @rt_intern(ptr @.str.sym.103)
+  %t8959 = call i64 @rt_make_string(ptr @.str.lit.104, i64 18)
+  %t8960 = load i64, ptr @"scheme.base:error"
+  call void @rt_check_callable(i64 %t8960)
+  %t8961 = and i64 %t8960, -8
+  %t8962 = inttoptr i64 %t8961 to ptr
+  %t8963 = load i64, ptr %t8962
+  %t8964 = inttoptr i64 %t8963 to ptr
+  %t8965 = musttail call fastcc i64 %t8964(i64 %t8960, i64 3, i64 %t8958, i64 %t8959, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  ret i64 %t8965
 }
 
 define fastcc i64 @"scheme.base:code:current-output-port"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
-  %t8777 = icmp sge i64 %argc, 0
-  br i1 %t8777, label %argok1862, label %arityerr1861
-arityerr1861:
+  %t8973 = icmp sge i64 %argc, 0
+  br i1 %t8973, label %argok1891, label %arityerr1890
+arityerr1890:
   call void @rt_arity_error(i64 0, i64 %argc)
   unreachable
-argok1862:
-  %t8778 = call ptr @rt_alloc_words(i64 8)
-  %t8779 = getelementptr i64, ptr %t8778, i64 0
-  store i64 %a0, ptr %t8779
-  %t8780 = getelementptr i64, ptr %t8778, i64 1
-  store i64 %a1, ptr %t8780
-  %t8781 = getelementptr i64, ptr %t8778, i64 2
-  store i64 %a2, ptr %t8781
-  %t8782 = getelementptr i64, ptr %t8778, i64 3
-  store i64 %a3, ptr %t8782
-  %t8783 = getelementptr i64, ptr %t8778, i64 4
-  store i64 %a4, ptr %t8783
-  %t8784 = getelementptr i64, ptr %t8778, i64 5
-  store i64 %a5, ptr %t8784
-  %t8785 = getelementptr i64, ptr %t8778, i64 6
-  store i64 %a6, ptr %t8785
-  %t8786 = getelementptr i64, ptr %t8778, i64 7
-  store i64 %a7, ptr %t8786
-  %t8787 = call i64 @rt_build_rest(i64 %argc, i64 0, i64 8, ptr %t8778, ptr %overflow)
-  %t8788 = call i64 @rt_null_p(i64 %t8787)
-  %t8789 = icmp ne i64 %t8788, 1
-  br i1 %t8789, label %then1863, label %else1864
-then1863:
-  %t8790 = load i64, ptr @"scheme.base:%stdout-port"
-  %t8791 = call i64 @rt_not(i64 %t8790)
-  %t8792 = icmp ne i64 %t8791, 1
-  br i1 %t8792, label %then1865, label %else1866
-then1865:
-  %t8793 = load i64, ptr @"emit.internal:%make-port"
-  %t8794 = call fastcc i64 @"emit.internal:code:%make-port"(i64 %t8793, i64 6, i64 0, i64 1, i64 1, i64 0, i64 1, i64 1, i64 0, i64 0, ptr null)
-  %t8795 = call i64 @rt_root(i64 %t8794)
-  store i64 %t8795, ptr @"scheme.base:%stdout-port"
-  %t8796 = call i64 @rt_set_current_output(i64 0)
-  br label %merge1867
-else1866:
-  br label %merge1867
-merge1867:
-  %t8797 = phi i64 [ %t8796, %then1865 ], [ 17, %else1866 ]
-  %t8798 = load i64, ptr @"scheme.base:%stdout-port"
-  ret i64 %t8798
-else1864:
-  %t8799 = call i64 @rt_car(i64 %t8787)
-  %t8800 = call i64 @rt_root(i64 %t8799)
-  store i64 %t8800, ptr @"scheme.base:%stdout-port"
-  %t8801 = call i64 @rt_record_ref(i64 %t8799, i64 0)
-  %t8802 = call i64 @rt_set_current_output(i64 %t8801)
-  %t8803 = icmp ne i64 1, 1
-  br i1 %t8803, label %then1868, label %else1869
-then1868:
+argok1891:
+  %t8974 = call ptr @rt_alloc_words(i64 8)
+  %t8975 = getelementptr i64, ptr %t8974, i64 0
+  store i64 %a0, ptr %t8975
+  %t8976 = getelementptr i64, ptr %t8974, i64 1
+  store i64 %a1, ptr %t8976
+  %t8977 = getelementptr i64, ptr %t8974, i64 2
+  store i64 %a2, ptr %t8977
+  %t8978 = getelementptr i64, ptr %t8974, i64 3
+  store i64 %a3, ptr %t8978
+  %t8979 = getelementptr i64, ptr %t8974, i64 4
+  store i64 %a4, ptr %t8979
+  %t8980 = getelementptr i64, ptr %t8974, i64 5
+  store i64 %a5, ptr %t8980
+  %t8981 = getelementptr i64, ptr %t8974, i64 6
+  store i64 %a6, ptr %t8981
+  %t8982 = getelementptr i64, ptr %t8974, i64 7
+  store i64 %a7, ptr %t8982
+  %t8983 = call i64 @rt_build_rest(i64 %argc, i64 0, i64 8, ptr %t8974, ptr %overflow)
+  %t8984 = call i64 @rt_null_p(i64 %t8983)
+  %t8985 = icmp ne i64 %t8984, 1
+  br i1 %t8985, label %then1892, label %else1893
+then1892:
+  %t8986 = load i64, ptr @"scheme.base:%stdout-port"
+  %t8987 = call i64 @rt_not(i64 %t8986)
+  %t8988 = icmp ne i64 %t8987, 1
+  br i1 %t8988, label %then1894, label %else1895
+then1894:
+  %t8989 = load i64, ptr @"emit.internal:%make-port"
+  %t8990 = call fastcc i64 @"emit.internal:code:%make-port"(i64 %t8989, i64 6, i64 0, i64 1, i64 1, i64 0, i64 1, i64 1, i64 0, i64 0, ptr null)
+  %t8991 = call i64 @rt_root(i64 %t8990)
+  store i64 %t8991, ptr @"scheme.base:%stdout-port"
+  %t8992 = call i64 @rt_set_current_output(i64 0)
+  br label %merge1896
+else1895:
+  br label %merge1896
+merge1896:
+  %t8993 = phi i64 [ %t8992, %then1894 ], [ 17, %else1895 ]
+  %t8994 = load i64, ptr @"scheme.base:%stdout-port"
+  ret i64 %t8994
+else1893:
+  %t8995 = call i64 @rt_car(i64 %t8983)
+  %t8996 = call i64 @rt_root(i64 %t8995)
+  store i64 %t8996, ptr @"scheme.base:%stdout-port"
+  %t8997 = call i64 @rt_record_ref(i64 %t8995, i64 0)
+  %t8998 = call i64 @rt_set_current_output(i64 %t8997)
+  %t8999 = icmp ne i64 1, 1
+  br i1 %t8999, label %then1897, label %else1898
+then1897:
   ret i64 1
-else1869:
+else1898:
   ret i64 17
 }
 
 define fastcc i64 @"min-entry:$scheme.base$ccode$ccurrent-output-port"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
-  %t8804 = call i64 @rt_null_p(i64 2)
-  %t8805 = icmp ne i64 %t8804, 1
-  br i1 %t8805, label %then1870, label %else1871
-then1870:
-  %t8806 = load i64, ptr @"scheme.base:%stdout-port"
-  %t8807 = call i64 @rt_not(i64 %t8806)
-  %t8808 = icmp ne i64 %t8807, 1
-  br i1 %t8808, label %then1872, label %else1873
-then1872:
-  %t8809 = load i64, ptr @"emit.internal:%make-port"
-  %t8810 = call fastcc i64 @"emit.internal:code:%make-port"(i64 %t8809, i64 6, i64 0, i64 1, i64 1, i64 0, i64 1, i64 1, i64 0, i64 0, ptr null)
-  %t8811 = call i64 @rt_root(i64 %t8810)
-  store i64 %t8811, ptr @"scheme.base:%stdout-port"
-  %t8812 = call i64 @rt_set_current_output(i64 0)
-  br label %merge1874
-else1873:
-  br label %merge1874
-merge1874:
-  %t8813 = phi i64 [ %t8812, %then1872 ], [ 17, %else1873 ]
-  %t8814 = load i64, ptr @"scheme.base:%stdout-port"
-  ret i64 %t8814
-else1871:
-  %t8815 = call i64 @rt_car(i64 2)
-  %t8816 = call i64 @rt_root(i64 %t8815)
-  store i64 %t8816, ptr @"scheme.base:%stdout-port"
-  %t8817 = call i64 @rt_record_ref(i64 %t8815, i64 0)
-  %t8818 = call i64 @rt_set_current_output(i64 %t8817)
-  %t8819 = icmp ne i64 1, 1
-  br i1 %t8819, label %then1875, label %else1876
-then1875:
+  %t9000 = call i64 @rt_null_p(i64 2)
+  %t9001 = icmp ne i64 %t9000, 1
+  br i1 %t9001, label %then1899, label %else1900
+then1899:
+  %t9002 = load i64, ptr @"scheme.base:%stdout-port"
+  %t9003 = call i64 @rt_not(i64 %t9002)
+  %t9004 = icmp ne i64 %t9003, 1
+  br i1 %t9004, label %then1901, label %else1902
+then1901:
+  %t9005 = load i64, ptr @"emit.internal:%make-port"
+  %t9006 = call fastcc i64 @"emit.internal:code:%make-port"(i64 %t9005, i64 6, i64 0, i64 1, i64 1, i64 0, i64 1, i64 1, i64 0, i64 0, ptr null)
+  %t9007 = call i64 @rt_root(i64 %t9006)
+  store i64 %t9007, ptr @"scheme.base:%stdout-port"
+  %t9008 = call i64 @rt_set_current_output(i64 0)
+  br label %merge1903
+else1902:
+  br label %merge1903
+merge1903:
+  %t9009 = phi i64 [ %t9008, %then1901 ], [ 17, %else1902 ]
+  %t9010 = load i64, ptr @"scheme.base:%stdout-port"
+  ret i64 %t9010
+else1900:
+  %t9011 = call i64 @rt_car(i64 2)
+  %t9012 = call i64 @rt_root(i64 %t9011)
+  store i64 %t9012, ptr @"scheme.base:%stdout-port"
+  %t9013 = call i64 @rt_record_ref(i64 %t9011, i64 0)
+  %t9014 = call i64 @rt_set_current_output(i64 %t9013)
+  %t9015 = icmp ne i64 1, 1
+  br i1 %t9015, label %then1904, label %else1905
+then1904:
   ret i64 1
-else1876:
+else1905:
   ret i64 17
 }
 
 define fastcc i64 @"scheme.base:code:current-error-port"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
-  %t8824 = icmp sge i64 %argc, 0
-  br i1 %t8824, label %argok1878, label %arityerr1877
-arityerr1877:
+  %t9020 = icmp sge i64 %argc, 0
+  br i1 %t9020, label %argok1907, label %arityerr1906
+arityerr1906:
   call void @rt_arity_error(i64 0, i64 %argc)
   unreachable
-argok1878:
-  %t8825 = call ptr @rt_alloc_words(i64 8)
-  %t8826 = getelementptr i64, ptr %t8825, i64 0
-  store i64 %a0, ptr %t8826
-  %t8827 = getelementptr i64, ptr %t8825, i64 1
-  store i64 %a1, ptr %t8827
-  %t8828 = getelementptr i64, ptr %t8825, i64 2
-  store i64 %a2, ptr %t8828
-  %t8829 = getelementptr i64, ptr %t8825, i64 3
-  store i64 %a3, ptr %t8829
-  %t8830 = getelementptr i64, ptr %t8825, i64 4
-  store i64 %a4, ptr %t8830
-  %t8831 = getelementptr i64, ptr %t8825, i64 5
-  store i64 %a5, ptr %t8831
-  %t8832 = getelementptr i64, ptr %t8825, i64 6
-  store i64 %a6, ptr %t8832
-  %t8833 = getelementptr i64, ptr %t8825, i64 7
-  store i64 %a7, ptr %t8833
-  %t8834 = call i64 @rt_build_rest(i64 %argc, i64 0, i64 8, ptr %t8825, ptr %overflow)
-  %t8835 = call i64 @rt_null_p(i64 %t8834)
-  %t8836 = icmp ne i64 %t8835, 1
-  br i1 %t8836, label %then1879, label %else1880
-then1879:
-  %t8837 = load i64, ptr @"scheme.base:%stderr-port"
-  %t8838 = call i64 @rt_not(i64 %t8837)
-  %t8839 = icmp ne i64 %t8838, 1
-  br i1 %t8839, label %then1881, label %else1882
-then1881:
-  %t8840 = load i64, ptr @"emit.internal:%make-port"
-  %t8841 = call fastcc i64 @"emit.internal:code:%make-port"(i64 %t8840, i64 6, i64 8, i64 1, i64 1, i64 0, i64 1, i64 1, i64 0, i64 0, ptr null)
-  %t8842 = call i64 @rt_root(i64 %t8841)
-  store i64 %t8842, ptr @"scheme.base:%stderr-port"
-  br label %merge1883
-else1882:
-  br label %merge1883
-merge1883:
-  %t8843 = phi i64 [ 17, %then1881 ], [ 17, %else1882 ]
-  %t8844 = load i64, ptr @"scheme.base:%stderr-port"
-  ret i64 %t8844
-else1880:
-  %t8845 = call i64 @rt_car(i64 %t8834)
-  %t8846 = call i64 @rt_root(i64 %t8845)
-  store i64 %t8846, ptr @"scheme.base:%stderr-port"
-  %t8847 = icmp ne i64 1, 1
-  br i1 %t8847, label %then1884, label %else1885
-then1884:
+argok1907:
+  %t9021 = call ptr @rt_alloc_words(i64 8)
+  %t9022 = getelementptr i64, ptr %t9021, i64 0
+  store i64 %a0, ptr %t9022
+  %t9023 = getelementptr i64, ptr %t9021, i64 1
+  store i64 %a1, ptr %t9023
+  %t9024 = getelementptr i64, ptr %t9021, i64 2
+  store i64 %a2, ptr %t9024
+  %t9025 = getelementptr i64, ptr %t9021, i64 3
+  store i64 %a3, ptr %t9025
+  %t9026 = getelementptr i64, ptr %t9021, i64 4
+  store i64 %a4, ptr %t9026
+  %t9027 = getelementptr i64, ptr %t9021, i64 5
+  store i64 %a5, ptr %t9027
+  %t9028 = getelementptr i64, ptr %t9021, i64 6
+  store i64 %a6, ptr %t9028
+  %t9029 = getelementptr i64, ptr %t9021, i64 7
+  store i64 %a7, ptr %t9029
+  %t9030 = call i64 @rt_build_rest(i64 %argc, i64 0, i64 8, ptr %t9021, ptr %overflow)
+  %t9031 = call i64 @rt_null_p(i64 %t9030)
+  %t9032 = icmp ne i64 %t9031, 1
+  br i1 %t9032, label %then1908, label %else1909
+then1908:
+  %t9033 = load i64, ptr @"scheme.base:%stderr-port"
+  %t9034 = call i64 @rt_not(i64 %t9033)
+  %t9035 = icmp ne i64 %t9034, 1
+  br i1 %t9035, label %then1910, label %else1911
+then1910:
+  %t9036 = load i64, ptr @"emit.internal:%make-port"
+  %t9037 = call fastcc i64 @"emit.internal:code:%make-port"(i64 %t9036, i64 6, i64 8, i64 1, i64 1, i64 0, i64 1, i64 1, i64 0, i64 0, ptr null)
+  %t9038 = call i64 @rt_root(i64 %t9037)
+  store i64 %t9038, ptr @"scheme.base:%stderr-port"
+  br label %merge1912
+else1911:
+  br label %merge1912
+merge1912:
+  %t9039 = phi i64 [ 17, %then1910 ], [ 17, %else1911 ]
+  %t9040 = load i64, ptr @"scheme.base:%stderr-port"
+  ret i64 %t9040
+else1909:
+  %t9041 = call i64 @rt_car(i64 %t9030)
+  %t9042 = call i64 @rt_root(i64 %t9041)
+  store i64 %t9042, ptr @"scheme.base:%stderr-port"
+  %t9043 = icmp ne i64 1, 1
+  br i1 %t9043, label %then1913, label %else1914
+then1913:
   ret i64 1
-else1885:
+else1914:
   ret i64 17
 }
 
 define fastcc i64 @"min-entry:$scheme.base$ccode$ccurrent-error-port"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
-  %t8848 = call i64 @rt_null_p(i64 2)
-  %t8849 = icmp ne i64 %t8848, 1
-  br i1 %t8849, label %then1886, label %else1887
-then1886:
-  %t8850 = load i64, ptr @"scheme.base:%stderr-port"
-  %t8851 = call i64 @rt_not(i64 %t8850)
-  %t8852 = icmp ne i64 %t8851, 1
-  br i1 %t8852, label %then1888, label %else1889
-then1888:
-  %t8853 = load i64, ptr @"emit.internal:%make-port"
-  %t8854 = call fastcc i64 @"emit.internal:code:%make-port"(i64 %t8853, i64 6, i64 8, i64 1, i64 1, i64 0, i64 1, i64 1, i64 0, i64 0, ptr null)
-  %t8855 = call i64 @rt_root(i64 %t8854)
-  store i64 %t8855, ptr @"scheme.base:%stderr-port"
-  br label %merge1890
-else1889:
-  br label %merge1890
-merge1890:
-  %t8856 = phi i64 [ 17, %then1888 ], [ 17, %else1889 ]
-  %t8857 = load i64, ptr @"scheme.base:%stderr-port"
-  ret i64 %t8857
-else1887:
-  %t8858 = call i64 @rt_car(i64 2)
-  %t8859 = call i64 @rt_root(i64 %t8858)
-  store i64 %t8859, ptr @"scheme.base:%stderr-port"
-  %t8860 = icmp ne i64 1, 1
-  br i1 %t8860, label %then1891, label %else1892
-then1891:
+  %t9044 = call i64 @rt_null_p(i64 2)
+  %t9045 = icmp ne i64 %t9044, 1
+  br i1 %t9045, label %then1915, label %else1916
+then1915:
+  %t9046 = load i64, ptr @"scheme.base:%stderr-port"
+  %t9047 = call i64 @rt_not(i64 %t9046)
+  %t9048 = icmp ne i64 %t9047, 1
+  br i1 %t9048, label %then1917, label %else1918
+then1917:
+  %t9049 = load i64, ptr @"emit.internal:%make-port"
+  %t9050 = call fastcc i64 @"emit.internal:code:%make-port"(i64 %t9049, i64 6, i64 8, i64 1, i64 1, i64 0, i64 1, i64 1, i64 0, i64 0, ptr null)
+  %t9051 = call i64 @rt_root(i64 %t9050)
+  store i64 %t9051, ptr @"scheme.base:%stderr-port"
+  br label %merge1919
+else1918:
+  br label %merge1919
+merge1919:
+  %t9052 = phi i64 [ 17, %then1917 ], [ 17, %else1918 ]
+  %t9053 = load i64, ptr @"scheme.base:%stderr-port"
+  ret i64 %t9053
+else1916:
+  %t9054 = call i64 @rt_car(i64 2)
+  %t9055 = call i64 @rt_root(i64 %t9054)
+  store i64 %t9055, ptr @"scheme.base:%stderr-port"
+  %t9056 = icmp ne i64 1, 1
+  br i1 %t9056, label %then1920, label %else1921
+then1920:
   ret i64 1
-else1892:
+else1921:
   ret i64 17
 }
 
 define fastcc i64 @"scheme.base:code:current-input-port"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
-  %t8865 = icmp sge i64 %argc, 0
-  br i1 %t8865, label %argok1894, label %arityerr1893
-arityerr1893:
+  %t9061 = icmp sge i64 %argc, 0
+  br i1 %t9061, label %argok1923, label %arityerr1922
+arityerr1922:
   call void @rt_arity_error(i64 0, i64 %argc)
   unreachable
-argok1894:
-  %t8866 = call ptr @rt_alloc_words(i64 8)
-  %t8867 = getelementptr i64, ptr %t8866, i64 0
-  store i64 %a0, ptr %t8867
-  %t8868 = getelementptr i64, ptr %t8866, i64 1
-  store i64 %a1, ptr %t8868
-  %t8869 = getelementptr i64, ptr %t8866, i64 2
-  store i64 %a2, ptr %t8869
-  %t8870 = getelementptr i64, ptr %t8866, i64 3
-  store i64 %a3, ptr %t8870
-  %t8871 = getelementptr i64, ptr %t8866, i64 4
-  store i64 %a4, ptr %t8871
-  %t8872 = getelementptr i64, ptr %t8866, i64 5
-  store i64 %a5, ptr %t8872
-  %t8873 = getelementptr i64, ptr %t8866, i64 6
-  store i64 %a6, ptr %t8873
-  %t8874 = getelementptr i64, ptr %t8866, i64 7
-  store i64 %a7, ptr %t8874
-  %t8875 = call i64 @rt_build_rest(i64 %argc, i64 0, i64 8, ptr %t8866, ptr %overflow)
-  %t8876 = call i64 @rt_null_p(i64 %t8875)
-  %t8877 = icmp ne i64 %t8876, 1
-  br i1 %t8877, label %then1895, label %else1896
-then1895:
-  %t8878 = load i64, ptr @"scheme.base:%stdin-port"
-  %t8879 = call i64 @rt_not(i64 %t8878)
-  %t8880 = icmp ne i64 %t8879, 1
-  br i1 %t8880, label %then1897, label %else1898
-then1897:
-  %t8881 = load i64, ptr @"emit.internal:%make-port"
-  %t8882 = call fastcc i64 @"emit.internal:code:%make-port"(i64 %t8881, i64 6, i64 1, i64 257, i64 1, i64 0, i64 1, i64 1, i64 0, i64 0, ptr null)
-  %t8883 = call i64 @rt_root(i64 %t8882)
-  store i64 %t8883, ptr @"scheme.base:%stdin-port"
-  br label %merge1899
-else1898:
-  br label %merge1899
-merge1899:
-  %t8884 = phi i64 [ 17, %then1897 ], [ 17, %else1898 ]
-  %t8885 = load i64, ptr @"scheme.base:%stdin-port"
-  ret i64 %t8885
-else1896:
-  %t8886 = call i64 @rt_car(i64 %t8875)
-  %t8887 = call i64 @rt_root(i64 %t8886)
-  store i64 %t8887, ptr @"scheme.base:%stdin-port"
-  %t8888 = icmp ne i64 1, 1
-  br i1 %t8888, label %then1900, label %else1901
-then1900:
+argok1923:
+  %t9062 = call ptr @rt_alloc_words(i64 8)
+  %t9063 = getelementptr i64, ptr %t9062, i64 0
+  store i64 %a0, ptr %t9063
+  %t9064 = getelementptr i64, ptr %t9062, i64 1
+  store i64 %a1, ptr %t9064
+  %t9065 = getelementptr i64, ptr %t9062, i64 2
+  store i64 %a2, ptr %t9065
+  %t9066 = getelementptr i64, ptr %t9062, i64 3
+  store i64 %a3, ptr %t9066
+  %t9067 = getelementptr i64, ptr %t9062, i64 4
+  store i64 %a4, ptr %t9067
+  %t9068 = getelementptr i64, ptr %t9062, i64 5
+  store i64 %a5, ptr %t9068
+  %t9069 = getelementptr i64, ptr %t9062, i64 6
+  store i64 %a6, ptr %t9069
+  %t9070 = getelementptr i64, ptr %t9062, i64 7
+  store i64 %a7, ptr %t9070
+  %t9071 = call i64 @rt_build_rest(i64 %argc, i64 0, i64 8, ptr %t9062, ptr %overflow)
+  %t9072 = call i64 @rt_null_p(i64 %t9071)
+  %t9073 = icmp ne i64 %t9072, 1
+  br i1 %t9073, label %then1924, label %else1925
+then1924:
+  %t9074 = load i64, ptr @"scheme.base:%stdin-port"
+  %t9075 = call i64 @rt_not(i64 %t9074)
+  %t9076 = icmp ne i64 %t9075, 1
+  br i1 %t9076, label %then1926, label %else1927
+then1926:
+  %t9077 = load i64, ptr @"emit.internal:%make-port"
+  %t9078 = call fastcc i64 @"emit.internal:code:%make-port"(i64 %t9077, i64 6, i64 1, i64 257, i64 1, i64 0, i64 1, i64 1, i64 0, i64 0, ptr null)
+  %t9079 = call i64 @rt_root(i64 %t9078)
+  store i64 %t9079, ptr @"scheme.base:%stdin-port"
+  br label %merge1928
+else1927:
+  br label %merge1928
+merge1928:
+  %t9080 = phi i64 [ 17, %then1926 ], [ 17, %else1927 ]
+  %t9081 = load i64, ptr @"scheme.base:%stdin-port"
+  ret i64 %t9081
+else1925:
+  %t9082 = call i64 @rt_car(i64 %t9071)
+  %t9083 = call i64 @rt_root(i64 %t9082)
+  store i64 %t9083, ptr @"scheme.base:%stdin-port"
+  %t9084 = icmp ne i64 1, 1
+  br i1 %t9084, label %then1929, label %else1930
+then1929:
   ret i64 1
-else1901:
+else1930:
   ret i64 17
 }
 
 define fastcc i64 @"min-entry:$scheme.base$ccode$ccurrent-input-port"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
-  %t8889 = call i64 @rt_null_p(i64 2)
-  %t8890 = icmp ne i64 %t8889, 1
-  br i1 %t8890, label %then1902, label %else1903
-then1902:
-  %t8891 = load i64, ptr @"scheme.base:%stdin-port"
-  %t8892 = call i64 @rt_not(i64 %t8891)
-  %t8893 = icmp ne i64 %t8892, 1
-  br i1 %t8893, label %then1904, label %else1905
-then1904:
-  %t8894 = load i64, ptr @"emit.internal:%make-port"
-  %t8895 = call fastcc i64 @"emit.internal:code:%make-port"(i64 %t8894, i64 6, i64 1, i64 257, i64 1, i64 0, i64 1, i64 1, i64 0, i64 0, ptr null)
-  %t8896 = call i64 @rt_root(i64 %t8895)
-  store i64 %t8896, ptr @"scheme.base:%stdin-port"
-  br label %merge1906
-else1905:
-  br label %merge1906
-merge1906:
-  %t8897 = phi i64 [ 17, %then1904 ], [ 17, %else1905 ]
-  %t8898 = load i64, ptr @"scheme.base:%stdin-port"
-  ret i64 %t8898
-else1903:
-  %t8899 = call i64 @rt_car(i64 2)
-  %t8900 = call i64 @rt_root(i64 %t8899)
-  store i64 %t8900, ptr @"scheme.base:%stdin-port"
-  %t8901 = icmp ne i64 1, 1
-  br i1 %t8901, label %then1907, label %else1908
-then1907:
+  %t9085 = call i64 @rt_null_p(i64 2)
+  %t9086 = icmp ne i64 %t9085, 1
+  br i1 %t9086, label %then1931, label %else1932
+then1931:
+  %t9087 = load i64, ptr @"scheme.base:%stdin-port"
+  %t9088 = call i64 @rt_not(i64 %t9087)
+  %t9089 = icmp ne i64 %t9088, 1
+  br i1 %t9089, label %then1933, label %else1934
+then1933:
+  %t9090 = load i64, ptr @"emit.internal:%make-port"
+  %t9091 = call fastcc i64 @"emit.internal:code:%make-port"(i64 %t9090, i64 6, i64 1, i64 257, i64 1, i64 0, i64 1, i64 1, i64 0, i64 0, ptr null)
+  %t9092 = call i64 @rt_root(i64 %t9091)
+  store i64 %t9092, ptr @"scheme.base:%stdin-port"
+  br label %merge1935
+else1934:
+  br label %merge1935
+merge1935:
+  %t9093 = phi i64 [ 17, %then1933 ], [ 17, %else1934 ]
+  %t9094 = load i64, ptr @"scheme.base:%stdin-port"
+  ret i64 %t9094
+else1932:
+  %t9095 = call i64 @rt_car(i64 2)
+  %t9096 = call i64 @rt_root(i64 %t9095)
+  store i64 %t9096, ptr @"scheme.base:%stdin-port"
+  %t9097 = icmp ne i64 1, 1
+  br i1 %t9097, label %then1936, label %else1937
+then1936:
   ret i64 1
-else1908:
+else1937:
   ret i64 17
 }
 
-define fastcc i64 @"scheme.base:code_1420"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
+define fastcc i64 @"scheme.base:code_1427"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
-  %t8906 = icmp eq i64 %argc, 0
-  br i1 %t8906, label %argok1910, label %arityerr1909
-arityerr1909:
+  %t9102 = icmp eq i64 %argc, 0
+  br i1 %t9102, label %argok1939, label %arityerr1938
+arityerr1938:
   call void @rt_arity_error(i64 0, i64 %argc)
   unreachable
-argok1910:
-  %t8907 = icmp ne i64 1, 1
-  br i1 %t8907, label %then1911, label %else1912
-then1911:
+argok1939:
+  %t9103 = icmp ne i64 1, 1
+  br i1 %t9103, label %then1940, label %else1941
+then1940:
   ret i64 1
-else1912:
+else1941:
   ret i64 17
 }
 
-define fastcc i64 @"scheme.base:code_1422"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
+define fastcc i64 @"scheme.base:code_1429"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
-  %t8908 = icmp eq i64 %argc, 0
-  br i1 %t8908, label %argok1914, label %arityerr1913
-arityerr1913:
+  %t9104 = icmp eq i64 %argc, 0
+  br i1 %t9104, label %argok1943, label %arityerr1942
+arityerr1942:
   call void @rt_arity_error(i64 0, i64 %argc)
   unreachable
-argok1914:
-  %t8909 = and i64 %self, -8
-  %t8910 = inttoptr i64 %t8909 to ptr
-  %t8911 = getelementptr i64, ptr %t8910, i64 2
-  %t8912 = load i64, ptr %t8911
-  %t8913 = and i64 %self, -8
-  %t8914 = inttoptr i64 %t8913 to ptr
-  %t8915 = getelementptr i64, ptr %t8914, i64 1
-  %t8916 = load i64, ptr %t8915
-  call void @rt_check_callable(i64 %t8916)
-  %t8917 = and i64 %t8916, -8
-  %t8918 = inttoptr i64 %t8917 to ptr
-  %t8919 = load i64, ptr %t8918
-  %t8920 = inttoptr i64 %t8919 to ptr
-  %t8921 = musttail call fastcc i64 %t8920(i64 %t8916, i64 1, i64 %t8912, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  ret i64 %t8921
+argok1943:
+  %t9105 = and i64 %self, -8
+  %t9106 = inttoptr i64 %t9105 to ptr
+  %t9107 = getelementptr i64, ptr %t9106, i64 2
+  %t9108 = load i64, ptr %t9107
+  %t9109 = and i64 %self, -8
+  %t9110 = inttoptr i64 %t9109 to ptr
+  %t9111 = getelementptr i64, ptr %t9110, i64 1
+  %t9112 = load i64, ptr %t9111
+  call void @rt_check_callable(i64 %t9112)
+  %t9113 = and i64 %t9112, -8
+  %t9114 = inttoptr i64 %t9113 to ptr
+  %t9115 = load i64, ptr %t9114
+  %t9116 = inttoptr i64 %t9115 to ptr
+  %t9117 = musttail call fastcc i64 %t9116(i64 %t9112, i64 1, i64 %t9108, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  ret i64 %t9117
 }
 
-define fastcc i64 @"scheme.base:code_1424"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
+define fastcc i64 @"scheme.base:code_1431"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
-  %t8922 = icmp eq i64 %argc, 0
-  br i1 %t8922, label %argok1916, label %arityerr1915
-arityerr1915:
+  %t9118 = icmp eq i64 %argc, 0
+  br i1 %t9118, label %argok1945, label %arityerr1944
+arityerr1944:
   call void @rt_arity_error(i64 0, i64 %argc)
   unreachable
-argok1916:
-  %t8923 = and i64 %self, -8
-  %t8924 = inttoptr i64 %t8923 to ptr
-  %t8925 = getelementptr i64, ptr %t8924, i64 1
-  %t8926 = load i64, ptr %t8925
-  %t8927 = load i64, ptr @"scheme.base:close-port"
-  call void @rt_check_callable(i64 %t8927)
-  %t8928 = and i64 %t8927, -8
-  %t8929 = inttoptr i64 %t8928 to ptr
-  %t8930 = load i64, ptr %t8929
-  %t8931 = inttoptr i64 %t8930 to ptr
-  %t8932 = musttail call fastcc i64 %t8931(i64 %t8927, i64 1, i64 %t8926, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  ret i64 %t8932
+argok1945:
+  %t9119 = and i64 %self, -8
+  %t9120 = inttoptr i64 %t9119 to ptr
+  %t9121 = getelementptr i64, ptr %t9120, i64 1
+  %t9122 = load i64, ptr %t9121
+  %t9123 = load i64, ptr @"scheme.base:close-port"
+  call void @rt_check_callable(i64 %t9123)
+  %t9124 = and i64 %t9123, -8
+  %t9125 = inttoptr i64 %t9124 to ptr
+  %t9126 = load i64, ptr %t9125
+  %t9127 = inttoptr i64 %t9126 to ptr
+  %t9128 = musttail call fastcc i64 %t9127(i64 %t9123, i64 1, i64 %t9122, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  ret i64 %t9128
 }
 
 define fastcc i64 @"scheme.base:code:call-with-port"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
-  %t8933 = icmp eq i64 %argc, 2
-  br i1 %t8933, label %argok1918, label %arityerr1917
-arityerr1917:
+  %t9129 = icmp eq i64 %argc, 2
+  br i1 %t9129, label %argok1947, label %arityerr1946
+arityerr1946:
   call void @rt_arity_error(i64 2, i64 %argc)
   unreachable
-argok1918:
-  %t8934 = call ptr @rt_alloc_words(i64 1)
-  %t8935 = ptrtoint ptr %t8934 to i64
-  store i64 ptrtoint (ptr @"scheme.base:code_1420" to i64), ptr %t8934
-  %t8936 = or i64 %t8935, 4
-  %t8937 = call ptr @rt_alloc_words(i64 3)
-  %t8938 = ptrtoint ptr %t8937 to i64
-  store i64 ptrtoint (ptr @"scheme.base:code_1422" to i64), ptr %t8937
-  %t8939 = getelementptr i64, ptr %t8937, i64 1
-  store i64 %a1, ptr %t8939
-  %t8940 = getelementptr i64, ptr %t8937, i64 2
-  store i64 %a0, ptr %t8940
-  %t8941 = or i64 %t8938, 4
-  %t8942 = call ptr @rt_alloc_words(i64 2)
-  %t8943 = ptrtoint ptr %t8942 to i64
-  store i64 ptrtoint (ptr @"scheme.base:code_1424" to i64), ptr %t8942
-  %t8944 = getelementptr i64, ptr %t8942, i64 1
-  store i64 %a0, ptr %t8944
-  %t8945 = or i64 %t8943, 4
-  %t8946 = load i64, ptr @"scheme.base:dynamic-wind"
-  call void @rt_check_callable(i64 %t8946)
-  %t8947 = and i64 %t8946, -8
-  %t8948 = inttoptr i64 %t8947 to ptr
-  %t8949 = load i64, ptr %t8948
-  %t8950 = inttoptr i64 %t8949 to ptr
-  %t8951 = musttail call fastcc i64 %t8950(i64 %t8946, i64 3, i64 %t8936, i64 %t8941, i64 %t8945, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  ret i64 %t8951
+argok1947:
+  %t9130 = call ptr @rt_alloc_words(i64 1)
+  %t9131 = ptrtoint ptr %t9130 to i64
+  store i64 ptrtoint (ptr @"scheme.base:code_1427" to i64), ptr %t9130
+  %t9132 = or i64 %t9131, 4
+  %t9133 = call ptr @rt_alloc_words(i64 3)
+  %t9134 = ptrtoint ptr %t9133 to i64
+  store i64 ptrtoint (ptr @"scheme.base:code_1429" to i64), ptr %t9133
+  %t9135 = getelementptr i64, ptr %t9133, i64 1
+  store i64 %a1, ptr %t9135
+  %t9136 = getelementptr i64, ptr %t9133, i64 2
+  store i64 %a0, ptr %t9136
+  %t9137 = or i64 %t9134, 4
+  %t9138 = call ptr @rt_alloc_words(i64 2)
+  %t9139 = ptrtoint ptr %t9138 to i64
+  store i64 ptrtoint (ptr @"scheme.base:code_1431" to i64), ptr %t9138
+  %t9140 = getelementptr i64, ptr %t9138, i64 1
+  store i64 %a0, ptr %t9140
+  %t9141 = or i64 %t9139, 4
+  %t9142 = load i64, ptr @"scheme.base:dynamic-wind"
+  call void @rt_check_callable(i64 %t9142)
+  %t9143 = and i64 %t9142, -8
+  %t9144 = inttoptr i64 %t9143 to ptr
+  %t9145 = load i64, ptr %t9144
+  %t9146 = inttoptr i64 %t9145 to ptr
+  %t9147 = musttail call fastcc i64 %t9146(i64 %t9142, i64 3, i64 %t9132, i64 %t9137, i64 %t9141, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  ret i64 %t9147
 }
 
 define i64 @"scheme.base:__init_1"() {
@@ -17826,209 +18153,220 @@ entry:
 
 define i64 @"scheme.base:__init_199"() {
 entry:
-  %t8361 = call ptr @rt_alloc_words(i64 1)
-  %t8362 = ptrtoint ptr %t8361 to i64
-  store i64 ptrtoint (ptr @"scheme.base:code:%check-output-port" to i64), ptr %t8361
-  %t8363 = or i64 %t8362, 4
-  %t8364 = call i64 @rt_root(i64 %t8363)
-  store i64 %t8364, ptr @"scheme.base:%check-output-port"
+  %t8368 = call ptr @rt_alloc_words(i64 1)
+  %t8369 = ptrtoint ptr %t8368 to i64
+  store i64 ptrtoint (ptr @"scheme.base:code:%input-port-arg" to i64), ptr %t8368
+  %t8370 = or i64 %t8369, 4
+  %t8371 = call i64 @rt_root(i64 %t8370)
+  store i64 %t8371, ptr @"scheme.base:%input-port-arg"
   ret i64 17
 }
 
 define i64 @"scheme.base:__init_200"() {
 entry:
-  %t8368 = call ptr @rt_alloc_words(i64 1)
-  %t8369 = ptrtoint ptr %t8368 to i64
-  store i64 ptrtoint (ptr @"scheme.base:code:open-input-string" to i64), ptr %t8368
-  %t8370 = or i64 %t8369, 4
-  %t8371 = call i64 @rt_root(i64 %t8370)
-  store i64 %t8371, ptr @"scheme.base:open-input-string"
+  %t8397 = call ptr @rt_alloc_words(i64 1)
+  %t8398 = ptrtoint ptr %t8397 to i64
+  store i64 ptrtoint (ptr @"scheme.base:code:%check-output-port" to i64), ptr %t8397
+  %t8399 = or i64 %t8398, 4
+  %t8400 = call i64 @rt_root(i64 %t8399)
+  store i64 %t8400, ptr @"scheme.base:%check-output-port"
   ret i64 17
 }
 
 define i64 @"scheme.base:__init_201"() {
 entry:
-  %t8392 = call ptr @rt_alloc_words(i64 1)
-  %t8393 = ptrtoint ptr %t8392 to i64
-  store i64 ptrtoint (ptr @"scheme.base:code:%port-at-eof?" to i64), ptr %t8392
-  %t8394 = or i64 %t8393, 4
-  %t8395 = call i64 @rt_root(i64 %t8394)
-  store i64 %t8395, ptr @"scheme.base:%port-at-eof?"
+  %t8404 = call ptr @rt_alloc_words(i64 1)
+  %t8405 = ptrtoint ptr %t8404 to i64
+  store i64 ptrtoint (ptr @"scheme.base:code:open-input-string" to i64), ptr %t8404
+  %t8406 = or i64 %t8405, 4
+  %t8407 = call i64 @rt_root(i64 %t8406)
+  store i64 %t8407, ptr @"scheme.base:open-input-string"
   ret i64 17
 }
 
 define i64 @"scheme.base:__init_202"() {
 entry:
-  %t8425 = call ptr @rt_alloc_words(i64 1)
-  %t8426 = ptrtoint ptr %t8425 to i64
-  store i64 ptrtoint (ptr @"scheme.base:code:read-char" to i64), ptr %t8425
-  %t8427 = or i64 %t8426, 4
-  %t8428 = call i64 @rt_root(i64 %t8427)
-  store i64 %t8428, ptr @"scheme.base:read-char"
+  %t8428 = call ptr @rt_alloc_words(i64 1)
+  %t8429 = ptrtoint ptr %t8428 to i64
+  store i64 ptrtoint (ptr @"scheme.base:code:%port-at-eof?" to i64), ptr %t8428
+  %t8430 = or i64 %t8429, 4
+  %t8431 = call i64 @rt_root(i64 %t8430)
+  store i64 %t8431, ptr @"scheme.base:%port-at-eof?"
   ret i64 17
 }
 
 define i64 @"scheme.base:__init_203"() {
 entry:
-  %t8449 = call ptr @rt_alloc_words(i64 1)
-  %t8450 = ptrtoint ptr %t8449 to i64
-  store i64 ptrtoint (ptr @"scheme.base:code:peek-char" to i64), ptr %t8449
-  %t8451 = or i64 %t8450, 4
-  %t8452 = call i64 @rt_root(i64 %t8451)
-  store i64 %t8452, ptr @"scheme.base:peek-char"
+  %t8499 = call ptr @rt_alloc_words(i64 1)
+  %t8500 = ptrtoint ptr %t8499 to i64
+  store i64 ptrtoint (ptr @"scheme.base:code:read-char" to i64), ptr %t8499
+  %t8501 = or i64 %t8500, 4
+  %t8502 = call i64 @rt_root(i64 %t8501)
+  store i64 %t8502, ptr @"scheme.base:read-char"
   ret i64 17
 }
 
 define i64 @"scheme.base:__init_204"() {
 entry:
-  %t8570 = call ptr @rt_alloc_words(i64 1)
-  %t8571 = ptrtoint ptr %t8570 to i64
-  store i64 ptrtoint (ptr @"scheme.base:code:read-line" to i64), ptr %t8570
-  %t8572 = or i64 %t8571, 4
-  %t8573 = call i64 @rt_root(i64 %t8572)
-  store i64 %t8573, ptr @"scheme.base:read-line"
+  %t8552 = call ptr @rt_alloc_words(i64 1)
+  %t8553 = ptrtoint ptr %t8552 to i64
+  store i64 ptrtoint (ptr @"scheme.base:code:peek-char" to i64), ptr %t8552
+  %t8554 = or i64 %t8553, 4
+  %t8555 = call i64 @rt_root(i64 %t8554)
+  store i64 %t8555, ptr @"scheme.base:peek-char"
   ret i64 17
 }
 
 define i64 @"scheme.base:__init_205"() {
 entry:
-  %t8621 = call ptr @rt_alloc_words(i64 1)
-  %t8622 = ptrtoint ptr %t8621 to i64
-  store i64 ptrtoint (ptr @"scheme.base:code:read-string" to i64), ptr %t8621
-  %t8623 = or i64 %t8622, 4
-  %t8624 = call i64 @rt_root(i64 %t8623)
-  store i64 %t8624, ptr @"scheme.base:read-string"
+  %t8710 = call ptr @rt_alloc_words(i64 1)
+  %t8711 = ptrtoint ptr %t8710 to i64
+  store i64 ptrtoint (ptr @"scheme.base:code:read-line" to i64), ptr %t8710
+  %t8712 = or i64 %t8711, 4
+  %t8713 = call i64 @rt_root(i64 %t8712)
+  store i64 %t8713, ptr @"scheme.base:read-line"
   ret i64 17
 }
 
 define i64 @"scheme.base:__init_206"() {
 entry:
-  %t8638 = call ptr @rt_alloc_words(i64 1)
-  %t8639 = ptrtoint ptr %t8638 to i64
-  store i64 ptrtoint (ptr @"scheme.base:code:open-output-string" to i64), ptr %t8638
-  %t8640 = or i64 %t8639, 4
-  %t8641 = call i64 @rt_root(i64 %t8640)
-  store i64 %t8641, ptr @"scheme.base:open-output-string"
+  %t8817 = call ptr @rt_alloc_words(i64 1)
+  %t8818 = ptrtoint ptr %t8817 to i64
+  store i64 ptrtoint (ptr @"scheme.base:code:read-string" to i64), ptr %t8817
+  %t8819 = or i64 %t8818, 4
+  %t8820 = call i64 @rt_root(i64 %t8819)
+  store i64 %t8820, ptr @"scheme.base:read-string"
   ret i64 17
 }
 
 define i64 @"scheme.base:__init_207"() {
 entry:
-  %t8672 = call ptr @rt_alloc_words(i64 1)
-  %t8673 = ptrtoint ptr %t8672 to i64
-  store i64 ptrtoint (ptr @"scheme.base:code:get-output-string" to i64), ptr %t8672
-  %t8674 = or i64 %t8673, 4
-  %t8675 = call i64 @rt_root(i64 %t8674)
-  store i64 %t8675, ptr @"scheme.base:get-output-string"
+  %t8834 = call ptr @rt_alloc_words(i64 1)
+  %t8835 = ptrtoint ptr %t8834 to i64
+  store i64 ptrtoint (ptr @"scheme.base:code:open-output-string" to i64), ptr %t8834
+  %t8836 = or i64 %t8835, 4
+  %t8837 = call i64 @rt_root(i64 %t8836)
+  store i64 %t8837, ptr @"scheme.base:open-output-string"
   ret i64 17
 }
 
 define i64 @"scheme.base:__init_208"() {
 entry:
-  %t8686 = call ptr @rt_alloc_words(i64 1)
-  %t8687 = ptrtoint ptr %t8686 to i64
-  store i64 ptrtoint (ptr @"scheme.base:code:flush-output-port" to i64), ptr %t8686
-  %t8688 = or i64 %t8687, 4
-  %t8689 = call i64 @rt_root(i64 %t8688)
-  store i64 %t8689, ptr @"scheme.base:flush-output-port"
+  %t8868 = call ptr @rt_alloc_words(i64 1)
+  %t8869 = ptrtoint ptr %t8868 to i64
+  store i64 ptrtoint (ptr @"scheme.base:code:get-output-string" to i64), ptr %t8868
+  %t8870 = or i64 %t8869, 4
+  %t8871 = call i64 @rt_root(i64 %t8870)
+  store i64 %t8871, ptr @"scheme.base:get-output-string"
   ret i64 17
 }
 
 define i64 @"scheme.base:__init_209"() {
 entry:
-  %t8718 = call ptr @rt_alloc_words(i64 1)
-  %t8719 = ptrtoint ptr %t8718 to i64
-  store i64 ptrtoint (ptr @"scheme.base:code:close-port" to i64), ptr %t8718
-  %t8720 = or i64 %t8719, 4
-  %t8721 = call i64 @rt_root(i64 %t8720)
-  store i64 %t8721, ptr @"scheme.base:close-port"
+  %t8882 = call ptr @rt_alloc_words(i64 1)
+  %t8883 = ptrtoint ptr %t8882 to i64
+  store i64 ptrtoint (ptr @"scheme.base:code:flush-output-port" to i64), ptr %t8882
+  %t8884 = or i64 %t8883, 4
+  %t8885 = call i64 @rt_root(i64 %t8884)
+  store i64 %t8885, ptr @"scheme.base:flush-output-port"
   ret i64 17
 }
 
 define i64 @"scheme.base:__init_210"() {
 entry:
-  %t8744 = call ptr @rt_alloc_words(i64 1)
-  %t8745 = ptrtoint ptr %t8744 to i64
-  store i64 ptrtoint (ptr @"scheme.base:code:close-input-port" to i64), ptr %t8744
-  %t8746 = or i64 %t8745, 4
-  %t8747 = call i64 @rt_root(i64 %t8746)
-  store i64 %t8747, ptr @"scheme.base:close-input-port"
+  %t8914 = call ptr @rt_alloc_words(i64 1)
+  %t8915 = ptrtoint ptr %t8914 to i64
+  store i64 ptrtoint (ptr @"scheme.base:code:close-port" to i64), ptr %t8914
+  %t8916 = or i64 %t8915, 4
+  %t8917 = call i64 @rt_root(i64 %t8916)
+  store i64 %t8917, ptr @"scheme.base:close-port"
   ret i64 17
 }
 
 define i64 @"scheme.base:__init_211"() {
 entry:
-  %t8770 = call ptr @rt_alloc_words(i64 1)
-  %t8771 = ptrtoint ptr %t8770 to i64
-  store i64 ptrtoint (ptr @"scheme.base:code:close-output-port" to i64), ptr %t8770
-  %t8772 = or i64 %t8771, 4
-  %t8773 = call i64 @rt_root(i64 %t8772)
-  store i64 %t8773, ptr @"scheme.base:close-output-port"
+  %t8940 = call ptr @rt_alloc_words(i64 1)
+  %t8941 = ptrtoint ptr %t8940 to i64
+  store i64 ptrtoint (ptr @"scheme.base:code:close-input-port" to i64), ptr %t8940
+  %t8942 = or i64 %t8941, 4
+  %t8943 = call i64 @rt_root(i64 %t8942)
+  store i64 %t8943, ptr @"scheme.base:close-input-port"
   ret i64 17
 }
 
 define i64 @"scheme.base:__init_212"() {
 entry:
-  %t8774 = call i64 @rt_root(i64 1)
-  store i64 %t8774, ptr @"scheme.base:%stdout-port"
+  %t8966 = call ptr @rt_alloc_words(i64 1)
+  %t8967 = ptrtoint ptr %t8966 to i64
+  store i64 ptrtoint (ptr @"scheme.base:code:close-output-port" to i64), ptr %t8966
+  %t8968 = or i64 %t8967, 4
+  %t8969 = call i64 @rt_root(i64 %t8968)
+  store i64 %t8969, ptr @"scheme.base:close-output-port"
   ret i64 17
 }
 
 define i64 @"scheme.base:__init_213"() {
 entry:
-  %t8775 = call i64 @rt_root(i64 1)
-  store i64 %t8775, ptr @"scheme.base:%stderr-port"
+  %t8970 = call i64 @rt_root(i64 1)
+  store i64 %t8970, ptr @"scheme.base:%stdout-port"
   ret i64 17
 }
 
 define i64 @"scheme.base:__init_214"() {
 entry:
-  %t8776 = call i64 @rt_root(i64 1)
-  store i64 %t8776, ptr @"scheme.base:%stdin-port"
+  %t8971 = call i64 @rt_root(i64 1)
+  store i64 %t8971, ptr @"scheme.base:%stderr-port"
   ret i64 17
 }
 
 define i64 @"scheme.base:__init_215"() {
 entry:
-  %t8820 = call ptr @rt_alloc_words(i64 1)
-  %t8821 = ptrtoint ptr %t8820 to i64
-  store i64 ptrtoint (ptr @"scheme.base:code:current-output-port" to i64), ptr %t8820
-  %t8822 = or i64 %t8821, 4
-  %t8823 = call i64 @rt_root(i64 %t8822)
-  store i64 %t8823, ptr @"scheme.base:current-output-port"
+  %t8972 = call i64 @rt_root(i64 1)
+  store i64 %t8972, ptr @"scheme.base:%stdin-port"
   ret i64 17
 }
 
 define i64 @"scheme.base:__init_216"() {
 entry:
-  %t8861 = call ptr @rt_alloc_words(i64 1)
-  %t8862 = ptrtoint ptr %t8861 to i64
-  store i64 ptrtoint (ptr @"scheme.base:code:current-error-port" to i64), ptr %t8861
-  %t8863 = or i64 %t8862, 4
-  %t8864 = call i64 @rt_root(i64 %t8863)
-  store i64 %t8864, ptr @"scheme.base:current-error-port"
+  %t9016 = call ptr @rt_alloc_words(i64 1)
+  %t9017 = ptrtoint ptr %t9016 to i64
+  store i64 ptrtoint (ptr @"scheme.base:code:current-output-port" to i64), ptr %t9016
+  %t9018 = or i64 %t9017, 4
+  %t9019 = call i64 @rt_root(i64 %t9018)
+  store i64 %t9019, ptr @"scheme.base:current-output-port"
   ret i64 17
 }
 
 define i64 @"scheme.base:__init_217"() {
 entry:
-  %t8902 = call ptr @rt_alloc_words(i64 1)
-  %t8903 = ptrtoint ptr %t8902 to i64
-  store i64 ptrtoint (ptr @"scheme.base:code:current-input-port" to i64), ptr %t8902
-  %t8904 = or i64 %t8903, 4
-  %t8905 = call i64 @rt_root(i64 %t8904)
-  store i64 %t8905, ptr @"scheme.base:current-input-port"
+  %t9057 = call ptr @rt_alloc_words(i64 1)
+  %t9058 = ptrtoint ptr %t9057 to i64
+  store i64 ptrtoint (ptr @"scheme.base:code:current-error-port" to i64), ptr %t9057
+  %t9059 = or i64 %t9058, 4
+  %t9060 = call i64 @rt_root(i64 %t9059)
+  store i64 %t9060, ptr @"scheme.base:current-error-port"
   ret i64 17
 }
 
 define i64 @"scheme.base:__init_218"() {
 entry:
-  %t8952 = call ptr @rt_alloc_words(i64 1)
-  %t8953 = ptrtoint ptr %t8952 to i64
-  store i64 ptrtoint (ptr @"scheme.base:code:call-with-port" to i64), ptr %t8952
-  %t8954 = or i64 %t8953, 4
-  %t8955 = call i64 @rt_root(i64 %t8954)
-  store i64 %t8955, ptr @"scheme.base:call-with-port"
+  %t9098 = call ptr @rt_alloc_words(i64 1)
+  %t9099 = ptrtoint ptr %t9098 to i64
+  store i64 ptrtoint (ptr @"scheme.base:code:current-input-port" to i64), ptr %t9098
+  %t9100 = or i64 %t9099, 4
+  %t9101 = call i64 @rt_root(i64 %t9100)
+  store i64 %t9101, ptr @"scheme.base:current-input-port"
+  ret i64 17
+}
+
+define i64 @"scheme.base:__init_219"() {
+entry:
+  %t9148 = call ptr @rt_alloc_words(i64 1)
+  %t9149 = ptrtoint ptr %t9148 to i64
+  store i64 ptrtoint (ptr @"scheme.base:code:call-with-port" to i64), ptr %t9148
+  %t9150 = or i64 %t9149, 4
+  %t9151 = call i64 @rt_root(i64 %t9150)
+  store i64 %t9151, ptr @"scheme.base:call-with-port"
   ret i64 17
 }
 
@@ -18259,6 +18597,7 @@ run:
   call i64 @"scheme.base:__init_216"()
   call i64 @"scheme.base:__init_217"()
   call i64 @"scheme.base:__init_218"()
+  call i64 @"scheme.base:__init_219"()
   ret i64 2
 }
 define internal i64 @__apply0(i64 %clos) {
