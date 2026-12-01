@@ -756,6 +756,23 @@
 #     and the executable classifier are retained under
 #     build/custom-writer-validation/scaffold-proof (classify.py and proof.json).
 #
+#   add-srfi-132-and-default-input-port (#214) -- read-char, peek-char, read-line,
+#     read-string and read take an optional port, so each becomes variadic and gains its
+#     empty-rest minimum entry, and both (scheme base) and (scheme read) gain the private
+#     %input-port-arg.  A capture from a build/emit made in a detached worktree of main
+#     bf15dfc reproduces all 82 committed hashes.  Against the regenerated tree, every
+#     program module, every emit.internal module, and every other dependency module is
+#     byte-identical; only scheme.base (all 82 demos) and scheme.read (ports) differ.
+#     Comparing those units as multisets of function bodies, with digit suffixes of
+#     identifiers and labels normalized: scheme.base adds 11 and removes 5 (the four
+#     %check-input-port procedures become four new bodies plus four minimum entries, the
+#     helper and its initializer arrive, and the module initializer chains one more), and
+#     scheme.read adds 5 and removes 2 for `read` the same way.  No other body changes:
+#     the numbered __init_N bodies differ only because the new definition shifts their
+#     numbering.  scheme.base 704,267 -> 718,979 bytes (+14,712) per demo, scheme.read
+#     39,502 -> 47,454 (+7,952); aggregate capture 94,138,812 -> 95,353,148 bytes.
+#     lib/srfi/132 adds no demo.
+#
 # Needs an LLVM discoverable via llvm-config + libgc (to link build/emit); no Chez.  Run from anywhere.
 set -u
 cd "$(dirname "$0")/.."

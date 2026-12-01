@@ -448,6 +448,41 @@ read*, not when the parameter is created, so a program that never reads stdin ne
 it. The port record is the seam to fix this behind if it ever bites — `read-char` and friends
 all go through it, so refilling a buffer would be one accessor's business.
 
+### The input port is optional
+
+`read-char`, `peek-char`, `read-line`, `read-string`, and `read` take their port as an optional
+last argument, as R7RS 6.13.2 specifies (issue #214). Omitted, it is the value of
+`(current-input-port)` **at the time of the call**, so the default follows `with-input-from-file`
+and `parameterize` exactly as port-less `display` follows the output parameter. A non-port, a
+closed port, or a second port argument reports a catchable error naming the procedure.
+
+That makes the usual stdin filter portable:
+
+```scheme
+(import (scheme base) (scheme write))
+;; Count the characters on each line of standard input.
+(let loop ()
+  (let ((line (read-line)))
+    (if (not (eof-object? line))
+        (begin (write (string-length line)) (newline) (loop)))))
+```
+
+```sh
+$ printf 'ab\ncde\n' | emit run count.scm
+2
+3
+```
+
+Because the stdin port slurps (above), the first `(read-line)` reads **all** of standard input
+before returning. That's right for a filter, but `(read-line)` can't drive an interactive prompt:
+it doesn't return until the writer closes the stream.
+
+The default costs a call. Each procedure is a prelude definition with a rest parameter, so an
+explicit-port call allocates a one-pair rest list. That's about 16 ns per call, measured in
+[`docs/PERFORMANCE.md` P26](PERFORMANCE.md#p26--an-explicit-port-costs-every-textual-input-call-a-rest-list).
+The output side avoids that cost because `write-char` and friends are integrable primitives with
+two arities.
+
 ### Deliberate R7RS gaps
 
 - **`char-ready?` is omitted.** Under slurp-on-open it would be `#t` for any port with input
@@ -464,8 +499,6 @@ all go through it, so refilling a buffer would be one accessor's business.
 - **Running host programs has its own library home.** `%process-spawn`, `%process-read-all`, and
   `%process-wait` (`posix_spawnp`, a pipe read to end of file, and `waitpid`) are private edges
   wrapped by `(emit process)`; see [the process library](MODULES.md#emit-process--running-host-programs).
-- **The input operations require their port argument.** R7RS lets it default to
-  `(current-input-port)`; here `(read-char p)` is the only spelling.
 
 ---
 

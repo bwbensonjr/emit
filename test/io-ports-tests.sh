@@ -15,6 +15,8 @@
 #     given a cursor, so this also pins that the two stay one reader;
 #   * peek-char does not consume; read-line splits on line feeds INCLUDING a final
 #     unterminated line; read-string returns short only at end of input;
+#   * the input procedures' port is OPTIONAL and defaults to (current-input-port) at
+#     the time of the call, on both execution paths (issue #214);
 #   * the eof object is distinct from #f, (), and the unspecified value, and
 #     prints without faulting;
 #   * write-string writes contents LITERALLY, where `write` would quote and escape;
@@ -348,6 +350,69 @@ elif grep -q "not an open output port" "$TMP/wp.err"; then
 else
   bad "port-directed output to an input port: wrong diagnostic ($(cat "$TMP/wp.err"))"
 fi
+
+# --- the OPTIONAL input port (R7RS 6.13.2, issue #214) -------------------------
+# read-char, peek-char, read-line, read-string and read default to the value of
+# (current-input-port) at the time of the call.  The checks above feed the PROGRAM on
+# stdin, so these need a different harness: the program is a file and stdin carries
+# DATA.  Each runs twice -- `emit run` and an `emit build` executable -- because the
+# default is prelude code reached by both execution paths, and a filter is exactly the
+# kind of program that gets shipped as a binary.
+check_stdin () {  # <name> <program-text> <stdin-text> <expected stdout>
+  printf '%s\n%s\n' "$IMPORTS" "$2" > "$TMP/si.scm"
+  local got
+  got="$(printf '%b' "$3" | $RUN "$TMP/si.scm" 2>"$TMP/si.err")"
+  if [ "$got" = "$4" ]; then ok "$1 [run]"
+  else bad "$1 [run] => [$got] (expected [$4])"; sed 's/^/         /' "$TMP/si.err"; fi
+  if ! build/emit build "$TMP/si.scm" -o "$TMP/si.exe" >/dev/null 2>"$TMP/si.err"; then
+    bad "$1 [build] did not compile"; sed 's/^/         /' "$TMP/si.err"; return
+  fi
+  got="$(printf '%b' "$3" | "$TMP/si.exe" 2>"$TMP/si.err")"
+  if [ "$got" = "$4" ]; then ok "$1 [build]"
+  else bad "$1 [build] => [$got] (expected [$4])"; sed 's/^/         /' "$TMP/si.err"; fi
+}
+
+check_stdin "every textual input procedure reads stdin when the port is omitted" \
+  '(write (list (peek-char) (read-char) (read-line) (read) (read-string 3)))' \
+  'xy\n(1 2)\nrest\n' \
+  '(#\x #\x "y" (1 2) "\nre")'
+
+printf 'hello\nworld\n' > "$TMP/wif2.txt"
+check_stdin "an omitted port follows with-input-from-file, and stdin is untouched" \
+  "(write (list (with-input-from-file \"$TMP/wif2.txt\" (lambda () (read-line)))
+              (read-line)))" \
+  'from-stdin\n' \
+  '("hello" "from-stdin")'
+
+check_stdin "an omitted port follows parameterize of current-input-port" \
+  '(write (parameterize ((current-input-port (open-input-string "abc")))
+           (list (read-char) (read-string 2))))' \
+  '' \
+  '(#\a "bc")'
+
+check_stdin "every omitted-port read on empty stdin is the eof object" \
+  '(write (map eof-object? (list (read-char) (peek-char) (read-line) (read-string 4) (read))))' \
+  '' \
+  '(#t #t #t #t #t)'
+
+check_stdin "a stdin filter loop over read-line" \
+  '(let loop ((n 0))
+     (let ((l (read-line)))
+       (if (eof-object? l) (write n)
+           (loop (+ n (string-length l))))))' \
+  'ab\ncde\nf' \
+  '6'
+
+check "an explicit non-port is still rejected by name" \
+  '(guard (e (#t (error-object-message e))) (read-line 42))' \
+  '"read-line: not an input port"'
+check "a second port argument is rejected" \
+  '(guard (e (#t (error-object-message e)))
+     (let ((p (open-input-string "a"))) (read-char p p)))' \
+  '"read-char: too many arguments"'
+check "read with an explicit port is unchanged" \
+  '(let ((p (open-input-string "(a) b"))) (list (read p) (read p) (eof-object? (read p))))' \
+  '((a) b #t)'
 
 echo
 echo "  $pass passed, $fail failed"

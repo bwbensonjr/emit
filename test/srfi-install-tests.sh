@@ -21,7 +21,10 @@ say "install Emit and SRFI sources -> $PREFIX [isolated prefix]"
 if ! make install PREFIX="$PREFIX" >"$TMP/install.out" 2>"$TMP/install.err"; then
   cat "$TMP/install.out" "$TMP/install.err"; exit 1
 fi
-files=(1.sld 1.scm 2.sld 2.scm 8.sld 8.scm 27.sld 27-LICENSE.txt 227.sld 227.scm 64.sld 64.scm 64/simple-runner.scm 64/source-info.scm README.md upstream.sha256)
+files=(1.sld 1.scm 2.sld 2.scm 8.sld 8.scm 27.sld 27-LICENSE.txt 227.sld 227.scm 64.sld 64.scm 64/simple-runner.scm 64/source-info.scm README.md upstream.sha256
+  132.sld 132-LICENSE.txt 132/delndups.scm 132/lmsort.scm 132/select.scm 132/sort.scm
+  132/sortp.scm 132/vector-util.scm 132/vhsort.scm 132/visort.scm 132/vmsort.scm
+  132/vqsort2.scm 132/vqsort3.scm)
 for file in "${files[@]}"; do
   if cmp -s "$ROOT/lib/srfi/$file" "$PREFIX/share/emit/lib/srfi/$file"; then
     ok "installed exact SRFI source/notice $file"
@@ -69,6 +72,34 @@ done
 if got="$("$EMIT" run runner.scm 2>"$TMP/runner.err")" && [ "$got" = '(8 0)' ]; then
   ok "installed SRFI 64 resolves both nested includes and the full dependency closure"
 else bad "installed SRFI 64"; cat "$TMP/runner.err"; fi
+# (srfi 132) imports (srfi 27) for its selection pivot; both must come from the install.
+# Verbose narration names each resolved provider on both commands.
+printf '%s\n' '(import (scheme base) (scheme write) (srfi 132))' \
+  '(write (list (list-stable-sort < (list 3 1 2)) (vector-find-median < (vector 4 1 3 2) 0)))' \
+  > sorting.scm
+WANT132='((1 2 3) 2.5)'
+# The resolver names physical paths, and a temporary directory can sit behind a symlink.
+PREFIX_REAL="$(cd "$PREFIX" && pwd -P)"
+for command in run build; do
+  status=0
+  case "$command" in
+    run) EMIT_VERBOSITY=verbose "$EMIT" run sorting.scm >"$TMP/sort-$command.out" \
+           2>"$TMP/sort-$command.err" || status=$? ;;
+    build)
+      EMIT_VERBOSITY=verbose "$EMIT" build sorting.scm -o "$TMP/delivered/sorting" \
+        >"$TMP/sort-build.compile.out" \
+        2>"$TMP/sort-$command.err" || status=$?
+      if [ "$status" = 0 ]; then
+        (cd "$TMP/delivered" && env PATH=/usr/bin:/bin ./sorting) >"$TMP/sort-build.out" \
+          2>"$TMP/sort-build.runtime.err" || status=$?
+      fi ;;
+  esac
+  if [ "$status" = 0 ] && [ "$(<"$TMP/sort-$command.out")" = "$WANT132" ] && \
+     grep -Fq "resolve library (srfi 132) -> $PREFIX_REAL/share/emit/lib/srfi/132.sld" "$TMP/sort-$command.err" && \
+     grep -Fq "resolve library (srfi 27) -> $PREFIX_REAL/share/emit/lib/srfi/27.sld" "$TMP/sort-$command.err"; then
+    ok "installed $command resolves SRFI 132 and its SRFI 27 dependency from the install"
+  else bad "installed $command of SRFI 132"; cat "$TMP/sort-$command.err"; fi
+done
 printf '%s\n' '(define-library (installed-check) (import (scheme base) (srfi 2) (srfi 8)) (export answer) (begin (define answer (and-let* ((x 3)) (receive (a b) (values x 4) (+ a b))))))' > installed-check.sld
 if "$EMIT" lib installed-check.sld -o artifacts >"$TMP/lib.out" 2>"$TMP/lib.err" && \
    [ -s artifacts/installed-check.ll ] && [ -s artifacts/installed-check.exports ] && \

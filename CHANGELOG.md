@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.14.0
+
+- Add `(srfi 132)`, the SRFI 132 sort library, as an optional library imported explicitly like
+  the other bundled SRFIs (#213). It exports all 23 SRFI 132 procedures: `list-sort`,
+  `list-stable-sort`, `vector-sort`, `vector-stable-sort`, their `!` variants, the list and
+  vector merges, `list-sorted?` and `vector-sorted?`, neighbor-duplicate deletion,
+  `vector-find-median`, `vector-select!`, and `vector-separate!`. Each takes the comparison
+  first. It is an Emit port of the reference implementation, and every procedure handles a
+  million elements without exhausting the stack. The port fixes a reference bug that made the
+  vector stable sort quadratic, and N calls deep, on descending input. With no exact rationals,
+  the median of an even-length vector of integers can be inexact (`2.5`). See
+  `lib/srfi/README.md`.
+- Make the port argument of `read-char`, `peek-char`, `read-line`, `read-string`, and `read`
+  optional, as R7RS specifies (#214). Omitted, it is the current input port at the time of the
+  call, so `(read-line)` reads standard input and follows `with-input-from-file` and
+  `parameterize`. Calls that pass a port behave as before. They cost one small allocation per
+  call, measured in `docs/PERFORMANCE.md` P26.
+
 ## 0.13.0
 
 - Add `emit pkg`, which installs packages from the

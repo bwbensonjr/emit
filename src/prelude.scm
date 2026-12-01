@@ -2193,6 +2193,17 @@
   (if (not (input-port? p))
       (error who "not an input port" p)
       (if (%record-ref p 5) (error who "port is closed" p) p)))
+;;; The optional trailing port of the textual input procedures (R7RS 6.13.2): an
+;;; empty rest list means the current input port, read at the time of the call, so a
+;;; rebinding by with-input-from-file or parameterize is followed.  Either way the
+;;; port goes through %check-input-port, so a non-port or a closed port reports
+;;; exactly as an explicit argument always has.  An explicit port costs one pair for
+;;; the rest list; case-lambda is a library macro and is not available here.
+(define (%input-port-arg rest who)
+  (cond
+    ((null? rest) (%check-input-port (current-input-port) who))
+    ((null? (cdr rest)) (%check-input-port (car rest) who))
+    (else (error who "too many arguments" rest))))
 (define (%check-output-port p who)
   (if (not (output-port? p))
       (error who "not an output port" p)
@@ -2223,47 +2234,49 @@
 
 (define (%port-at-eof? p) (>= (%record-ref p 3) (string-length (%port-buf p))))
 
-(define (read-char p)
-  (%check-input-port p 'read-char)
-  (if (%port-at-eof? p)
-      (eof-object)
-      (let ((i (%record-ref p 3)))
-        (%record-set! p 3 (+ i 1))
-        (string-ref (%port-buf p) i))))
+;;; read-char, peek-char, read-line, read-string and read each take an OPTIONAL
+;;; trailing port, defaulting to (current-input-port); see %input-port-arg.
+(define (read-char . port)
+  (let ((p (%input-port-arg port 'read-char)))
+    (if (%port-at-eof? p)
+        (eof-object)
+        (let ((i (%record-ref p 3)))
+          (%record-set! p 3 (+ i 1))
+          (string-ref (%port-buf p) i)))))
 
-(define (peek-char p)
-  (%check-input-port p 'peek-char)
-  (if (%port-at-eof? p) (eof-object) (string-ref (%port-buf p) (%record-ref p 3))))
+(define (peek-char . port)
+  (let ((p (%input-port-arg port 'peek-char)))
+    (if (%port-at-eof? p) (eof-object) (string-ref (%port-buf p) (%record-ref p 3)))))
 
 ;;; read-line: up to but NOT including the next line feed, which is consumed; a
 ;;; final line with no terminator is returned as-is.
-(define (read-line p)
-  (%check-input-port p 'read-line)
-  (if (%port-at-eof? p)
-      (eof-object)
-      (let* ((s (%port-buf p)) (n (string-length s)))
-        (let loop ((i (%record-ref p 3)))
-          (if (>= i n)
-              (let ((start (%record-ref p 3))) ; unterminated final line
-                (%record-set! p 3 n)
-                (substring s start n))
-              (if (char=? (string-ref s i) #\newline)
-                  (let ((start (%record-ref p 3)))
-                    (%record-set! p 3 (+ i 1)) ; consume the line feed
-                    (substring s start i))
-                  (loop (+ i 1))))))))
+(define (read-line . port)
+  (let ((p (%input-port-arg port 'read-line)))
+    (if (%port-at-eof? p)
+        (eof-object)
+        (let* ((s (%port-buf p)) (n (string-length s)))
+          (let loop ((i (%record-ref p 3)))
+            (if (>= i n)
+                (let ((start (%record-ref p 3))) ; unterminated final line
+                  (%record-set! p 3 n)
+                  (substring s start n))
+                (if (char=? (string-ref s i) #\newline)
+                    (let ((start (%record-ref p 3)))
+                      (%record-set! p 3 (+ i 1)) ; consume the line feed
+                      (substring s start i))
+                    (loop (+ i 1)))))))))
 
 ;;; read-string: up to k characters, short ONLY at end of input.
-(define (read-string k p)
-  (%check-input-port p 'read-string)
-  (if (%port-at-eof? p)
-      (eof-object)
-      (let* ((s (%port-buf p))
-             (n (string-length s))
-             (start (%record-ref p 3))
-             (end (if (> (+ start k) n) n (+ start k))))
-        (%record-set! p 3 end)
-        (substring s start end))))
+(define (read-string k . port)
+  (let ((p (%input-port-arg port 'read-string)))
+    (if (%port-at-eof? p)
+        (eof-object)
+        (let* ((s (%port-buf p))
+               (n (string-length s))
+               (start (%record-ref p 3))
+               (end (if (> (+ start k) n) n (+ start k))))
+          (%record-set! p 3 end)
+          (substring s start end)))))
 
 ;;; read: ONE datum at the cursor, leaving the port positioned after it.  This is
 ;;; a cursor discipline over the reader that already exists, NOT a second reader --
@@ -2271,19 +2284,19 @@
 ;;; rd-skip-ws is what makes leading whitespace and ; comments disappear.  Sharing
 ;;; one reader means a user-visible `read` and the compiler's own front end accept
 ;;; the same external representations by construction.
-(define (read p)
-  (%check-input-port p 'read)
-  (let* ((s (%port-buf p))
-         (n (string-length s))
-         (st (rd-state-from-cell (%record-ref p 6)))
-         (i (rd-skip-ws s n (%record-ref p 3) st)))
-    (cond
-      ((rd-fail? i) (rd-report s n (cons 'rd-block-comment i)))
-      ((>= i n) (%record-set! p 3 n) (eof-object))
-      (else (let ((r (rd-finish st (rd-datum s n i st))))
-              (if (rd-fail? (cdr r))
-                  (rd-report s n r)
-                  (begin (%record-set! p 3 (cdr r)) (car r))))))))
+(define (read . port)
+  (let ((p (%input-port-arg port 'read)))
+    (let* ((s (%port-buf p))
+           (n (string-length s))
+           (st (rd-state-from-cell (%record-ref p 6)))
+           (i (rd-skip-ws s n (%record-ref p 3) st)))
+      (cond
+        ((rd-fail? i) (rd-report s n (cons 'rd-block-comment i)))
+        ((>= i n) (%record-set! p 3 n) (eof-object))
+        (else (let ((r (rd-finish st (rd-datum s n i st))))
+                (if (rd-fail? (cdr r))
+                    (rd-report s n r)
+                    (begin (%record-set! p 3 (cdr r)) (car r)))))))))
 
 ;;; --- output ports ---------------------------------------------------------
 ;;; An output port streams through to its runtime handle on every operation (D2);

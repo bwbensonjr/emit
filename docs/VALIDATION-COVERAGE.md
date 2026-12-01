@@ -47,7 +47,7 @@ New suites use their profile membership and stable coverage IDs, with an empty
 
 The existing `scheme-base-gen-guard-native` also joins the full profile now that
 it runs without Chez. It retains its original developer-runner label and reference
-profile. The full profile currently contains 69 suites and the units profile contains 16.
+profile. The full profile currently contains 70 suites and the units profile contains 16.
 The baker contracts run in a private workspace, preserving the rule that only
 direct Chez source units share read-only source inputs.
 

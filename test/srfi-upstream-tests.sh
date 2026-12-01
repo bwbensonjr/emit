@@ -23,6 +23,8 @@ case "$HOST" in
 esac
 if [ "$HOST" != chez ]; then make emit >/dev/null || exit 1; fi
 COMMON=(--manifest "$ROOT/emit-libs.scm" --no-manifest-chain -L "$ROOT/lib")
+# Extra library roots for one suite (SRFI 132's split test root); empty otherwise.
+EXTRA=()
 
 write_driver () { # destination suite source
   # Upstream imports remain byte-identical; overlapping re-exports denote the
@@ -40,18 +42,21 @@ run_driver () { # host driver stem
   case "$host" in
     chez)
       chez --libdirs src --script src/compile.ss "$driver" \
-        --manifest "$ROOT/emit-libs.scm" -L "$ROOT/lib" -o "$stem.exe" \
+        --manifest "$ROOT/emit-libs.scm" -L "$ROOT/lib" ${EXTRA[@]+"${EXTRA[@]}"} \
+        -o "$stem.exe" \
         >"$stem.compile.out" 2>"$stem.compile.err"
       status=$?
       printf '%s\n' "$status" > "$stem.compile.status"
       [ "$status" -eq 0 ] || return "$status"
       "$stem.exe" >"$stem.out" 2>"$stem.err" ;;
     run)
-      "$EMIT" run "${COMMON[@]}" "$driver" >"$stem.out" 2>"$stem.err" ;;
+      "$EMIT" run "${COMMON[@]}" ${EXTRA[@]+"${EXTRA[@]}"} "$driver" \
+        >"$stem.out" 2>"$stem.err" ;;
     repl)
-      "$EMIT" repl "${COMMON[@]}" < "$driver" >"$stem.out" 2>"$stem.err" ;;
+      "$EMIT" repl "${COMMON[@]}" ${EXTRA[@]+"${EXTRA[@]}"} < "$driver" \
+        >"$stem.out" 2>"$stem.err" ;;
     build)
-      "$EMIT" build "$driver" "${COMMON[@]}" -o "$stem.exe" \
+      "$EMIT" build "$driver" "${COMMON[@]}" ${EXTRA[@]+"${EXTRA[@]}"} -o "$stem.exe" \
         >"$stem.compile.out" 2>"$stem.compile.err"
       status=$?
       printf '%s\n' "$status" > "$stem.compile.status"
@@ -102,6 +107,60 @@ for number in 1 2 8 227 64; do
     fi
   done
 done
+
+# SRFI 132's pinned test program has its own harness, not SRFI 64: a failed check prints
+# "Error: test failed: NAME" and carries on, and the program ends by printing "Done.".  It
+# passes when the process exits 0, prints "Done.", and prints no "Error:" line.  It cannot
+# run unmodified (two libraries and a program in one file, two rational literals, a
+# (scheme time) import for disabled benchmarks, one binding Larceny supplies), so
+# test/snow/srfi-132-split.py derives the runnable files from the pinned bytes each time,
+# with its assertions untouched; see test/snow/README.md.
+srfi132_ok () { # stem
+  [ -f "$1.status" ] && [ "$(<"$1.status")" = 0 ] && grep -qx 'Done\.' "$1.out" && \
+    ! grep -q '^Error:' "$1.out"
+}
+SRFI132_SPS="$ROOT/test/snow/packages/srfi-132-3e94af4/sorting/srfi-132-test.sps"
+say "split $SRFI132_SPS -> $TMP/srfi-132"
+if python3 -I test/snow/srfi-132-split.py "$SRFI132_SPS" "$ROOT/lib/srfi/132" \
+     "$TMP/srfi-132"; then
+  EXTRA=(-L "$TMP/srfi-132/root")
+  for host in "${hosts[@]}"; do
+    stem="$TMP/srfi-132-$host"
+    start=$SECONDS
+    say "run $TMP/srfi-132/body.scm -> $stem.out [host=$host]"
+    run_driver "$host" "$TMP/srfi-132/body.scm" "$stem"
+    if srfi132_ok "$stem"; then
+      ok "srfi-132 [$host] Done., no failed checks [$((SECONDS-start))s]"
+    else
+      bad "srfi-132 [$host] failed or incomplete"
+      for suffix in compile.err compile.status err status; do
+        if [ -f "$stem.$suffix" ]; then
+          printf '         %s:\n' "$suffix"
+          sed 's/^/         /' "$stem.$suffix"
+        fi
+      done
+      grep '^Error:' "$stem.out" 2>/dev/null | sed 's/^/         /'
+    fi
+  done
+  # Control: the same body with one failing check, which must be rejected though it
+  # exits 0 and still prints "Done.".
+  awk '$0 == "(display \"Done.\\n\")" { print "(fail (quote emit-control))" } { print }' \
+    "$TMP/srfi-132/body.scm" > "$TMP/srfi-132/control.scm"
+  stem="$TMP/srfi-132-control"
+  if ! grep -q 'emit-control' "$TMP/srfi-132/control.scm"; then
+    bad "srfi-132 control could not inject a failing check"
+  elif run_driver run "$TMP/srfi-132/control.scm" "$stem" && srfi132_ok "$stem"; then
+    bad "srfi-132 control accepted a failed check"
+  elif grep -q '^Error: test failed: emit-control' "$stem.out"; then
+    ok "srfi-132 control rejected despite exit 0 and Done."
+  else
+    bad "srfi-132 control lost its failure evidence"
+    cat "$stem.err" 2>/dev/null
+  fi
+  EXTRA=()
+else
+  bad "srfi-132 split of the pinned test program failed"
+fi
 
 # Both children exit 0. The result check must still reject failure or absence.
 for control in intentional-failure missing-completion; do
