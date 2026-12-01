@@ -184,7 +184,7 @@ so a resolution reaching outside the checkout is visible rather than silent.
 ### Requirement: Selected SRFIs ship as optional ordinary libraries
 
 Emit SHALL ship `(srfi 1)`, `(srfi 2)`, `(srfi 8)`, `(srfi 27)`, `(srfi 227)`, and the documented
-`(srfi 64)` port as ordinary sources under `lib/srfi/`. They SHALL be available
+`(srfi 64)` and `(srfi 132)` ports as ordinary sources under `lib/srfi/`. They SHALL be available
 through existing checkout and installed conventional roots, loaded through
 explicit imports, and excluded from the baked and implicit import sets.
 Project providers SHALL retain precedence over installed copies.
@@ -219,24 +219,30 @@ Project providers SHALL retain precedence over installed copies.
 - **THEN** it observes the same selected provider as an import
 - **AND** shipping these sources does not add new global SRFI feature identifiers
 
+#### Scenario: SRFI 132 resolves with its SRFI 27 dependency
+
+- **WHEN** an installed Emit builds a program that imports only `(scheme base)` and `(srfi 132)`
+- **THEN** `(srfi 132)` and the `(srfi 27)` it imports resolve from the installed providers and
+  the executable runs
+
 ### Requirement: Installed SRFI sources preserve their complete source closure
 
 Installation SHALL include the selected libraries' nested includes and required
 license notices at paths usable without the source tree. SRFI 1/2/8/227 sources
-SHALL match their pinned upstream bytes. The SRFI 64 port SHALL retain a pinned
+SHALL match their pinned upstream bytes. The SRFI 64 and SRFI 132 ports SHALL each retain a pinned
 pristine reference and reproducible adaptation record. Installation SHALL NOT
 ship test programs, compiled units, or generated test logs.
 
 #### Scenario: Nested includes survive staging
 
 - **WHEN** `make install` stages the payload under `PREFIX` and `DESTDIR`
-- **THEN** all SRFI 64 nested includes and other SRFI includes occupy the expected
+- **THEN** all SRFI 64 and SRFI 132 nested includes and other SRFI includes occupy the expected
   relative locations and every shipped library compiles using only installed files
 
 #### Scenario: Provenance guards detect drift
 
 - **WHEN** a shipped upstream source differs from its recorded package digest, or
-  the SRFI 64 port differs from applying its recorded patch to the pinned reference
+  the SRFI 64 or SRFI 132 port differs from applying its recorded patch to the pinned reference
 - **THEN** verification fails and identifies the mismatched source
 
 #### Scenario: Source installation is repeatable and self-contained
