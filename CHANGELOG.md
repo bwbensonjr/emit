@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.15.0
+
+- Add `(scheme time)`, the R7RS-small time library, imported explicitly (#217). It exports
+  `current-jiffy`, `current-second`, and `jiffies-per-second`. A jiffy is a nanosecond of a
+  monotonic clock, so elapsed jiffies never go negative when the wall clock is set, and
+  `jiffies-per-second` is `1000000000`. `current-second` returns POSIX (UTC-based) seconds since
+  the epoch as an inexact number; R7RS specifies TAI, and POSIX time is the usual approximation.
+- Let a library procedure take more than eight fixed parameters (#215). Such a library used to
+  fail to load on `emit run`, `emit repl`, and `emit build` with
+  `definition arity exceeds REPL max (8)`, though the same procedure worked in a program. The
+  parameters past the eighth now arrive through the call's overflow vector, so these calls cost
+  one small allocation, measured in `docs/PERFORMANCE.md` P27. Calls with eight or fewer
+  arguments are unchanged.
+- Run Scheme code on a 1024 MB stack, so non-tail recursion about 16 million frames deep works
+  where about 130,000 used to crash with a segmentation fault (#216). The stack applies to
+  `emit run`, `emit repl`, the compiler, and built executables alike, and only the part a
+  program uses is committed. `EMIT_STACK_SIZE` sets it in megabytes. A program that still
+  exhausts its stack now prints `emit: stack overflow` and exits 1, keeping what it already wrote
+  to standard output, instead of dying from a signal. A `guard` cannot catch stack exhaustion,
+  and an `emit repl` session ends with it.
+- Make `append` and `list-copy` iterative, so they no longer use stack in proportion to the
+  length of a list (#216). Results are unchanged: `append` still shares its last argument, and
+  `list-copy` still keeps an improper tail.
+
 ## 0.14.0
 
 - Add `(srfi 132)`, the SRFI 132 sort library, as an optional library imported explicitly like

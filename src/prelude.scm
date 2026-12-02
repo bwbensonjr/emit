@@ -149,13 +149,26 @@
 ;; append is variadic (R7RS): zero or more lists.  The compiler core uses 3-arg
 ;; append (e.g. emit-code-def's argdecls), and Chez's append is variadic, so
 ;; this must be too for the core to self-compile (fix-closure-self-compilation).
-(define (%append2 a b) (if (null? a) b (cons (car a) (%append2 (cdr a) b))))
+;;
+;; Both loops run in bounded stack (issue #216): %append2 copies A front to back,
+;; consing each copy onto B and linking it to the previous copy with set-cdr!, and
+;; append folds its arguments from the right.  The mutated pairs are this call's own
+;; fresh copies and none escapes before the result is returned, so the mutation is
+;; unobservable; the last argument is still shared, never copied.
+(define (%append2 a b)
+  (if (null? a)
+      b
+      (let ([head (cons (car a) b)])
+        (let loop ([tail head] [xs (cdr a)])
+          (if (null? xs)
+              head
+              (let ([p (cons (car xs) b)]) (set-cdr! tail p) (loop p (cdr xs))))))))
 (define (append . lists)
   (if (null? lists)
       (quote ())
-      (if (null? (cdr lists))
-          (car lists)
-          (%append2 (car lists) (apply append (cdr lists))))))
+      (let ([rev (reverse lists)])
+        (let loop ([acc (car rev)] [more (cdr rev)])
+          (if (null? more) acc (loop (%append2 (car more) acc) (cdr more)))))))
 
 ;; map/for-each are variadic (R7RS): one or more lists, walked in lockstep,
 ;; stopping at the shortest.  The single-list case is the fast path; the
@@ -813,8 +826,17 @@
   (if (null? al) #f (if (eqv? key (car (car al))) (car al) (assv key (cdr al)))))
 
 ;; R7RS 6.4: a non-pair is returned as itself, and an improper tail is preserved --
-;; list-copy is defined on "obj", not only on proper lists.
-(define (list-copy obj) (if (pair? obj) (cons (car obj) (list-copy (cdr obj))) obj))
+;; list-copy is defined on "obj", not only on proper lists.  Iterative, like
+;; %append2 (issue #216): each copy starts with the original's cdr and is relinked
+;; to the next copy with set-cdr!, so the last copy keeps the improper tail.
+(define (list-copy obj)
+  (if (pair? obj)
+      (let ([head (cons (car obj) (cdr obj))])
+        (let loop ([tail head] [xs (cdr obj)])
+          (if (pair? xs)
+              (let ([p (cons (car xs) (cdr xs))]) (set-cdr! tail p) (loop p (cdr xs)))
+              head)))
+      obj))
 
 ;; list-set! is NOT here: it mutates a pair, and Emit has no set-car!/set-cdr!
 ;; (GitHub issue #82).  It arrives with them, not before -- there is no way to write it

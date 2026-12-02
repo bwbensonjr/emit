@@ -41,6 +41,7 @@ speed items in this list.
 | [P24](#p24--validation-repeats-setup-and-coverage-across-local-and-ci-runs) | Validation repeats setup and coverage across local and CI runs | developer feedback + CI build time | high | med | `streamline-build-and-test` | ☐ |
 | [P25](#p25-malt-object-traversal-and-writer-retention) | Malt object traversal and writer retention | speed + size | low | medium | `improve-writer-performance` (writer investigation; tensor work deferred) | pending |
 | [P26](#p26--an-explicit-port-costs-every-textual-input-call-a-rest-list) | An explicit port costs every textual input call a rest list | speed | low | med | — | ☐ |
+| [P27](#p27--a-call-with-more-than-eight-arguments-to-a-library-procedure-allocates) | A call with more than eight arguments to a library procedure allocates | speed | low | med | — | ☐ |
 
 Legend — **Value**: benefit if fixed. **Cost**: rough implementation effort/risk. These are
 estimates to aid sequencing, not commitments.
@@ -2594,6 +2595,39 @@ names.
 **Value:** low. Real input is dominated by what happens per character, not by the call. pitch
 reading a 100 KB file pays a few milliseconds of a run measured in tens of seconds. **Cost:** med,
 because it's a calling-convention addition and needs compiler regeneration.
+
+---
+
+## P27 — A call with more than eight arguments to a library procedure allocates
+
+**Status:** ☐ open (found implementing `fix-arity-stack-and-scheme-time`, issue #215)
+
+**Symptom.** Library, REPL, and baked units compile at the pinned closure arity `K` = 8, so a call
+passing nine or more arguments spills the excess into a heap-allocated overflow vector
+(`emit-spill` → `rt_alloc_words`). Before issue #215 was fixed, a library procedure with more
+than eight fixed parameters could not be defined at all; now it can, and each call to it pays
+this allocation. A whole program never pays it for its own procedures, because its `K` is its own
+maximum arity.
+
+**Measured cost.** 10,000,000 calls from a program loop to a library procedure, built with
+`emit build`, macOS arm64, LLVM 23.1.4, three alternating runs each:
+
+| | real |
+|---|---|
+| 8 fixed parameters (positional slots only) | **0.01 s** (the call is inlined by LTO) |
+| 9 fixed parameters (one overflow word) | **0.08-0.09 s** |
+
+About **8 ns per call**. LTO still inlines the nine-parameter callee, but the allocation survives
+because its result is a heap object the optimizer cannot prove dead.
+
+**Possible fix.** Pass overflow arguments in a caller-stack buffer when the callee is statically
+known and the call is not a tail call. The buffer dies with the caller's frame, which is safe
+because the callee reads every overflow parameter in its entry block (design D1 of the change).
+A tail call would still need the heap copy, since `musttail` reuses the frame.
+
+**Value:** low. Procedures this wide are rare and usually not hot; the SRFI 132 merge that
+motivated #215 runs once per merge, not per element. **Cost:** med: an emitter change to the
+call path and a compiler regeneration.
 
 ---
 

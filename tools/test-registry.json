@@ -2695,6 +2695,69 @@
       "legacy": []
     },
     {
+      "id": "library-arity",
+      "label": "Library procedures with more than eight fixed parameters on run, REPL, and standalone",
+      "command": [
+        "bash",
+        "test/library-arity-tests.sh"
+      ],
+      "profiles": [
+        "full"
+      ],
+      "categories": [
+        "compiler",
+        "library"
+      ],
+      "isolation": "workspace",
+      "chez": false,
+      "coverage": [
+        "library-arity"
+      ],
+      "legacy": []
+    },
+    {
+      "id": "stack-depth",
+      "label": "Deep non-tail recursion, EMIT_STACK_SIZE, and stack-overflow diagnostics",
+      "command": [
+        "bash",
+        "test/stack-depth-tests.sh"
+      ],
+      "profiles": [
+        "full"
+      ],
+      "categories": [
+        "runtime",
+        "host"
+      ],
+      "isolation": "workspace",
+      "chez": false,
+      "coverage": [
+        "stack-depth"
+      ],
+      "legacy": []
+    },
+    {
+      "id": "time-library",
+      "label": "(scheme time) on run, REPL, and standalone",
+      "command": [
+        "bash",
+        "test/time-library-tests.sh"
+      ],
+      "profiles": [
+        "full"
+      ],
+      "categories": [
+        "library",
+        "runtime"
+      ],
+      "isolation": "workspace",
+      "chez": false,
+      "coverage": [
+        "time-library"
+      ],
+      "legacy": []
+    },
+    {
       "id": "srfi-27-install",
       "label": "Installed SRFI 27 closure and fixture package roots",
       "command": [

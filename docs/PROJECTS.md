@@ -528,12 +528,21 @@ project:
   — R7RS-small has none, and these two predicates are the whole of the surface.
 - **Ports are textual and buffered in memory.** Binary ports, bytevector I/O,
   and `char-ready?` are unsupported. Input files are read completely when opened;
-  standard input is read on its first use. Input operations require an explicit
-  port, for example `(read (current-input-port))` or
-  `(read-char (current-input-port))`. See [input-port restrictions](PRIMITIVES.md#documented-limitation--input-ports-slurp-at-open).
+  standard input is read on its first use. `read-char`, `peek-char`, `read-line`,
+  `read-string`, and `read` take an optional port that defaults to
+  `(current-input-port)`, so `(read-line)` reads standard input. See [input-port restrictions](PRIMITIVES.md#documented-limitation--input-ports-slurp-at-open).
 - **Some standard libraries are absent.** `(scheme eval)`, `(scheme lazy)`,
-  `(scheme load)`, `(scheme repl)`, `(scheme time)`, and `(scheme r5rs)` are not
-  implemented. `(scheme complex)` is outside the real-only numeric surface.
+  `(scheme repl)`, and `(scheme r5rs)` are not implemented. `(scheme complex)` is
+  outside the real-only numeric surface. `(scheme time)`'s `current-second` returns
+  POSIX (UTC-based) seconds rather than the TAI seconds R7RS specifies, as most
+  implementations do; `current-jiffy` counts nanoseconds of a monotonic clock.
+- **Non-tail recursion is deep, and running out of stack is reported.** Scheme code runs on
+  a 1024 MB stack by default, which holds roughly 16 million non-tail frames on every
+  execution path. `EMIT_STACK_SIZE` sets it in megabytes, for `emit run`, `emit repl`, and
+  a built executable alike; for example `EMIT_STACK_SIZE=4096 ./myprog`. If the stack is
+  exhausted, the program prints `emit: stack overflow` on stderr and exits 1, keeping what
+  it already wrote to standard output. A `guard` or exception handler cannot catch it, and
+  an `emit repl` session ends.
 - **The final value is printed**, as shown above.
 
 ## If you are also changing the compiler

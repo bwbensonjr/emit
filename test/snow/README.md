@@ -169,8 +169,6 @@ result on `emit run`, `emit build`, `emit repl`, and the Chez driver. These are 
 - The exact rationals `23/2` (an expected median) and `1/20` (a benchmark constant) become
   `(/ 23 2)` and `(/ 1 20)`, because Emit's reader has no rational literals. Any other rational
   literal fails the split.
-- A test-only `(scheme time)` stub raises on every call (Emit lacks the library, issue #217). Only the benchmarks, which upstream
-  disables, import it.
 - `(define vector-copy r7rs-vector-copy)` is added after upstream's "These definitions avoid
   having to change Olin's code" comment. The program excludes `vector-copy` from
   `(scheme base)` but calls it, which works under Larceny's global environment and nowhere

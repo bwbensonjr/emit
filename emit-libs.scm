@@ -48,6 +48,7 @@
   (library (scheme case-lambda) (source "lib/scheme/case-lambda.sld"))
   (library (scheme char) (source "lib/scheme/char.sld"))
   (library (scheme process-context) (source "lib/scheme/process-context.sld"))
+  (library (scheme time) (source "lib/scheme/time.sld"))
   (library (scheme write) (source "lib/scheme/write.sld"))
   (library (scheme cxr) (source "lib/scheme/cxr.sld"))
   (library (scheme read) (source "lib/scheme/read.sld"))

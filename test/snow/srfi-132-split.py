@@ -16,12 +16,6 @@ spec gives Emit. Exactly those two literals are rewritten. Any other rational li
 fails the split, so a new upstream assertion can't be changed silently. Every other
 byte is copied from the pinned reference.
 
-The program imports (scheme time) for its optional benchmarks, which run only when
-(local benchmarking) sets display-benchmark-results? to true, and upstream ships it as #f.
-Emit does not provide (scheme time) (issue #217), so the library root also gets a test-only stub.
-Its three procedures raise an unsupported-operation error, so a benchmark that did run
-would fail the suite rather than report a fake time.
-
 Last, Olin's harness inside the program calls (vector-copy v), but the program imports
 (scheme base) except vector-copy and renames it to r7rs-vector-copy, so in a strict
 R7RS program the name is unbound. Larceny, the reference's host, falls back to its
@@ -30,8 +24,7 @@ program assumes, (define vector-copy r7rs-vector-copy), directly after upstream'
 ";;; These definitions avoid having to change Olin's code." comment.
 
 usage: srfi-132-split.py PINNED.sps PORT-DIR OUT-DIR
-writes OUT-DIR/root/local/olin.sld, OUT-DIR/root/local/benchmarking.sld,
-OUT-DIR/root/scheme/time.sld, and OUT-DIR/body.scm
+writes OUT-DIR/root/local/olin.sld, OUT-DIR/root/local/benchmarking.sld, and OUT-DIR/body.scm
 """
 import re
 import sys
@@ -43,17 +36,6 @@ OLIN_ANCHOR = ";;; These definitions avoid having to change Olin's code.\n"
 OLIN_BINDING = (";; Emit split (test/snow/srfi-132-split.py): the binding Larceny supplies\n"
                 ";; from its global environment.\n"
                 "(define vector-copy r7rs-vector-copy)\n")
-TIME_STUB = """;;; Test-only stand-in written by test/snow/srfi-132-split.py: Emit has no (scheme time).
-;;; Only the SRFI 132 test's disabled benchmarks call these.
-(define-library (scheme time)
-  (export current-jiffy current-second jiffies-per-second)
-  (import (scheme base))
-  (begin
-    (define (unsupported who) (error who "unsupported: (scheme time) is a test stub"))
-    (define (current-jiffy) (unsupported 'current-jiffy))
-    (define (current-second) (unsupported 'current-second))
-    (define (jiffies-per-second) (unsupported 'jiffies-per-second))))
-"""
 # A rational token: digits/digits, delimited so it isn't part of an identifier.
 RATIONAL = re.compile(r"(?<![\w/.-])(\d+)/(\d+)(?![\w/.-])")
 
@@ -86,8 +68,6 @@ def main(argv):
     root.mkdir(parents=True, exist_ok=True)
     (root / "olin.sld").write_text(olin)
     (root / "benchmarking.sld").write_text(library(bench_at, body_at))
-    (out / "root" / "scheme").mkdir(parents=True, exist_ok=True)
-    (out / "root" / "scheme" / "time.sld").write_text(TIME_STUB)
     body = text[body_at:]
     found = sorted(m.group(0) for m in RATIONAL.finditer(body))
     if found != sorted(RATIONALS):

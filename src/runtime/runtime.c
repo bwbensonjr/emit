@@ -35,7 +35,19 @@
 #include <unistd.h>
 #include <math.h>
 #include <setjmp.h>
+#include <time.h>
+#include <signal.h>
+#include <pthread.h>
+#include <sys/mman.h>
 #include <gc/gc.h>
+/* libgc's thread-registration API, for the Scheme stack thread (rt_run_on_big_stack).
+ * gc.h declares these only under GC_THREADS, which would also redirect pthread_create;
+ * declaring them here instead keeps this file independent of how, or whether, an
+ * includer (test/performance/writer-bench.c includes gc.h first) configured gc.h.
+ * The installed libgc is always built threaded. */
+GC_API void GC_CALL GC_allow_register_threads(void);
+GC_API int GC_CALL GC_register_my_thread(const struct GC_stack_base *);
+GC_API int GC_CALL GC_unregister_my_thread(void);
 
 typedef intptr_t val;
 
@@ -923,6 +935,26 @@ val rt_get_environment_variable(val name) {
   CHECK_TAG("get-environment-variable", name, is_string, "a string");
   const char *value = getenv(str_bytes(name));
   return value ? rt_make_string(value, (intptr_t)strlen(value)) : FALSE_V;
+}
+
+/* (scheme time) (change: fix-arity-stack-and-scheme-time, design D5).  A jiffy is a
+ * nanosecond of CLOCK_MONOTONIC, so it never runs backward when the wall clock is
+ * set.  As a fixnum it covers 2^60 ns, about 36 years of uptime; past that the
+ * value would leave the fixnum range, which is reported rather than wrapped.
+ * current-second is CLOCK_REALTIME, POSIX seconds since the epoch -- R7RS asks for
+ * TAI, and POSIX time is the common approximation. */
+val rt_current_jiffy(void) {
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  intptr_t ns = (intptr_t)ts.tv_sec * 1000000000 + (intptr_t)ts.tv_nsec;
+  if (!fits_fixnum(ns)) rt_fatalf("current-jiffy: monotonic clock exceeds the fixnum range");
+  return FIX(ns);
+}
+
+val rt_current_second(void) {
+  struct timespec ts;
+  clock_gettime(CLOCK_REALTIME, &ts);
+  return rt_make_flonum((double)ts.tv_sec + (double)ts.tv_nsec / 1e9);
 }
 
 extern char **environ;
@@ -3692,10 +3724,143 @@ void rt_write(val v) { print_val(sink_stdout(), v, /*display=*/0, PRINT_ORDINARY
  * A text filter (e.g. the self-hosted `schemec`, whose entry is `(display
  * (compile-source-string (read-all-stdin)))`) does its own output via `display`;
  * printing the entry's value afterward would corrupt the output stream. */
+/* --- the Scheme stack (change: fix-arity-stack-and-scheme-time, design D2/D3) ----
+ * Scheme code runs on a thread whose stack this runtime maps itself: 1024 MB by
+ * default, or EMIT_STACK_SIZE megabytes.  The mapping is reserved, not committed --
+ * pages are touched only as the stack grows -- so a small program's footprint is
+ * unchanged.  A non-tail frame is ~64 bytes, so the default holds ~16M frames where
+ * the 8 MB main-thread default held ~130K (issue #216).  Both the standalone main
+ * below and the emit host (src/emit.cpp) enter Scheme through rt_run_on_big_stack,
+ * so the depth a program reaches under `emit run` is the depth its executable
+ * reaches.
+ *
+ * The lowest page of the mapping is a PROT_NONE guard.  A fault there (or in the
+ * page just below the mapping, for a frame that steps over the guard) is stack
+ * exhaustion: the handler, running on its own alternate signal stack, writes a
+ * diagnostic, flushes stdout so output the program already wrote survives, and
+ * exits 1 -- the status of an uncaught runtime trap.  It does not longjmp into the
+ * trap path: exhaustion often happens inside the allocator, and unwinding out of it
+ * would leave libgc's lock held.  Any other fault is handed back to the handler
+ * that was installed before, so a real crash still crashes. */
+#define RT_STACK_DEFAULT_MB 1024
+#define RT_STACK_MAX_MB     (1 << 20)          /* 1 TB: keeps size arithmetic in range */
+
+static char *rt_stack_low;                     /* lowest byte of the mapping */
+static size_t rt_stack_guard;                  /* bytes of PROT_NONE at rt_stack_low */
+static char rt_stack_msg[160];
+static size_t rt_stack_msg_len;
+static struct sigaction rt_prev_segv, rt_prev_bus;
+
+static void rt_stack_fault(int sig, siginfo_t *info, void *ctx) {
+  (void)ctx;
+  char *addr = (char *)info->si_addr;
+  if (rt_stack_low && addr >= rt_stack_low - rt_stack_guard &&
+      addr < rt_stack_low + rt_stack_guard) {
+    ssize_t ignored = write(2, rt_stack_msg, rt_stack_msg_len);
+    (void)ignored;
+    fflush(stdout);
+    _exit(1);
+  }
+  /* Not ours: restore the previous action and return, so the faulting instruction
+   * re-executes under it (libgc's handler, or the default crash). */
+  sigaction(sig, sig == SIGBUS ? &rt_prev_bus : &rt_prev_segv, NULL);
+}
+
+/* EMIT_STACK_SIZE: a positive decimal number of megabytes.  Anything else is reported
+ * and exits 2 before any Scheme code runs. */
+static size_t rt_stack_megabytes(void) {
+  const char *s = getenv("EMIT_STACK_SIZE");
+  if (!s) return RT_STACK_DEFAULT_MB;
+  size_t mb = 0;
+  const char *p = s;
+  if (!*p) goto bad;
+  for (; *p; p++) {
+    if (*p < '0' || *p > '9') goto bad;
+    mb = mb * 10 + (size_t)(*p - '0');
+    if (mb > RT_STACK_MAX_MB) goto bad;
+  }
+  if (mb == 0) goto bad;
+  return mb;
+bad:
+  fprintf(stderr, "emit: invalid EMIT_STACK_SIZE '%s': expected a positive number of megabytes"
+                  " (at most %d)\n", s, RT_STACK_MAX_MB);
+  exit(2);
+}
+
+typedef struct {
+  int (*body)(int, char **);
+  int argc;
+  char **argv;
+  int status;
+} rt_stack_job;
+
+static void *rt_stack_thread(void *arg) {
+  rt_stack_job *job = (rt_stack_job *)arg;
+  struct GC_stack_base sb;
+  GC_get_stack_base(&sb);
+  GC_register_my_thread(&sb);
+  /* The alternate stack is plain malloc memory: the handler never allocates, and the
+   * collector need not scan it. */
+  size_t alt_size = SIGSTKSZ > 65536 ? (size_t)SIGSTKSZ : 65536;
+  stack_t alt = {0};
+  alt.ss_sp = malloc(alt_size);
+  alt.ss_size = alt_size;
+  if (alt.ss_sp && sigaltstack(&alt, NULL) == 0) {
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_sigaction = rt_stack_fault;
+    sa.sa_flags = SA_SIGINFO | SA_ONSTACK;
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGSEGV, &sa, &rt_prev_segv);
+    sigaction(SIGBUS, &sa, &rt_prev_bus);
+  }
+  job->status = job->body(job->argc, job->argv);
+  GC_unregister_my_thread();
+  return NULL;
+}
+
+int rt_run_on_big_stack(int (*body)(int, char **), int argc, char **argv) {
+  GC_INIT();
+  size_t mb = rt_stack_megabytes();
+  size_t size = mb << 20;
+  long page = sysconf(_SC_PAGESIZE);
+  rt_stack_guard = page > 0 ? (size_t)page : 4096;
+  rt_stack_job job = {body, argc, argv, 1};
+  int flags = MAP_PRIVATE | MAP_ANON;
+#ifdef MAP_NORESERVE
+  flags |= MAP_NORESERVE;
+#endif
+  void *mem = mmap(NULL, size, PROT_READ | PROT_WRITE, flags, -1, 0);
+  pthread_attr_t attr;
+  pthread_t th;
+  if (mem != MAP_FAILED && mprotect(mem, rt_stack_guard, PROT_NONE) == 0 &&
+      pthread_attr_init(&attr) == 0) {
+    rt_stack_low = (char *)mem;
+    snprintf(rt_stack_msg, sizeof rt_stack_msg,
+             "emit: stack overflow (stack size %zu MB; set EMIT_STACK_SIZE to raise it)\n", mb);
+    rt_stack_msg_len = strlen(rt_stack_msg);
+    GC_allow_register_threads();
+    int ok = pthread_attr_setstack(&attr, mem, size) == 0 &&
+             pthread_create(&th, &attr, rt_stack_thread, &job) == 0;
+    pthread_attr_destroy(&attr);
+    if (ok) {
+      pthread_join(th, NULL);
+      return job.status;
+    }
+    rt_stack_low = NULL;
+    munmap(mem, size);
+  } else if (mem != MAP_FAILED) {
+    munmap(mem, size);
+  }
+  fprintf(stderr, "emit: could not reserve a %zu MB stack; running on the default stack"
+                  " (lower EMIT_STACK_SIZE to avoid this)\n", mb);
+  return body(argc, argv);
+}
+
 #ifndef RT_NO_MAIN
 extern val scheme_entry(void);
 
-int main(int argc, char **argv) {
+static int rt_main(int argc, char **argv) {
   GC_INIT();
   rt_set_command_line(argc, (const char *const *)argv);
   jmp_buf jb;
@@ -3725,4 +3890,7 @@ int main(int argc, char **argv) {
   rt_trap = NULL;
   return 0;
 }
+
+/* Scheme runs on the large stack (rt_run_on_big_stack above), never on this thread's. */
+int main(int argc, char **argv) { return rt_run_on_big_stack(rt_main, argc, argv); }
 #endif
