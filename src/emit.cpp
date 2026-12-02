@@ -3653,6 +3653,71 @@ static void install_source_loader(LibraryResolver &resolver,
   rt_set_load_request(source_load_request);
 }
 
+// THE REPL'S INTERACTIVE SET (interactive-repl spec, issue #181): the few procedures a
+// session has without an import because they exist for typing at the prompt.  Each entry
+// is an ordinary import declaration the session runs at startup, after the (scheme base)
+// auto-import, so the usual REPL rules apply to it unchanged: a session definition or a
+// later import of the same name replaces it, and re-importing it is harmless.  It is
+// REPL-ONLY -- batch programs, libraries, and files loaded by `emit run` import these
+// names as usual.  Keep it in step with docs/PROJECTS.md, "REPL-only interactive
+// procedures".  `only` names each member, so a library's other exports never leak in.
+struct InteractiveImport {
+  const char *library;      // for narration and the startup warning
+  const char *declaration;  // the import the session runs
+};
+static const InteractiveImport kReplInteractiveSet[] = {
+    {"(scheme load)", "(import (only (scheme load) load))"},
+};
+
+// Run one interactive-set import the way a typed import runs -- resolve and register its
+// closure, run its initializers, commit its view (handle_form_result's "resolve" and
+// "import" arms) -- but echo nothing and turn any failure into one warning, so a session
+// whose library roots lack the library still reaches its first prompt.
+static void import_interactive(const InteractiveImport &entry, LibraryResolver &resolver,
+                               std::set<std::string> &registered) {
+  const std::string decl = entry.declaration;
+  std::string failure = "library unavailable";
+  // A session whose providers lack the library -- an exact manifest that does not name it,
+  // say -- is a supported configuration, not a fault, so it gets only the warning below.
+  // Asking the resolver first keeps register_repl_closure's `error:` report for a library
+  // that is found but fails to compile or register.
+  std::vector<LibraryName> roots;
+  if (source_imports(decl, "", resolver, roots)) {
+    for (const LibraryName &name : roots) {
+      if (registered.count(name.key)) continue;
+      LibraryDescriptor descriptor;
+      std::string error;
+      if (resolver.resolve(name, descriptor, error) == ResolveResult::Missing) {
+        std::cerr << "warning: auto-import " << entry.library
+                  << ": not found by any library provider; its procedures are unbound in "
+                     "this session\n";
+        return;
+      }
+    }
+  }
+  for (int attempt = 0; attempt < 2; ++attempt) {
+    intptr_t r;
+    if (!compile_guarded(3, decl, r)) break;
+    std::string st = status_of(r);
+    if (st == "resolve") {
+      if (!register_repl_closure(decl, resolver, registered)) break;
+      continue;  // registered: compile again, now as an import
+    }
+    if (st != "import") {
+      failure = st == "error" ? scm_str(rt_cdr(r)) : "unexpected status " + st;
+      break;
+    }
+    if (!run_init_list(scm_str(rt_cdr(r)))) { failure = "library initialization failed"; break; }
+    intptr_t m;
+    if (!compile_guarded(6, decl, m)) break;
+    if (status_of(m) != "ok") { failure = scm_str(rt_cdr(m)); break; }
+    vsay(std::string("import ") + entry.library + " -> session scope [REPL interactive set]");
+    return;
+  }
+  std::cerr << "warning: auto-import " << entry.library << ": " << failure
+            << "; its procedures are unbound in this session\n";
+}
+
 static int emit_repl(int argc, char **argv) {
   g_repl_startup = true;
   bool prelude = true;
@@ -3817,6 +3882,8 @@ static int emit_repl(int argc, char **argv) {
     intptr_t r = compiler_entry();
     if (status_of(r) != "ok")
       std::cerr << "warning: auto-import (scheme base): " << scm_str(rt_cdr(r)) << "\n";
+    for (const InteractiveImport &entry : kReplInteractiveSet)
+      import_interactive(entry, resolver, registered);
   }
 
   std::cerr << "Emit " << EMIT_VERSION << " (embedded compiler, ORC/LLJIT, LLVM "

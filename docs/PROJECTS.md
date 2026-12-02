@@ -344,7 +344,8 @@ vectors, bytevectors, hash tables, records — plus the derived forms `cond`, `c
 `unless`, `let*`, `do`, `guard`, and named `let`.
 
 Emit's `filter`, `fold-right`, and `iota` require `(import (emit list))`.
-SRFI implementations are also available through explicit imports; see
+SRFI implementations are also available through explicit imports, such as `(srfi 28)` for
+string formatting with `format` and `(srfi 132)` for sorting; see
 [the shipped SRFIs](MODULES.md#using-the-srfi-1-package).
 
 R7RS-small puts sixteen names **outside** `(scheme base)`, and so does Emit. These need an explicit
@@ -383,6 +384,30 @@ missing path, and failed replacement raise catchable objects satisfying `file-er
 Each is an ordinary installed library: import it and Emit finds its conventional source without a
 project mapping. For the full exported surface, see [`MODULES.md`](MODULES.md); for the primitive
 layer beneath it, [`PRIMITIVES.md`](PRIMITIVES.md).
+
+### REPL-only interactive procedures
+
+An `emit repl` session also has a small set of procedures that exist for typing at the prompt. The
+session imports them at startup, so they work without an import:
+
+| procedure | from | what it is for |
+|---|---|---|
+| `load` | `(scheme load)` | read and evaluate a source file in the session |
+
+With `defs.scm` holding `(define greeting 'hello-from-defs)`:
+
+```
+> (load "defs.scm")
+> greeting
+hello-from-defs
+```
+
+The set applies only to an `emit repl` session, including files loaded into one, since those share
+the session scope. Everywhere else the names need their import as usual: programs, libraries, and
+files that `emit run` loads must write `(import (scheme load))`. A file meant to be loaded both
+ways should import what it uses. The usual REPL rules still apply: your own `(define (load ...))`
+or a later import of another `load` replaces it, `emit repl --no-prelude` leaves it out, and a
+session that cannot find `(scheme load)` warns and starts without it.
 
 ## Looking inside the compiler
 

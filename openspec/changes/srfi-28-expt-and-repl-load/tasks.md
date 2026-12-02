@@ -46,7 +46,7 @@
 
 ## 3. A REPL-only set of interactive procedures, starting with `load` (#181)
 
-- [ ] 3.1 In `src/emit.cpp`, declare the REPL-only interactive set as one list of import
+- [x] 3.1 In `src/emit.cpp`, declare the REPL-only interactive set as one list of import
       declarations, currently `(import (only (scheme load) load))`, with a comment naming it
       REPL-only and pointing at its `docs/PROJECTS.md` entry. In `run_repl`, inside the existing
       `if (prelude)` branch after the `(scheme base)` auto-import, run each declaration through
@@ -54,23 +54,23 @@
       with no result echo. On failure, warn `warning: auto-import (scheme load): ...` and continue.
       Narrate each import with `vsay`. Rebuild with `make`, then verify that `(load "f.scm")` works
       as the first prompt form and that `emit repl --no-prelude` still reports `load` unbound.
-- [ ] 3.2 Extend `test/source-load-tests.sh` with the `interactive-repl` delta scenarios:
+- [x] 3.2 Extend `test/source-load-tests.sh` with the `interactive-repl` delta scenarios:
       first-prompt `load` without import, `read` still unbound, a harmless explicit re-import, a
       session `(define (load f) ...)` taking precedence, `--no-prelude` unbound, a batch program
       without the import failing as unbound, a file loaded by `emit run` that calls `load`
       without importing it failing catchably, an unresolvable `(scheme load)` warning while the
       session still evaluates `(+ 1 2)`, and the implicit import narrated only at
       `EMIT_VERBOSITY=verbose` and never on stdout. Verify the suite passes.
-- [ ] 3.3 Measure REPL startup to the first prompt per design D4: cold and warm `EMIT_CACHE`, before
+- [x] 3.3 Measure REPL startup to the first prompt per design D4: cold and warm `EMIT_CACHE`, before
       and after, median of 5. Record the numbers in the pull request description. Verify the
       warm-cache regression is within the D4 threshold, or switch to the lazy alternative and
       revise the design before continuing.
-- [ ] 3.4 Update the docs. In `docs/PROJECTS.md` *What is in scope without an import*, add a
+- [x] 3.4 Update the docs. In `docs/PROJECTS.md` *What is in scope without an import*, add a
       *REPL-only interactive procedures* subsection listing `load` as the set's only member. Say
       that the set applies only to an `emit repl` session, including files loaded from it, and that
       programs, libraries, and files loaded by `emit run` must import `(scheme load)`. Update the
       `docs/MODULES.md` load section to match. Verify the documented REPL transcript reproduces.
-- [ ] 3.5 Run the native checks for the host change (`bash tools/test.sh dev --changed main`, the
+- [x] 3.5 Run the native checks for the host change (`bash tools/test.sh dev --changed main`, the
       REPL suites `test/repl-interactive-tests.sh`, `test/modules-repl-tests.sh`, and
       `test/prelude-base-repl-tests.sh`) and verify they pass, with no regenerated compiler input
       in the diff from this group.

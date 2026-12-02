@@ -401,6 +401,94 @@ case "$deps" in
   *) ok "static load binding adds no compiler or LLVM shared-library dependency" ;;
 esac
 
+# The REPL's interactive set (interactive-repl spec, issue #181): a session has `load`
+# without an import, and nothing else from (scheme load)'s closure.  Every other context
+# still needs the import.
+echo "REPL-only interactive set"
+libs=(--manifest "$manifest" --no-manifest-chain)
+mkdir -p "$tmp/set"
+printf '%s\n' '(define greeting (quote hello-from-defs))' > "$tmp/set/defs.scm"
+printf '%s\n' '(load "defs.scm")' 'greeting' > "$tmp/set/first.in"
+if (cd "$tmp/set" && "$emit" repl "${libs[@]}" < first.in > first.out 2> first.err) \
+    && has_line "$tmp/set/first.out" hello-from-defs; then
+  ok "load works at the first REPL prompt without an import"
+else
+  bad "first-prompt load without an import"; cat "$tmp/set/first.err" >&2
+fi
+printf '%s\n' 'read' 'open-input-file' '(+ 1 2)' > "$tmp/set/only.in"
+(cd "$tmp/set" && "$emit" repl "${libs[@]}" < only.in > only.out 2> only.err) || true
+if grep -Fq 'unbound variable read' "$tmp/set/only.err" \
+    && grep -Fq 'unbound variable open-input-file' "$tmp/set/only.err" \
+    && has_line "$tmp/set/only.out" 3; then
+  ok "the interactive set adds load and not its library's dependencies"
+else
+  bad "the interactive set leaked other names"; cat "$tmp/set/only.err" >&2
+fi
+printf '%s\n' '(import (scheme load))' '(load "defs.scm")' 'greeting' > "$tmp/set/again.in"
+if (cd "$tmp/set" && "$emit" repl "${libs[@]}" < again.in > again.out 2> again.err) \
+    && has_line "$tmp/set/again.out" hello-from-defs \
+    && ! grep -Fq 'error' "$tmp/set/again.err"; then
+  ok "an explicit (import (scheme load)) re-imports the same load"
+else
+  bad "explicit re-import of (scheme load)"; cat "$tmp/set/again.err" >&2
+fi
+printf '%s\n' "(define (load f) (list 'mine f))" '(load "x")' > "$tmp/set/mine.in"
+if (cd "$tmp/set" && "$emit" repl "${libs[@]}" < mine.in > mine.out 2> mine.err) \
+    && has_line "$tmp/set/mine.out" '(mine "x")'; then
+  ok "a session definition of load replaces the interactive one"
+else
+  bad "session definition of load"; cat "$tmp/set/mine.out" "$tmp/set/mine.err" >&2
+fi
+printf '%s\n' 'load' > "$tmp/set/bare.in"
+(cd "$tmp/set" && "$emit" repl "${libs[@]}" --no-prelude < bare.in > bare.out 2> bare.err) || true
+if grep -Fq 'unbound variable load' "$tmp/set/bare.err"; then
+  ok "--no-prelude leaves load unbound"
+else
+  bad "--no-prelude bound load"; cat "$tmp/set/bare.err" >&2
+fi
+printf '%s\n' '(import (scheme base))' '(load "defs.scm")' > "$tmp/set/batch.scm"
+if (cd "$tmp/set" && "$emit" run "${libs[@]}" batch.scm > batch.out 2> batch.err); then
+  bad "a batch program called load without importing it"
+elif grep -Fq 'unbound variable load' "$tmp/set/batch.err"; then
+  ok "a batch program still needs (import (scheme load))"
+else
+  bad "batch program failed for another reason"; cat "$tmp/set/batch.err" >&2
+fi
+printf '%s\n' '(load "defs.scm")' > "$tmp/set/nested.scm"
+cat > "$tmp/set/outer.scm" <<'SCHEME'
+(import (scheme base) (scheme load) (scheme write))
+(guard (e ((error-object? e) (display "caught: ") (display (error-object-message e)) (newline)))
+  (load "nested.scm"))
+SCHEME
+if (cd "$tmp/set" && "$emit" run "${libs[@]}" outer.scm > outer.out 2> outer.err) \
+    && grep -Fq 'caught: ' "$tmp/set/outer.out" \
+    && grep -Fq 'unbound variable load' "$tmp/set/outer.out"; then
+  ok "a file loaded by emit run still needs (import (scheme load))"
+else
+  bad "emit run loaded file without the import"; cat "$tmp/set/outer.out" "$tmp/set/outer.err" >&2
+fi
+# A session whose only library provider is an empty manifest cannot resolve (scheme load);
+# it must warn and still evaluate.
+printf '()\n' > "$tmp/set/empty-libs.scm"
+printf '%s\n' '(+ 1 2)' > "$tmp/set/plain.in"
+if (cd "$tmp/set" && env -u EMIT_MANIFEST -u EMIT_LIBRARY_PATH "$emit" repl \
+      --manifest empty-libs.scm --no-manifest-chain < plain.in > missing.out 2> missing.err) \
+    && grep -Fq 'warning: auto-import (scheme load)' "$tmp/set/missing.err" \
+    && has_line "$tmp/set/missing.out" 3; then
+  ok "an unresolvable (scheme load) warns and the session continues"
+else
+  bad "missing (scheme load) at startup"; cat "$tmp/set/missing.out" "$tmp/set/missing.err" >&2
+fi
+(cd "$tmp/set" && EMIT_VERBOSITY=verbose "$emit" repl "${libs[@]}" < plain.in > verbose.out 2> verbose.err) || true
+(cd "$tmp/set" && "$emit" repl "${libs[@]}" < plain.in > default.out 2> default.err) || true
+if grep -Fq 'import (scheme load) -> session scope [REPL interactive set]' "$tmp/set/verbose.err" \
+    && ! grep -Fq 'REPL interactive set' "$tmp/set/default.err" \
+    && ! grep -Fq 'REPL interactive set' "$tmp/set/verbose.out" "$tmp/set/default.out"; then
+  ok "the interactive import is narrated on stderr at verbose verbosity only"
+else
+  bad "interactive import narration"; cat "$tmp/set/verbose.err" >&2
+fi
+
 echo "-------------------------------------------"
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]
