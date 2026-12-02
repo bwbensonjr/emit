@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.16.0
+
+- Add `(srfi 28)`, SRFI 28's basic format strings, as an optional library imported explicitly
+  like the other bundled SRFIs (#223). `(format format-string obj ...)` returns a string: `~a`
+  inserts the next argument as `display` writes it, `~s` as `write` writes it, `~%` a newline,
+  and `~~` a tilde. A trailing lone `~`, an unknown directive, or a directive with no argument
+  left raises a catchable error whose message starts with `format:`; extra arguments are ignored.
+  It is the unmodified snow-fort package `lassi.io/lassi/srfi/28` 0.9, Scott G. Miller's
+  reference implementation under the MIT license.
+- Fix exact `expt` trapping on results that fit in a fixnum, such as `(expt 2 32)` and
+  `(expt 10 18)` (#222). The base was squared on the last step too, where the square is never
+  used, so any result that needed a base above about 2^30 overflowed. A result outside the
+  fixnum range still traps, and the first such power of two is `(expt 2 60)`, since the largest
+  fixnum is 2^60 - 1; the prelude comment that called `(expt 2 60)` exact was wrong.
+- Give `emit repl` a small set of REPL-only interactive procedures that need no import, starting
+  with `load` (#181). A session imports them at startup, so `(load "file.scm")` works at the first
+  prompt. Programs, libraries, and files loaded by `emit run` still import `(scheme load)`. A
+  session definition or later import of `load` replaces it, `--no-prelude` leaves it out, and a
+  session that cannot resolve `(scheme load)` warns and starts without it. See
+  `docs/PROJECTS.md`, "REPL-only interactive procedures".
+
 ## 0.15.0
 
 - Add `(scheme time)`, the R7RS-small time library, imported explicitly (#217). It exports
