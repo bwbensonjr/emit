@@ -13,7 +13,7 @@
 - [x] 1.3 Commit the prelude edit and its tests on their own, then run `make regen` (it should
       converge at fixed-point iteration 2) and verify that the generated `lib/scheme/base.sld`
       diff is limited to `%expt-exact`.
-- [ ] 1.4 Run `bash tools/test.sh full`, `bash tools/test.sh units`, the classified reference suites,
+- [x] 1.4 Run `bash tools/test.sh full`, `bash tools/test.sh units`, the classified reference suites,
       and `bash tools/test.sh source`. Verify they all pass and that
       `test/numeric-conformance-tests.sh` passes natively. Record any known #117 lli failures as
       such, not as regressions.
@@ -77,10 +77,10 @@
 
 ## 4. Release and integration
 
-- [ ] 4.1 Bump `VERSION` to `0.16.0` and add a `CHANGELOG.md` section naming #223 (new
+- [x] 4.1 Bump `VERSION` to `0.16.0` and add a `CHANGELOG.md` section naming #223 (new
       `(srfi 28)`), #222 (the `expt` fix and corrected boundary), and #181 (`load` in a REPL-only
       set of interactive procedures). Verify `tools/release-handoff.sh preflight` accepts it.
-- [ ] 4.2 Run `openspec validate srfi-28-expt-and-repl-load --strict` and fix anything it reports,
+- [x] 4.2 Run `openspec validate srfi-28-expt-and-repl-load --strict` and fix anything it reports,
       then confirm every delta scenario maps to a test added in groups 1 to 3.
 
 ## Workflow follow-up
