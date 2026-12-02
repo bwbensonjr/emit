@@ -279,6 +279,15 @@ check "exact-integer-sqrt on a perfect square" \
 trap_msg "abs of the most negative fixnum" '(abs -1152921504606846976)' \
   "fixnum overflow"
 trap_msg "expt past the fixnum range" '(expt 2 61)' "fixnum overflow"
+# Issue #222: the base used to be squared on the last step too, so a result needing
+# a base above about 2^30 trapped although it fit.  2^60 is the first power past
+# the range, so 2^59 is the largest exact power of two.
+check "exact powers that fit the fixnum range" \
+  '(list (expt 2 32) (expt 2 59) (expt -2 59) (expt 10 18) (expt 3 37))' \
+  '(4294967296 576460752303423488 -576460752303423488 1000000000000000000 450283905890997363)'
+check "the inexact expt path is unchanged" '(list (expt 2.0 10) (expt 2 -1))' '(1024.0 0.5)'
+trap_msg "expt one past the fixnum range" '(expt 2 60)' "fixnum overflow"
+trap_msg "a power of ten past the fixnum range" '(expt 10 19)' "fixnum overflow"
 trap_msg "lcm past the fixnum range" '(lcm 1152921504606846975 3)' "fixnum overflow"
 
 # --- rounding -----------------------------------------------------------------

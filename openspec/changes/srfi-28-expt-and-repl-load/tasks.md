@@ -2,10 +2,10 @@
 
 ## 1. Exact `expt` without false overflow (#222)
 
-- [ ] 1.1 Rewrite `%expt-exact` in `src/prelude.scm` per design D1 so the base is squared only when
+- [x] 1.1 Rewrite `%expt-exact` in `src/prelude.scm` per design D1 so the base is squared only when
       the halved exponent is nonzero, and correct the comment above it to name `(expt 2 59)` as
       exact and `(expt 2 60)` as the first trap. Verify with `bash tools/test.sh units`.
-- [ ] 1.2 Add the `core-language` delta's new cases to `test/numeric-conformance-tests.sh`:
+- [x] 1.2 Add the `core-language` delta's new cases to `test/numeric-conformance-tests.sh`:
       `check` cases for `(expt 2 32)`, `(expt 2 59)`, `(expt -2 59)`, `(expt 10 18)`,
       `(expt 3 37)`, and `(expt 2.0 10)` to confirm the inexact path is unchanged, plus `trap_msg`
       cases for `(expt 2 60)` and `(expt 10 19)` next to the existing `(expt 2 61)` case. Verify the
