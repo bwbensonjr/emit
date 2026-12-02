@@ -29,3 +29,5 @@ cdae03e232c478bb160b1f3c66eb2ffb25769a71b2d2da762e33a5d516bf540d  packages/srfi-
 ecda69ccd6f81378a3ed690a22e1ea3425879cf4dae1d3b41aa94a7e4894f3cb  packages/srfi-132-3e94af4/sorting/vmsort.scm
 ffcb74f7b487615af766395365d2bf1532938b96cb00c37712ca65df38cb5c44  packages/srfi-132-3e94af4/sorting/vqsort2.scm
 dcd201a565d9a6b233ebff1a4f040583ec9d837145dcc965d9d59faa228b9c45  packages/srfi-132-3e94af4/sorting/vqsort3.scm
+974fdae7583dc4a7e5cbfc2f6bdd8c22b78274fa7302b6fe74b1d827765b68aa  packages/srfi-28-0.9/package.scm
+74d396475bbd8043267bd42d696027b8e36b01cf7a023979021c6f66eafde038  packages/srfi-28-0.9/srfi/28.sld

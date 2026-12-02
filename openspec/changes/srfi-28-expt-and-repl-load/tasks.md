@@ -10,7 +10,7 @@
       `(expt 3 37)`, and `(expt 2.0 10)` to confirm the inexact path is unchanged, plus `trap_msg`
       cases for `(expt 2 60)` and `(expt 10 19)` next to the existing `(expt 2 61)` case. Verify the
       new cases fail against the installed 0.15.0 `emit` before regen.
-- [ ] 1.3 Commit the prelude edit and its tests on their own, then run `make regen` (it should
+- [x] 1.3 Commit the prelude edit and its tests on their own, then run `make regen` (it should
       converge at fixed-point iteration 2) and verify that the generated `lib/scheme/base.sld`
       diff is limited to `%expt-exact`.
 - [ ] 1.4 Run `bash tools/test.sh full`, `bash tools/test.sh units`, the classified reference suites,
@@ -20,27 +20,27 @@
 
 ## 2. SRFI 28 `format` (#223)
 
-- [ ] 2.1 Copy `srfi/28.sld` from snow-fort `lassi.io/lassi/srfi/28` 0.9 (archive SHA-256
+- [x] 2.1 Copy `srfi/28.sld` from snow-fort `lassi.io/lassi/srfi/28` 0.9 (archive SHA-256
       `9452791e67a806afb10efa202d458a6b2919613008e6b293e97ff8fa412900b0`) to `lib/srfi/28.sld`,
       unmodified. Run a scratch program that imports `(srfi 28)` under `emit run` from the
       checkout to verify it compiles and `(format "~a scored ~s~%" "alice" "17")` returns the
       expected string. If it needs edits, stop and revise design D5 to a documented port before
       continuing.
-- [ ] 2.2 Pin the source by adding `lib/srfi/28.sld` to `lib/srfi/upstream.sha256`, and add the
+- [x] 2.2 Pin the source by adding `lib/srfi/28.sld` to `lib/srfi/upstream.sha256`, and add the
       pristine package (`package.scm`, `srfi/28.sld`) under `test/snow/packages/srfi-28-0.9/`
       with entries in `test/snow/sources.sha256`. Verify that `test/srfi-upstream-tests.sh` and
       `test/snow-provenance-tests.sh` pass and that a one-byte edit to `lib/srfi/28.sld` makes the
       upstream check fail.
-- [ ] 2.3 Add `lib/srfi/28.sld` to the install inventory: `LIBDATA`/`LIBDIRS` handling in the
+- [x] 2.3 Add `lib/srfi/28.sld` to the install inventory: `LIBDATA`/`LIBDIRS` handling in the
       `Makefile` if needed, and the file list in `test/srfi-install-tests.sh`. Add a scenario that
       runs an installed `(srfi 28)` program from an unrelated directory. Verify that
       `test/srfi-install-tests.sh` passes.
-- [ ] 2.4 Add `test/srfi-28-tests.sh` and register it in `tools/test-registry.json` next to
+- [x] 2.4 Add `test/srfi-28-tests.sh` and register it in `tools/test-registry.json` next to
       `srfi-132-tests.sh`. It should cover each directive, a template with no directives, extra
       arguments, the three guarded error cases, and `format` being unbound without the import,
       each under `emit run`, an `emit build` executable, and `emit repl`. Verify it passes with
       `bash tools/test.sh --suite` using its ID.
-- [ ] 2.5 Document SRFI 28: a `lib/srfi/README.md` paragraph giving the package, version,
+- [x] 2.5 Document SRFI 28: a `lib/srfi/README.md` paragraph giving the package, version,
       unmodified status, and MIT notice location, and a `docs/MODULES.md` and `docs/PROJECTS.md`
       mention next to the other shipped SRFIs. Verify that the documented example runs as written.
 

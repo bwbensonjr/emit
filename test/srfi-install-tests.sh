@@ -21,7 +21,7 @@ say "install Emit and SRFI sources -> $PREFIX [isolated prefix]"
 if ! make install PREFIX="$PREFIX" >"$TMP/install.out" 2>"$TMP/install.err"; then
   cat "$TMP/install.out" "$TMP/install.err"; exit 1
 fi
-files=(1.sld 1.scm 2.sld 2.scm 8.sld 8.scm 27.sld 27-LICENSE.txt 227.sld 227.scm 64.sld 64.scm 64/simple-runner.scm 64/source-info.scm README.md upstream.sha256
+files=(1.sld 1.scm 2.sld 2.scm 8.sld 8.scm 27.sld 27-LICENSE.txt 28.sld 227.sld 227.scm 64.sld 64.scm 64/simple-runner.scm 64/source-info.scm README.md upstream.sha256
   132.sld 132-LICENSE.txt 132/delndups.scm 132/lmsort.scm 132/select.scm 132/sort.scm
   132/sortp.scm 132/vector-util.scm 132/vhsort.scm 132/visort.scm 132/vmsort.scm
   132/vqsort2.scm 132/vqsort3.scm)
@@ -100,6 +100,32 @@ for command in run build; do
     ok "installed $command resolves SRFI 132 and its SRFI 27 dependency from the install"
   else bad "installed $command of SRFI 132"; cat "$TMP/sort-$command.err"; fi
 done
+# (srfi 28) is a single unmodified library file; run, repl, and build all reach it from the
+# install (format-strings and distribution specs, issue #223).
+printf '%s\n' '(import (scheme base) (scheme write) (srfi 28))' \
+  '(write (format "~a scored ~s~%" "alice" "17"))' > formatting.scm
+WANT28='"alice scored \"17\"\n"'
+for command in run repl build; do
+  status=0
+  case "$command" in
+    run) EMIT_VERBOSITY=verbose "$EMIT" run formatting.scm >"$TMP/fmt-run.out" \
+           2>"$TMP/fmt-run.err" || status=$? ;;
+    repl) "$EMIT" repl < formatting.scm >"$TMP/fmt-repl.out" 2>"$TMP/fmt-repl.err" || status=$? ;;
+    build)
+      "$EMIT" build formatting.scm -o "$TMP/delivered/formatting" >"$TMP/fmt-build.compile.out" \
+        2>"$TMP/fmt-build.err" || status=$?
+      if [ "$status" = 0 ]; then
+        (cd "$TMP/delivered" && env PATH=/usr/bin:/bin ./formatting) >"$TMP/fmt-build.out" \
+          2>"$TMP/fmt-build.runtime.err" || status=$?
+      fi ;;
+  esac
+  if [ "$status" = 0 ] && grep -Fq -- "$WANT28" "$TMP/fmt-$command.out"; then
+    ok "installed $command formats with SRFI 28 from the install"
+  else bad "installed $command of SRFI 28"; cat "$TMP/fmt-$command.out" "$TMP/fmt-$command.err"; fi
+done
+if grep -Fq "resolve library (srfi 28) -> $PREFIX_REAL/share/emit/lib/srfi/28.sld" "$TMP/fmt-run.err"; then
+  ok "installed run resolves (srfi 28) from the install's lib root"
+else bad "installed (srfi 28) provider"; cat "$TMP/fmt-run.err"; fi
 # (scheme time) is an ordinary standard library, so the install's lib root provides it
 # (time-library spec, issue #217).
 printf '%s\n' '(import (scheme base) (scheme write) (scheme time))' \
