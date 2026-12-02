@@ -183,7 +183,7 @@ so a resolution reaching outside the checkout is visible rather than silent.
 
 ### Requirement: Selected SRFIs ship as optional ordinary libraries
 
-Emit SHALL ship `(srfi 1)`, `(srfi 2)`, `(srfi 8)`, `(srfi 27)`, `(srfi 227)`, and the documented
+Emit SHALL ship `(srfi 1)`, `(srfi 2)`, `(srfi 8)`, `(srfi 27)`, `(srfi 28)`, `(srfi 227)`, and the documented
 `(srfi 64)` and `(srfi 132)` ports as ordinary sources under `lib/srfi/`. They SHALL be available
 through existing checkout and installed conventional roots, loaded through
 explicit imports, and excluded from the baked and implicit import sets.
@@ -224,6 +224,12 @@ Project providers SHALL retain precedence over installed copies.
 - **WHEN** an installed Emit builds a program that imports only `(scheme base)` and `(srfi 132)`
 - **THEN** `(srfi 132)` and the `(srfi 27)` it imports resolve from the installed providers and
   the executable runs
+
+#### Scenario: SRFI 28 resolves from the installed providers
+
+- **WHEN** an installed Emit runs, builds, and interactively imports a program that imports
+  `(scheme base)`, `(scheme write)`, and `(srfi 28)` from an unrelated directory
+- **THEN** `(srfi 28)` resolves from the installed providers and `format` works on each command
 
 ### Requirement: Installed SRFI sources preserve their complete source closure
 
