@@ -14,6 +14,8 @@ for name in 1 2 8 227; do
     cmp "test/snow/lib/srfi/$name.$suffix" "lib/srfi/$name.$suffix"
   done
 done
+# SRFI 28 ships unmodified as the snow-fort package's single library file.
+cmp test/snow/packages/srfi-28-0.9/srfi/28.sld lib/srfi/28.sld
 say "apply test/snow/srfi-64-emit.patch -> $TMP/srfi [2 adapted files, 2 unchanged includes]"
 cp -R test/snow/packages/srfi-64-0.1.7/srfi "$TMP/srfi"
 patch --batch -p1 -d "$TMP" < test/snow/srfi-64-emit.patch
@@ -43,4 +45,4 @@ if [ "$shipped" != "$expected" ]; then
   echo "snow-provenance: lib/srfi/132/ holds [$shipped], expected [$expected]" >&2
   exit 1
 fi
-say "verified pinned package inputs and reproducible SRFI 64 and SRFI 132 ports"
+say "verified pinned package inputs, unmodified SRFI 28, and reproducible SRFI 64 and SRFI 132 ports"

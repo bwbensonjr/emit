@@ -317,7 +317,7 @@
     (define (%lcm-fold ns acc) (if (null? ns) acc (let ((a (abs (car ns)))) (if (= a 0) 0 (%lcm-fold (cdr ns) (quotient (* acc a) (%gcd2 acc a)))))))
     (define (gcd . ns) (%gcd-fold ns 0))
     (define (lcm . ns) (%lcm-fold ns 1))
-    (define (%expt-exact b e acc) (if (= e 0) acc (%expt-exact (* b b) (quotient e 2) (if (odd? e) (* acc b) acc))))
+    (define (%expt-exact b e acc) (if (= e 0) acc (let ((acc (if (odd? e) (* acc b) acc)) (e (quotient e 2))) (if (= e 0) acc (%expt-exact (* b b) e acc)))))
     (define (expt b e) (if (exact? e) (if (< e 0) (%pow b e) (if (exact? b) (%expt-exact b e 1) (%expt-exact b e 1.0))) (%pow b e)))
     (define (%isqrt-loop n g) (let ((g2 (quotient (+ g (quotient n g)) 2))) (if (< g2 g) (%isqrt-loop n g2) g)))
     (define (%isqrt n) (if (= n 0) 0 (%isqrt-loop n n)))

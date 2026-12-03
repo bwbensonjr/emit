@@ -2695,6 +2695,26 @@
       "legacy": []
     },
     {
+      "id": "srfi-28",
+      "label": "SRFI 28 format known answers on run, REPL, and standalone",
+      "command": [
+        "bash",
+        "test/srfi-28-tests.sh"
+      ],
+      "profiles": [
+        "full"
+      ],
+      "categories": [
+        "library"
+      ],
+      "isolation": "workspace",
+      "chez": false,
+      "coverage": [
+        "srfi-28"
+      ],
+      "legacy": []
+    },
+    {
       "id": "library-arity",
       "label": "Library procedures with more than eight fixed parameters on run, REPL, and standalone",
       "command": [

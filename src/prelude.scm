@@ -354,13 +354,20 @@
 (define (lcm . ns) (%lcm-fold ns 1))
 
 ;;; expt.  An exact base with a non-negative exact integer exponent stays EXACT, by
-;;; repeated squaring -- so (expt 2 60) is exact and (expt 2 61) traps on overflow
-;;; rather than silently going inexact.  A negative exponent has no exact value
-;;; here (no rationals), so it returns the inexact one, which is the same 6.2.3
-;;; licence `/` already uses for a non-integral exact quotient.  Any inexact
-;;; operand routes to %pow (libm).  (expt 0 0) is 1, per 6.2.6.
+;;; repeated squaring -- so (expt 2 59) is exact and (expt 2 60), one past the
+;;; largest fixnum, traps on overflow rather than silently going inexact.  A negative
+;;; exponent has no exact value here (no rationals), so it returns the inexact one,
+;;; which is the same 6.2.3 licence `/` already uses for a non-integral exact
+;;; quotient.  Any inexact operand routes to %pow (libm).  (expt 0 0) is 1, per 6.2.6.
+;;;
+;;; The base is squared only when the halved exponent is nonzero, so every square is
+;;; a factor the result still needs and none can overflow unless the result does
+;;; (issue #222: squaring on the last step trapped on (expt 2 32)).
 (define (%expt-exact b e acc)
-  (if (= e 0) acc (%expt-exact (* b b) (quotient e 2) (if (odd? e) (* acc b) acc))))
+  (if (= e 0)
+      acc
+      (let ([acc (if (odd? e) (* acc b) acc)] [e (quotient e 2)])
+        (if (= e 0) acc (%expt-exact (* b b) e acc)))))
 (define (expt b e)
   (if (exact? e)
       (if (< e 0) (%pow b e) (if (exact? b) (%expt-exact b e 1) (%expt-exact b e 1.0)))

@@ -11,6 +11,7 @@ import sets, and `(library …)` requirements, exercised by code nobody wrote fo
 | `lib/srfi/2.sld`, `lib/srfi/2.scm` | `(srfi 2)`, `and-let*`, **verbatim** from the package. Do not edit. |
 | `lib/srfi/1.sld`, `lib/srfi/1.scm` | `(srfi 1)`, **verbatim** from SRFI 1 0.1.3. Do not edit. |
 | `lib/srfi/227.sld`, `lib/srfi/227.scm` | `(srfi 227)`, **verbatim** from SRFI 227 0.1.3. Do not edit. |
+| `lib/srfi/28.sld` (repository root) | `(srfi 28)`, `format`, **verbatim** from SRFI 28 0.9 (`packages/srfi-28-0.9/srfi/28.sld`). Do not edit. |
 | `packages/<pkg>/package.scm` | Each package's metadata, verbatim: name, version, license, dependencies. |
 | `packages/<pkg>/test.scm` | Each package's own test, verbatim, executed by `test/srfi-upstream-tests.sh`. |
 | `smoke.scm` | The existing SRFI 2/8 program the suite runs on every compilation path. |

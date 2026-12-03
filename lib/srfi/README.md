@@ -4,9 +4,17 @@ Import these libraries explicitly; they are not part of the baked prelude and
 add no global SRFI feature identifiers. Query `(library (srfi N))` for resolver
 availability. Project providers can override the installed sources.
 
-SRFI 1 0.1.3, 2 0.1.1, 8 0.1.2 and 227 0.1.3 are unmodified snow-fort sources.
+SRFI 1 0.1.3, 2 0.1.1, 8 0.1.2, 28 0.9 and 227 0.1.3 are unmodified snow-fort sources.
 `upstream.sha256` pins their bytes (paths are repository-relative). Copyright
 and MIT/MIT-0 notices remain in each implementation source.
+
+SRFI 28 0.9 (basic format strings) is the unmodified snow-fort package
+`lassi.io/lassi/srfi/28`:
+https://snow-fort.org/s/lassi.io/lassi/srfi/28/0.9/srfi-28-0.9.tgz
+Archive SHA-256: 9452791e67a806afb10efa202d458a6b2919613008e6b293e97ff8fa412900b0.
+It is Scott G. Miller's reference implementation, one file, `28.sld`, pinned in
+`upstream.sha256`; its copyright and MIT SPDX notice are in that file. The package
+has no test program; Emit's known answers live in `test/format-strings/`.
 
 SRFI 64 is an Emit port of Retropikzel's snow-fort 0.1.7 package:
 https://snow-fort.org/s/iki.fi/retropikzel/srfi/64/0.1.7/srfi-64-0.1.7.tgz

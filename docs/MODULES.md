@@ -194,11 +194,23 @@ inexact even-length median are listed in `lib/srfi/README.md`.
                          (list 3 -1 1 -3 2)))             ; (-1 1 2 3 -3)
 ```
 
+`(srfi 28)` provides SRFI 28's `format`, which returns a string. `~a` inserts the next argument
+as `display` writes it, `~s` as `write` writes it, `~%` a newline, and `~~` a tilde. A lone
+trailing `~`, an unknown directive, or a directive with no argument left raises an error whose
+message starts with `format:`; arguments left over are ignored. It is the unmodified snow-fort
+package. Field widths, number radixes, and port destinations (SRFI 48) are not provided.
+
+```scheme
+(import (scheme base) (scheme write) (srfi 28))
+(display (format "~a scored ~s~%" "alice" "17"))          ; alice scored "17"
+```
+
 | Library | Pinned version | Upstream package assertions |
 |---|---|---|
 | SRFI 1 | 0.1.3 | 147 passes |
 | SRFI 2 | 0.1.1 | 29 passes |
 | SRFI 8 | 0.1.2 | 2 passes |
+| SRFI 28 | 0.9 | no upstream test; 16 Emit known answers |
 | SRFI 227 | 0.1.3 | 13 passes |
 | SRFI 64 Emit port | 0.1.7 | 47 passes, 2 upstream-declared expected failures |
 | SRFI 132 Emit port | commit `3e94af4` | upstream test program completes with no failed checks; 75 Emit known answers |
@@ -339,7 +351,10 @@ and is reported by name. A rejected REPL form leaves earlier valid definitions u
 ## Loading source files
 
 `load` is an ordinary, first-class procedure exported by `(scheme load)`. Import it explicitly;
-it is not part of the automatically imported `(scheme base)` surface. This release supports one
+it is not part of the automatically imported `(scheme base)` surface. The one exception is an
+`emit repl` session, which imports `load` at startup as one of its
+[REPL-only interactive procedures](PROJECTS.md#repl-only-interactive-procedures). Program files,
+libraries, and files that `emit run` loads still import it. This release supports one
 filename string and returns the unspecified value. The optional R7RS environment argument is not
 implemented.
 

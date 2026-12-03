@@ -785,6 +785,15 @@
 #     else moves.  The fixed-parameter overflow binding (#215) emits nothing for a
 #     procedure within K = 8, so no demo shows it.  scheme.base 718,979 -> 720,405 bytes
 #     (+1,426) per demo; aggregate capture 95,353,148 -> 95,481,000 bytes.
+#   srfi-28-expt-and-repl-load (#222) -- %expt-exact squares the base only when the halved
+#     exponent is nonzero.  A capture from a build/emit made in a detached worktree of main
+#     f05ea31 reproduces all 82 committed hashes.  Against the regenerated tree, all 86
+#     units other than scheme.base are byte-identical (every program module, emit.internal,
+#     and the other dependencies).  In scheme.base, comparing function bodies as multisets
+#     with digit suffixes normalized, exactly one body changes, %expt-exact's own; nothing
+#     else moves.  The new (srfi 28) and the REPL's interactive set add no demo module.
+#     scheme.base 720,405 -> 720,966 bytes (+561) per demo; aggregate capture
+#     95,481,000 -> 95,527,002 bytes.
 #
 # Needs an LLVM discoverable via llvm-config + libgc (to link build/emit); no Chez.  Run from anywhere.
 set -u
