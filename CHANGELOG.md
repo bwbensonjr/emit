@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.17.0
+
+- Add `(srfi 152)`, SRFI 152's reduced string library, as an optional library imported
+  explicitly like the other bundled SRFIs. It exports all 73 names in the SRFI's procedure
+  index. The 44 it adds to R7RS are searching (`string-index`, `string-contains`, `string-skip`,
+  and their right-to-left forms), splitting and joining (`string-split`, `string-join`,
+  `string-segment`), trimming and padding, prefixes and suffixes, folds, `string-replicate`,
+  and the take/drop/span family. For the 29 R7RS names it lists, it re-exports the
+  `(scheme base)` and `(scheme char)` bindings, so `(import (scheme base) (scheme char)
+  (srfi 152))` needs no `except`. It is a port of John Cowan's reference implementation (Olin
+  Shivers' SRFI 13 lineage) at srfi-152 commit `3462b35`, with two differences. Its
+  `%substring` helper, which collides with a reserved Emit primitive, is renamed
+  `substring/shared`. Its replacement string comparisons are not shipped, because the shared
+  ones now behave the same way (below). The pinned upstream test program passes all 755 of its
+  tests. Provenance and terms are in `lib/srfi/README.md`
+  and `lib/srfi/152-LICENSE.txt`.
+- `string-map` accepts a string as well as a character from its procedure, concatenating the
+  results, as SRFI 152 specifies. R7RS left that case unspecified, and before this change a
+  string result produced a corrupted string instead of an error. Any other result now raises a
+  catchable error. `string-map` also no longer recurses once per character, and a
+  one-million-character `char-upcase` map takes about 56 ms where it took 88 ms.
+- The ten string comparisons, `string=?` through `string>=?` and `string-ci=?` through
+  `string-ci>=?`, accept zero or one argument and return `#t`, the way `=` already did. That
+  holds when they are called directly and when they are passed as values. R7RS requires two or
+  more arguments, so a call with fewer, which used to be an arity error, now succeeds. Calls
+  with two or more arguments are unchanged.
+- Fix `string-append` with one argument returning that argument instead of a new string. R7RS
+  requires a newly allocated result, so mutating the result used to change the argument too.
+- Fix the reader treating a form feed or vertical tab as part of a symbol instead of as
+  whitespace (#226). A source file with `^L` page breaks, common in SRFI 13 lineage code, failed
+  on `emit run` and `emit build` with an unbound variable whose name was the form feed, while the
+  Chez-hosted driver accepted it. Source files, `read`, `read-from-string`, and the REPL now all
+  skip both characters. String and character literals are unchanged.
+- Fix about 1,000 macro uses side by side in one body, or at a program's top level, failing with
+  "macro expansion did not terminate (depth limit exceeded)" (#227). The expander counted every
+  sibling macro use against one shared depth. It now counts depth along each chain of
+  expansions, so a 1,000-test SRFI 64 `test-group` compiles, and a macro that expands into
+  itself is still reported.
+
 ## 0.16.0
 
 - Add `(srfi 28)`, SRFI 28's basic format strings, as an optional library imported explicitly

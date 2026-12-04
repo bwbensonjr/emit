@@ -134,7 +134,10 @@
     ;; Batch B increment 2: remaining string/vector/bytevector construction+access
     ;; and I/O prims.  All fixed-arity in Emit (the runtime rt_* have fixed C
     ;; signatures -- e.g. make-vector REQUIRES the fill, substring is exactly 3).
-    (substring %substring 3) (string=? %string=? 2) (make-string %make-string 2)
+    ;; `string=?` is n-ary as a value too, and with zero or one argument it answers #t,
+    ;; as `=` does (the cmp chain), so SRFI 152's (f) and (f "foo") hold (change:
+    ;; add-srfi-152-strings).
+    (substring %substring 3) (string=? %string=? 2 cmp) (make-string %make-string 2)
     (string-copy %string-copy 1) (make-vector %make-vector 2)
     (make-bytevector %make-bytevector 2)
     ;; The OPTIONAL-argument forms R7RS gives these three (6.7, 6.8).  They come AFTER

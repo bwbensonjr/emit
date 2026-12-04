@@ -184,7 +184,7 @@ so a resolution reaching outside the checkout is visible rather than silent.
 ### Requirement: Selected SRFIs ship as optional ordinary libraries
 
 Emit SHALL ship `(srfi 1)`, `(srfi 2)`, `(srfi 8)`, `(srfi 27)`, `(srfi 28)`, `(srfi 227)`, and the documented
-`(srfi 64)` and `(srfi 132)` ports as ordinary sources under `lib/srfi/`. They SHALL be available
+`(srfi 64)`, `(srfi 132)`, and `(srfi 152)` ports as ordinary sources under `lib/srfi/`. They SHALL be available
 through existing checkout and installed conventional roots, loaded through
 explicit imports, and excluded from the baked and implicit import sets.
 Project providers SHALL retain precedence over installed copies.
@@ -231,24 +231,34 @@ Project providers SHALL retain precedence over installed copies.
   `(scheme base)`, `(scheme write)`, and `(srfi 28)` from an unrelated directory
 - **THEN** `(srfi 28)` resolves from the installed providers and `format` works on each command
 
+#### Scenario: SRFI 152 resolves from the installed providers
+
+- **WHEN** an installed Emit runs, builds, and interactively imports a program that imports
+  `(scheme base)`, `(scheme char)`, `(scheme write)`, and `(srfi 152)` from an unrelated
+  directory
+- **THEN** `(srfi 152)` resolves from the installed providers, its included sources are found
+  beside it, and `string-split` works on each command
+
 ### Requirement: Installed SRFI sources preserve their complete source closure
 
 Installation SHALL include the selected libraries' nested includes and required
-license notices at paths usable without the source tree. SRFI 1/2/8/227 sources
-SHALL match their pinned upstream bytes. The SRFI 64 and SRFI 132 ports SHALL each retain a pinned
-pristine reference and reproducible adaptation record. Installation SHALL NOT
+license notices at paths usable without the source tree. SRFI 1/2/8/227 sources,
+and the SRFI 152 `macros.scm` include, SHALL match their pinned upstream bytes. The SRFI 64,
+SRFI 132, and SRFI 152 ports SHALL each retain a pinned pristine reference and reproducible
+adaptation record. Installation SHALL NOT
 ship test programs, compiled units, or generated test logs.
 
 #### Scenario: Nested includes survive staging
 
 - **WHEN** `make install` stages the payload under `PREFIX` and `DESTDIR`
-- **THEN** all SRFI 64 and SRFI 132 nested includes and other SRFI includes occupy the expected
+- **THEN** all SRFI 64, SRFI 132, and SRFI 152 nested includes and other SRFI includes occupy the expected
   relative locations and every shipped library compiles using only installed files
 
 #### Scenario: Provenance guards detect drift
 
 - **WHEN** a shipped upstream source differs from its recorded package digest, or
-  the SRFI 64 or SRFI 132 port differs from applying its recorded patch to the pinned reference
+  the SRFI 64, SRFI 132, or SRFI 152 port differs from what its recorded patch or derivation
+  produces from the pinned reference
 - **THEN** verification fails and identifies the mismatched source
 
 #### Scenario: Source installation is repeatable and self-contained

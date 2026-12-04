@@ -1,0 +1,249 @@
+--- a/srfi/152.sld
++++ b/srfi/152.sld
+@@ -1,63 +1,41 @@
+-;;;; Library for R7RS
+-
+-(define-library (srfi-152)
+-
+-  (import (rename (scheme base)
+-                  (string=? base-string=?)
+-                  (string<? base-string<?)
+-                  (string>? base-string>?)
+-                  (string<=? base-string<=?)
+-                  (string>=? base-string>=?))
+-          (rename (scheme char)
+-                  (string-ci=? base-string-ci=?)
+-                  (string-ci<? base-string-ci<?)
+-                  (string-ci>? base-string-ci>?)
+-                  (string-ci<=? base-string-ci<=?)
+-                  (string-ci>=? base-string-ci>=?)))
+-  (import (scheme cxr))
+-  (import (scheme case-lambda))
+-
+-  ;; Don't export most R7RS procedures
+-  #;(no-export string? make-string string
+-               string->vector string->list list->string vector->string
+-               string-length string-ref substring string-copy
+-               string=? string<? string>? string<=? string>=?
+-               string-ci=? string-ci<? string-ci>? string-ci<=? string-ci>=?
+-               string-upcase string-downcase string-foldcase
+-               string-append string-for-each
+-               read-string write-string
+-               string-set! string-fill! string-copy!)
+-
+-  ;; but export comparison predicates extended to 0 and 1 arguments:
+-  (export string=? string<? string>? string<=? string>=?
+-          string-ci=? string-ci<? string-ci>? string-ci<=? string-ci>=?)
+-
+-  ;; Export extended string-map.
+-  (export string-map)
+-
+-  ;; Remaining exports, grouped as in the SRFI
++;;; Emit port of the SRFI 152 reference implementation at srfi-152 commit 3462b35; see
++;;; lib/srfi/README.md and test/snow/README.md.
++;;;
++;;; The reference declares (srfi-152) and redefines the ten string comparisons (to accept
++;;; zero or one argument) and string-map.  This declaration is (srfi 152), and it
++;;; re-exports the (scheme base) and (scheme char) bindings for every R7RS name in the
++;;; SRFI 152 procedure index, so a program may import (scheme base) and (srfi 152)
++;;; together without an import conflict.  Those comparisons already accept zero or one
++;;; argument, and the prelude's string-map already accepts the string results SRFI 152
++;;; requires.  portable.scm still defines its own string-map, which nothing calls; base's
++;;; is imported as base-string-map so that definition is legal.
++(define-library (srfi 152)
++  (import
++    (rename (scheme base) (string-map base-string-map))
++    (scheme char)
++    (scheme cxr))
++  ;; The 29 R7RS names in the SRFI 152 procedure index, as the standard bindings.
++  (export
++    string? make-string string string->vector string->list vector->string list->string
++    string-length string-ref substring string-copy string=? string<? string>? string<=?
++    string>=? string-ci=? string-ci<? string-ci>? string-ci<=? string-ci>=?
++    string-append (rename base-string-map string-map) string-for-each read-string
++    write-string string-set! string-fill! string-copy!)
++  ;; The 44 procedures SRFI 152 adds, grouped as in the SRFI.
+   (export string-null? string-every string-any)
+   (export string-tabulate string-unfold string-unfold-right)
+   (export reverse-list->string)
+-  (export string-take string-drop string-take-right string-drop-right
+-          string-pad string-pad-right
+-          string-trim string-trim-right string-trim-both)
++  (export
++    string-take string-drop string-take-right string-drop-right string-pad
++    string-pad-right string-trim string-trim-right string-trim-both)
+   (export string-replace)
+-  (export string-prefix-length string-suffix-length
+-          string-prefix? string-suffix?)
+-  (export string-index string-index-right string-skip string-skip-right
+-          string-contains string-contains-right
+-          string-take-while string-take-while-right
+-          string-drop-while string-drop-while-right
+-          string-break string-span)
+-  (export string-append string-concatenate string-concatenate-reverse
+-          string-join)
+-  (export string-fold string-fold-right string-count
+-          string-filter string-remove)
++  (export string-prefix-length string-suffix-length string-prefix? string-suffix?)
++  (export
++    string-index string-index-right string-skip string-skip-right string-contains
++    string-contains-right string-take-while string-take-while-right string-drop-while
++    string-drop-while-right string-break string-span)
++  (export string-concatenate string-concatenate-reverse string-join)
++  (export string-fold string-fold-right string-count string-filter string-remove)
+   (export string-replicate string-segment string-split)
+-
+-
+-  (include "macros.scm")
+-  (include "portable.scm")
+-  (include "extend-comparisons.scm")
+-)
++  (include "152/macros.scm")
++  (include "152/portable.scm"))
+--- a/srfi/152/portable.scm
++++ b/srfi/152/portable.scm
+@@ -135,7 +135,9 @@
+ 
+ ;;; Split out so that other routines in this library can avoid arg-parsing
+ ;;; overhead for END parameter.
+-(define (%substring s start end)
++;;; Emit port: the reference names this %substring, a reserved raw primitive in Emit
++;;; (src/parse.ss *prims*), so it takes SRFI 13's name for the same operation.
++(define (substring/shared s start end)
+   (if (and (zero? start) (= end (string-length s))) s
+       (substring s start end)))
+ 
+@@ -426,42 +428,42 @@
+   (check-arg (lambda (val) (and (integer? n) (exact? n)
+ 				(<= 0 n (string-length s))))
+ 	     n string-take)
+-  (%substring s 0 n))
++  (substring/shared s 0 n))
+ 
+ (define (string-take-right s n)
+   (check-arg string? s string-take-right)
+   (let ((len (string-length s)))
+     (check-arg (lambda (val) (and (integer? n) (exact? n) (<= 0 n len)))
+ 	       n string-take-right)
+-    (%substring s (- len n) len)))
++    (substring/shared s (- len n) len)))
+ 
+ (define (string-drop s n)
+   (check-arg string? s string-drop)
+   (let ((len (string-length s)))
+     (check-arg (lambda (val) (and (integer? n) (exact? n) (<= 0 n len)))
+ 	       n string-drop)
+-  (%substring s n len)))
++  (substring/shared s n len)))
+ 
+ (define (string-drop-right s n)
+   (check-arg string? s string-drop-right)
+   (let ((len (string-length s)))
+     (check-arg (lambda (val) (and (integer? n) (exact? n) (<= 0 n len)))
+ 	       n string-drop-right)
+-    (%substring s 0 (- len n))))
++    (substring/shared s 0 (- len n))))
+ 
+ 
+ (define (string-trim s . criterion+start+end)
+   (let-optionals* criterion+start+end ((criterion char-whitespace?) rest)
+     (let-string-start+end (start end) string-trim s rest
+       (cond ((string-skip s criterion start end) =>
+-	     (lambda (i) (%substring s i end)))
++	     (lambda (i) (substring/shared s i end)))
+ 	    (else "")))))
+ 
+ (define (string-trim-right s . criterion+start+end)
+   (let-optionals* criterion+start+end ((criterion char-whitespace?) rest)
+     (let-string-start+end (start end) string-trim-right s rest
+       (cond ((string-skip-right s criterion start end) =>
+-	     (lambda (i) (%substring s start (+ 1 i))))
++	     (lambda (i) (substring/shared s start (+ 1 i))))
+ 	    (else "")))))
+ 
+ (define (string-trim-both s . criterion+start+end)
+@@ -469,7 +471,7 @@
+     (let-string-start+end (start end) string-trim-both s rest
+       (cond ((string-skip s criterion start end) =>
+ 	     (lambda (i)
+-	       (%substring s i (+ 1 (string-skip-right s criterion i end)))))
++	       (substring/shared s i (+ 1 (string-skip-right s criterion i end)))))
+ 	    (else "")))))
+ 
+ 
+@@ -480,7 +482,7 @@
+ 		 n string-pad-right)
+       (let ((len (- end start)))
+ 	(if (<= n len)
+-	    (%substring s start (+ start n))
++	    (substring/shared s start (+ start n))
+ 	    (let ((ans (make-string n char)))
+ 	      (%string-copy! ans 0 s start end)
+ 	      ans))))))
+@@ -492,7 +494,7 @@
+ 		 n string-pad)
+       (let ((len (- end start)))
+ 	(if (<= n len)
+-	    (%substring s (- end n) end)
++	    (substring/shared s (- end n) end)
+ 	    (let ((ans (make-string n char)))
+ 	      (%string-copy! ans (- n len) s start end)
+ 	      ans))))))
+@@ -580,42 +582,42 @@
+   (let-string-start+end (start end) string-take-while s maybe-start+end
+     (let ((idx (string-skip s criterion start end)))
+       (if idx
+-          (%substring s 0 idx)
++          (substring/shared s 0 idx)
+           ""))))
+ 
+ (define (string-take-while-right s criterion . maybe-start+end)
+   (let-string-start+end (start end) string-take-while s maybe-start+end
+     (let ((idx (string-skip-right s criterion start end)))
+       (if idx
+-          (%substring s (+ idx 1) (string-length s))
++          (substring/shared s (+ idx 1) (string-length s))
+           ""))))
+ 
+ (define (string-drop-while s criterion . maybe-start+end)
+   (let-string-start+end (start end) string-drop-while s maybe-start+end
+     (let ((idx (string-skip s criterion start end)))
+       (if idx
+-          (%substring s idx (string-length s))
++          (substring/shared s idx (string-length s))
+           s))))
+ 
+ (define (string-drop-while-right s criterion . maybe-start+end)
+   (let-string-start+end (start end) string-drop-while s maybe-start+end
+     (let ((idx (string-skip-right s criterion start end)))
+       (if idx
+-          (%substring s 0 (+ idx 1))
++          (substring/shared s 0 (+ idx 1))
+           s))))
+ 
+ (define (string-span s criterion . maybe-start+end)
+   (let-string-start+end (start end) string-span s maybe-start+end
+     (let ((idx (string-skip s criterion start end)))
+       (if idx
+-        (values (%substring s 0 idx) (%substring s idx (string-length s)))
++        (values (substring/shared s 0 idx) (substring/shared s idx (string-length s)))
+         (values "" s)))))
+ 
+ (define (string-break s criterion . maybe-start+end)
+   (let-string-start+end (start end) string-break s maybe-start+end
+     (let ((idx (string-index s criterion start end)))
+       (if idx
+-        (values (%substring s 0 idx) (%substring s idx (string-length s)))
++        (values (substring/shared s 0 idx) (substring/shared s idx (string-length s)))
+         (values s "")))))
+ 
+ (define (string-count s criterion . maybe-start+end)
+@@ -1229,7 +1231,7 @@
+       (if (= start len)
+         (reverse result)
+         (let ((end (min (+ start k) len)))
+-          (loop end (cons (%substring str start end) result)))))))
++          (loop end (cons (substring/shared str start end) result)))))))
+ 
+ 
+ ;;; Porting & performance-tuning notes

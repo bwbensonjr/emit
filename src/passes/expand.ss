@@ -674,8 +674,10 @@
     (if (null? rest) acc (loop (list op acc (car rest)) (cdr rest)))))
 
 ;; N-ary `string-append` -> left-folded binary primcalls (the runtime op is
-;; binary), mirroring the arithmetic fold.  Identities: () -> "", one arg -> that
-;; arg.  A bare `string-append` in value position is handled separately by the
+;; binary), mirroring the arithmetic fold.  () -> "".  One argument appends it to "",
+;; because R7RS requires a newly allocated result and the runtime op always allocates
+;; (and checks the argument is a string); returning the argument itself made
+;; `(eq? s (string-append s))` true (change: add-srfi-152-strings).  A bare `string-append` in value position is handled separately by the
 ;; parser (the self-contained `str` fold over raw primcalls -- see *integrable*;
 ;; the old eta over the prelude's `%str-concat` was retired).  This only rewrites
 ;; the direct-call form the core uses pervasively in `emit.ss`.
@@ -683,19 +685,20 @@
   (let ([xs (map-lr exp1 args)])
     (cond
       [(null? xs) ""]
-      [(null? (cdr xs)) (car xs)]
+      [(null? (cdr xs)) (fold-arith 'string-append (cons "" xs))]
       [else (fold-arith 'string-append xs)])))
 
 ;; N-ary comparisons -> single-evaluation chained pairwise comparisons.  Each
 ;; operand is bound to a fresh temp (so <=/>= may reference it twice), then the
 ;; short-circuiting conjunction of adjacent pairwise tests is built.  Fewer than
-;; two operands compare true.
+;; two operands compare true; a lone operand is still evaluated, for its effects.
 (define (expand-compare exp1 op args)
   (let ([xs (map-lr exp1 args)])
-    (if (or (null? xs) (null? (cdr xs)))
-        #t
-        (let ([temps (map-lr (lambda (x) (fresh-name 'cmp)) xs)])
-          (bind-temps temps xs (compare-chain op temps))))))
+    (cond
+      [(null? xs) #t]
+      [(null? (cdr xs)) `(let ([,(fresh-name 'cmp) ,(car xs)]) #t)]
+      [else (let ([temps (map-lr (lambda (x) (fresh-name 'cmp)) xs)])
+              (bind-temps temps xs (compare-chain op temps)))])))
 
 (define (bind-temps temps exprs body)
   (if (null? temps)
@@ -1427,12 +1430,18 @@
     ;; Prefix discovery registers all direct syntax declarations before expanding
     ;; prefix uses. Discovered declarations share one mutable definition group;
     ;; transformer contexts are finalized after the prefix is known.
+    ;;
+    ;; PENDING holds (form . depth) pairs.  A form's depth counts the expansions on its
+    ;; own chain: a macro use's result is one deeper than the use, and a splice's
+    ;; children are as deep as the splice.  Sibling forms do not add to each other's
+    ;; depth, so a body of thousands of macro uses expands, while a runaway macro still
+    ;; climbs one level per step (issue #227; change: add-srfi-152-strings, design D7).
     (define (body fs env top? depth)
       (syntax-check-list 'body fs)
       (let ([group '()]
             [declarations '()]
             [runtime '()]
-            [pending fs]
+            [pending (map (lambda (f) (cons f depth)) fs)]
             [expressions? #f]
             [registered '()]
             [bindings-dirty? #f])
@@ -1537,7 +1546,8 @@
         (compile-declarations!)
         (let loop ()
           (unless (null? pending)
-            (let* ([f (car pending)]
+            (let* ([f (caar pending)]
+                   [d (cdar pending)]
                    [e (environment)]
                    [h (declared-head f)]
                    [binding (and (pair? f) (syntax-lookup (car f) e))])
@@ -1545,17 +1555,19 @@
               (cond
                 [(and (not (assq f declarations)) binding (eq? (cadr binding) 'macro))
                   (set! pending
-                    (cons (apply/context (find-macro binding) f e depth) pending))
-                  (set! depth (+ depth 1))]
-                [(eq? h 'begin) (syntax-check-list 'begin f)
-                                (for-each register! (cdr f))
-                                (compile-declarations!)
-                                (set! pending (append (cdr f) pending))]
+                    (cons (cons (apply/context (find-macro binding) f e d) (+ d 1))
+                          pending))]
+                [(eq? h 'begin)
+                  (syntax-check-list 'begin f)
+                  (for-each register! (cdr f))
+                  (compile-declarations!)
+                  (set! pending (append (map (lambda (x) (cons x d)) (cdr f)) pending))]
                 [(memq h '(include include-ci cond-expand))
                   (let ([spliced (splice/context f h)])
                     (for-each register! spliced)
                     (compile-declarations!)
-                    (set! pending (append spliced pending)))]
+                    (set! pending
+                      (append (map (lambda (x) (cons x d)) spliced) pending)))]
                 [(memq h '(define define-syntax define-record-type))
                   (when (and expressions? (not top?))
                     (error 'expand

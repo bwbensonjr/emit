@@ -2715,6 +2715,66 @@
       "legacy": []
     },
     {
+      "id": "srfi-152",
+      "label": "SRFI 152 string library and widened string-map known answers on run, REPL, and standalone",
+      "command": [
+        "bash",
+        "test/srfi-152-tests.sh"
+      ],
+      "profiles": [
+        "full"
+      ],
+      "categories": [
+        "library"
+      ],
+      "isolation": "workspace",
+      "chez": false,
+      "coverage": [
+        "srfi-152"
+      ],
+      "legacy": []
+    },
+    {
+      "id": "reader-whitespace",
+      "label": "Form feed and vertical tab read as whitespace on run, REPL, standalone, and Chez",
+      "command": [
+        "bash",
+        "test/reader-whitespace-tests.sh"
+      ],
+      "profiles": [
+        "full"
+      ],
+      "categories": [
+        "compiler"
+      ],
+      "isolation": "workspace",
+      "chez": false,
+      "coverage": [
+        "reader-whitespace"
+      ],
+      "legacy": []
+    },
+    {
+      "id": "expansion-depth",
+      "label": "Thousands of sibling macro uses and a 1,000-test group expand; runaway macros still rejected",
+      "command": [
+        "bash",
+        "test/expansion-depth-tests.sh"
+      ],
+      "profiles": [
+        "full"
+      ],
+      "categories": [
+        "compiler"
+      ],
+      "isolation": "workspace",
+      "chez": false,
+      "coverage": [
+        "expansion-depth"
+      ],
+      "legacy": []
+    },
+    {
       "id": "library-arity",
       "label": "Library procedures with more than eight fixed parameters on run, REPL, and standalone",
       "command": [

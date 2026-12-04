@@ -794,6 +794,23 @@
 #     else moves.  The new (srfi 28) and the REPL's interactive set add no demo module.
 #     scheme.base 720,405 -> 720,966 bytes (+561) per demo; aggregate capture
 #     95,481,000 -> 95,527,002 bytes.
+#   add-srfi-152-strings (#226, #227) -- string-map concatenates string results, the four
+#     prelude string orderings take a rest list so zero or one argument returns #t, and the
+#     reader's rd-ws? accepts form feed and vertical tab.  A capture from a build/emit made
+#     in a detached worktree of main 317f720 reproduces all 82 committed hashes.  Against
+#     the regenerated tree, all 86 units other than scheme.base and emit.internal are
+#     byte-identical (every program module and the other dependencies).  Comparing function
+#     bodies as multisets with digit suffixes normalized: emit.internal changes exactly one
+#     body, rd-ws?'s own.  scheme.base goes from 566 to 576 bodies.  string<?, string>?,
+#     string<=?, string>=?, string-map, and their five minimum entries change.  The old
+#     str-map1 and str-mapn and one anonymous lambda leave.  str-chain-list?, str-map-call,
+#     str-map-piece, str-map-rest, str-concat-reverse, str-total-length, and three anonymous
+#     lambdas arrive.  The six new top-level definitions replace two, so two __init_N
+#     bodies become six, and the module initializer chains them; nothing else moves.  The
+#     string=? and string-append edits are expander and integrable-table changes, and no
+#     demo's own code exercises them.  The new (srfi 152) adds no demo module.  scheme.base
+#     720,991 -> 738,687 bytes (+17,696) per demo, emit.internal 424,242 -> 425,342
+#     (+1,100); aggregate capture 95,527,002 -> 97,068,274 bytes.
 #
 # Needs an LLVM discoverable via llvm-config + libgc (to link build/emit); no Chez.  Run from anywhere.
 set -u

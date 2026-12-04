@@ -162,6 +162,41 @@ else
   bad "srfi-132 split of the pinned test program failed"
 fi
 
+# SRFI 152's pinned chibi-test.scm picks its own imports and test framework in two header
+# forms. test/snow/srfi-152-split.py replaces them with the SRFI 64 branch's own three
+# forms and copies every other byte; see test/snow/README.md. The driver imports
+# (scheme base), (scheme char), and (srfi 152) with no except, which the upstream header
+# avoided but the string-library spec guarantees. The upstream top group is "srfi-152 top".
+SRFI152_TEST="$ROOT/test/snow/packages/srfi-152-3462b35/chibi-test.scm"
+SRFI152_COUNTS='755 0 0 0 0 0'
+say "split $SRFI152_TEST -> $TMP/srfi-152-body.scm"
+if python3 -I test/snow/srfi-152-split.py "$SRFI152_TEST" "$TMP/srfi-152-body.scm"; then
+  printf '%s\n' \
+    '(import (scheme base) (scheme char) (scheme file) (scheme write) (scheme process-context) (srfi 152) (srfi 64))' \
+    '(define acceptance-suite "srfi-152 top")' \
+    "(include \"$ROOT/test/snow/acceptance-runner.scm\")" \
+    "(include \"$TMP/srfi-152-body.scm\")" > "$TMP/srfi-152.scm"
+  for host in "${hosts[@]}"; do
+    stem="$TMP/srfi-152-$host"
+    start=$SECONDS
+    say "run $SRFI152_TEST -> $stem.results [host=$host]"
+    if run_driver "$host" "$TMP/srfi-152.scm" "$stem" && \
+       valid_results "$stem" "(complete \"srfi-152 top\" $SRFI152_COUNTS)"; then
+      ok "srfi-152 [$host] $SRFI152_COUNTS [$((SECONDS-start))s]"
+    else
+      bad "srfi-152 [$host] incomplete or unexpected results"
+      for suffix in compile.err compile.status out err status results; do
+        if [ -f "$stem.$suffix" ]; then
+          printf '         %s:\n' "$suffix"
+          sed 's/^/         /' "$stem.$suffix"
+        fi
+      done
+    fi
+  done
+else
+  bad "srfi-152 split of the pinned test program failed"
+fi
+
 # Both children exit 0. The result check must still reject failure or absence.
 for control in intentional-failure missing-completion; do
   write_driver "$TMP/$control.scm" intentional "$ROOT/test/snow/$control.scm"
