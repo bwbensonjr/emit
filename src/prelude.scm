@@ -874,14 +874,14 @@
   (if (null? rest)
       #t
       (if (ok? a (car rest)) (str-chain? ok? (car rest) (cdr rest)) #f)))
-(define (string<? a b . rest)
-  (str-chain? (lambda (x y) (< (str-cmp x y) 0)) a (cons b rest)))
-(define (string>? a b . rest)
-  (str-chain? (lambda (x y) (< 0 (str-cmp x y))) a (cons b rest)))
-(define (string<=? a b . rest)
-  (str-chain? (lambda (x y) (not (< 0 (str-cmp x y)))) a (cons b rest)))
-(define (string>=? a b . rest)
-  (str-chain? (lambda (x y) (not (< (str-cmp x y) 0))) a (cons b rest)))
+;; The string comparisons take any number of strings.  Zero or one compare true, an
+;; extension of R7RS's two-or-more that SRFI 152 relies on and that `=` and `string=?`
+;; already follow (change: add-srfi-152-strings).
+(define (str-chain-list? ok? ss) (if (null? ss) #t (str-chain? ok? (car ss) (cdr ss))))
+(define (string<? . ss) (str-chain-list? (lambda (x y) (< (str-cmp x y) 0)) ss))
+(define (string>? . ss) (str-chain-list? (lambda (x y) (< 0 (str-cmp x y))) ss))
+(define (string<=? . ss) (str-chain-list? (lambda (x y) (not (< 0 (str-cmp x y)))) ss))
+(define (string>=? . ss) (str-chain-list? (lambda (x y) (not (< (str-cmp x y) 0))) ss))
 
 ;;; --- vectors -----------------------------------------------------------------
 (define (vector->list v . rest)
@@ -985,16 +985,61 @@
     (rng-check 'vector->string a e len)
     (list->string (vector->list v a e))))
 
+;; string-map accepts a character or a string from F (the SRFI 152 extension of a case
+;; R7RS leaves unspecified; change: add-srfi-152-strings, design D4).  While every result
+;; is a character it fills a string of the known length in place.  The first string
+;; result switches to str-map-rest, which collects the remaining pieces and concatenates
+;; them.  Both loops iterate, so a long string needs no stack per character.
 (define (string-map f s . ss)
-  (if (null? ss)
-      (list->string (str-map1 f (string->list s)))
-      (list->string (str-mapn f (cons s ss)))))
-(define (str-map1 f cs)
-  (if (null? cs) (quote ()) (cons (f (car cs)) (str-map1 f (cdr cs)))))
-(define (str-mapn f ss)
-  (let ([n (str-min-len ss)])
+  (let* ([all (cons s ss)] [n (str-min-len all)] [out (make-string n #\space)])
     (let loop ([i 0])
-      (if (= i n) (quote ()) (cons (apply f (str-nth ss i)) (loop (+ i 1)))))))
+      (if (= i n)
+          out
+          (let ([r (str-map-call f s ss all i)])
+            (if (char? r)
+                (begin (string-set! out i r) (loop (+ i 1)))
+                (str-map-rest f
+                              s
+                              ss
+                              all
+                              n
+                              (+ i 1)
+                              (list (str-map-piece r) (substring out 0 i)))))))))
+(define (str-map-call f s ss all i)
+  (if (null? ss) (f (string-ref s i)) (apply f (str-nth all i))))
+(define (str-map-piece r)
+  (cond
+    [(char? r) (string r)]
+    [(string? r) r]
+    [else (error "string-map: procedure returned a non-character, non-string value"
+                 r)]))
+;; ACC holds the pieces so far, newest first.
+(define (str-map-rest f s ss all n i acc)
+  (if (= i n)
+      (str-concat-reverse acc)
+      (str-map-rest f
+                    s
+                    ss
+                    all
+                    n
+                    (+ i 1)
+                    (cons (str-map-piece (str-map-call f s ss all i)) acc))))
+(define (str-concat-reverse pieces)
+  (let ([out (make-string (str-total-length pieces 0) #\space)])
+    (let fill ([ps pieces] [end (string-length out)])
+      (if (null? ps)
+          out
+          (let* ([p (car ps)] [k (string-length p)] [start (- end k)])
+            (let copy ([j 0])
+              (if (= j k)
+                  (fill (cdr ps) start)
+                  (begin
+                    (string-set! out (+ start j) (string-ref p j))
+                    (copy (+ j 1))))))))))
+(define (str-total-length pieces sum)
+  (if (null? pieces)
+      sum
+      (str-total-length (cdr pieces) (+ sum (string-length (car pieces))))))
 
 (define (string-for-each f s . ss)
   (if (null? ss)
@@ -1269,8 +1314,12 @@
 ;;; (no escapes), 'quote and `/,/,@ quasiquote sugar, skipping whitespace and
 ;;; ; line comments.
 
-(define (rd-ws? c) ; space, tab, newline, return
-  (let ([k (char->integer c)]) (or (= k 32) (or (= k 9) (or (= k 10) (= k 13))))))
+;; Space, tab, newline, return, and the page-layout characters form feed (12) and vertical
+;; tab (11), which Chez's reader and R6RS also skip.  Page breaks are common in SRFI 13
+;; lineage code (issue #226; change: add-srfi-152-strings, design D6).
+(define (rd-ws? c)
+  (let ([k (char->integer c)])
+    (or (= k 32) (or (= k 9) (or (= k 10) (or (= k 13) (or (= k 12) (= k 11))))))))
 (define (rd-digit? c) (let ([k (char->integer c)]) (and (< 47 k) (< k 58)))) ; '0'..'9'
 (define (rd-delim? c) ; ends a token: ws or ( ) [ ] " ;
   (let ([k (char->integer c)])

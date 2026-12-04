@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Verify immutable package inputs and reconstruct the documented SRFI 64 and SRFI 132
+# Verify immutable package inputs and reconstruct the documented SRFI 64, SRFI 132, and SRFI 152
 # ports.
 set -eu
 cd "$(dirname "$0")/.."
@@ -45,4 +45,24 @@ if [ "$shipped" != "$expected" ]; then
   echo "snow-provenance: lib/srfi/132/ holds [$shipped], expected [$expected]" >&2
   exit 1
 fi
-say "verified pinned package inputs, unmodified SRFI 28, and reproducible SRFI 64 and SRFI 132 ports"
+# SRFI 152 has no snow-fort package either: the pin is the reference repository's tree.
+# Its srfi-152.sld becomes srfi/152.sld and the two files the port includes become
+# srfi/152/*.scm; the patch then rewrites the declaration and renames %substring.
+# macros.scm ships unmodified, so the patch must leave it alone and upstream.sha256 pins it.
+SRFI152_PIN=test/snow/packages/srfi-152-3462b35
+say "apply test/snow/srfi-152-emit.patch -> $TMP/152/srfi [152.sld + 2 included files]"
+mkdir -p "$TMP/152/srfi/152"
+cp "$SRFI152_PIN/srfi-152.sld" "$TMP/152/srfi/152.sld"
+cp "$SRFI152_PIN/portable.scm" "$SRFI152_PIN/macros.scm" "$TMP/152/srfi/152/"
+patch --batch -p1 -d "$TMP/152" < test/snow/srfi-152-emit.patch
+cmp "$TMP/152/srfi/152.sld" lib/srfi/152.sld
+for name in portable macros; do
+  cmp "$TMP/152/srfi/152/$name.scm" "lib/srfi/152/$name.scm"
+done
+cmp "$SRFI152_PIN/macros.scm" lib/srfi/152/macros.scm
+shipped=$(cd lib/srfi/152 && ls | sort | tr '\n' ' ')
+if [ "$shipped" != "macros.scm portable.scm " ]; then
+  echo "snow-provenance: lib/srfi/152/ holds [$shipped], expected [macros.scm portable.scm ]" >&2
+  exit 1
+fi
+say "verified pinned package inputs, unmodified SRFI 28, and reproducible SRFI 64, SRFI 132, and SRFI 152 ports"

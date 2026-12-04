@@ -24,7 +24,8 @@ fi
 files=(1.sld 1.scm 2.sld 2.scm 8.sld 8.scm 27.sld 27-LICENSE.txt 28.sld 227.sld 227.scm 64.sld 64.scm 64/simple-runner.scm 64/source-info.scm README.md upstream.sha256
   132.sld 132-LICENSE.txt 132/delndups.scm 132/lmsort.scm 132/select.scm 132/sort.scm
   132/sortp.scm 132/vector-util.scm 132/vhsort.scm 132/visort.scm 132/vmsort.scm
-  132/vqsort2.scm 132/vqsort3.scm)
+  132/vqsort2.scm 132/vqsort3.scm
+  152.sld 152-LICENSE.txt 152/macros.scm 152/portable.scm)
 for file in "${files[@]}"; do
   if cmp -s "$ROOT/lib/srfi/$file" "$PREFIX/share/emit/lib/srfi/$file"; then
     ok "installed exact SRFI source/notice $file"
@@ -126,6 +127,33 @@ done
 if grep -Fq "resolve library (srfi 28) -> $PREFIX_REAL/share/emit/lib/srfi/28.sld" "$TMP/fmt-run.err"; then
   ok "installed run resolves (srfi 28) from the install's lib root"
 else bad "installed (srfi 28) provider"; cat "$TMP/fmt-run.err"; fi
+# (srfi 152) and its two includes come from the install on run, repl, and build, imported
+# with (scheme base) and (scheme char) and no except (string-library and distribution specs).
+printf '%s\n' '(import (scheme base) (scheme char) (scheme write) (srfi 152))' \
+  '(write (list (string-split "a,b,,c" ",") (string=? "ab" (string-take "abc" 2))))' \
+  '(newline)' > strings.scm
+WANT152='(("a" "b" "" "c") #t)'
+for command in run repl build; do
+  status=0
+  case "$command" in
+    run) EMIT_VERBOSITY=verbose "$EMIT" run strings.scm >"$TMP/str-run.out" \
+           2>"$TMP/str-run.err" || status=$? ;;
+    repl) "$EMIT" repl < strings.scm >"$TMP/str-repl.out" 2>"$TMP/str-repl.err" || status=$? ;;
+    build)
+      "$EMIT" build strings.scm -o "$TMP/delivered/strings" >"$TMP/str-build.compile.out" \
+        2>"$TMP/str-build.err" || status=$?
+      if [ "$status" = 0 ]; then
+        (cd "$TMP/delivered" && env PATH=/usr/bin:/bin ./strings) >"$TMP/str-build.out" \
+          2>"$TMP/str-build.runtime.err" || status=$?
+      fi ;;
+  esac
+  if [ "$status" = 0 ] && grep -Fxq -- "$WANT152" "$TMP/str-$command.out"; then
+    ok "installed $command splits strings with SRFI 152 from the install"
+  else bad "installed $command of SRFI 152"; cat "$TMP/str-$command.out" "$TMP/str-$command.err"; fi
+done
+if grep -Fq "resolve library (srfi 152) -> $PREFIX_REAL/share/emit/lib/srfi/152.sld" "$TMP/str-run.err"; then
+  ok "installed run resolves (srfi 152) from the install's lib root"
+else bad "installed (srfi 152) provider"; cat "$TMP/str-run.err"; fi
 # (scheme time) is an ordinary standard library, so the install's lib root provides it
 # (time-library spec, issue #217).
 printf '%s\n' '(import (scheme base) (scheme write) (scheme time))' \

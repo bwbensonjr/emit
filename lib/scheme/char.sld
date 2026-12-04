@@ -109,8 +109,14 @@
       (if (not (op (string-foldcase a) (string-foldcase b)))
           #f
           (if (null? rest) #t (uc-string-chain op b (car rest) (cdr rest)))))
-    (define (string-ci=? a b . rest) (uc-string-chain string=? a b rest))
-    (define (string-ci<? a b . rest) (uc-string-chain string<? a b rest))
-    (define (string-ci>? a b . rest) (uc-string-chain string>? a b rest))
-    (define (string-ci<=? a b . rest) (uc-string-chain string<=? a b rest))
-    (define (string-ci>=? a b . rest) (uc-string-chain string>=? a b rest))))
+    ;; Zero or one string compares true, as the (scheme base) comparisons do
+    ;; (change: add-srfi-152-strings).
+    (define (uc-string-chain-list op ss)
+      (if (or (null? ss) (null? (cdr ss)))
+          #t
+          (uc-string-chain op (car ss) (cadr ss) (cddr ss))))
+    (define (string-ci=? . ss) (uc-string-chain-list string=? ss))
+    (define (string-ci<? . ss) (uc-string-chain-list string<? ss))
+    (define (string-ci>? . ss) (uc-string-chain-list string>? ss))
+    (define (string-ci<=? . ss) (uc-string-chain-list string<=? ss))
+    (define (string-ci>=? . ss) (uc-string-chain-list string>=? ss))))

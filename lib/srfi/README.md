@@ -62,3 +62,33 @@ There are four adaptations:
 
 Emit has no exact rationals, so `vector-find-median` on an even-length vector of integers
 returns the inexact mean, `2.5` where R7RS implementations with rationals give `5/2`.
+
+SRFI 152 (String Library, reduced) is an Emit port of the reference implementation at
+`https://github.com/scheme-requests-for-implementation/srfi-152`, commit
+`3462b35128183398d7615865790ef9e99b44f9f0`. That's John Cowan's reduction of Olin Shivers' SRFI 13
+code, by way of SRFI 130. No snow-fort package exists. `152-LICENSE.txt` gives the terms (MIT
+Scheme and scsh BSD-style, and the SRFI document's MIT notice), and they also remain at the end of
+`152/portable.scm`. `152/macros.scm` ships unmodified and is pinned in `upstream.sha256`. The
+source repository keeps the pristine reference, the patch that reproduces the port
+(`test/snow/srfi-152-emit.patch`), and acceptance details in `test/snow/`. A program that imports `(scheme base)`, `(scheme char)`, and
+`(srfi 152)` and calls `string-split` builds to 76,552 bytes, against 38,328 for a comparable
+program without the SRFI 152 import. A program that doesn't import it compiles and links none of
+it. There are three adaptations:
+
+- **The declaration.** The reference names its library `(srfi-152)`. `152.sld` is
+  `(srfi 152)` and exports all 73 names in the SRFI's procedure index. For the 29 R7RS names, it
+  re-exports the `(scheme base)` and `(scheme char)` bindings instead of defining its own, so
+  `(import (scheme base) (scheme char) (srfi 152))` needs no `except`. The prelude's own
+  `string-map` accepts the string results SRFI 152 requires. The reference's `string-map`
+  definition in `portable.scm` is left in place but is never called or exported.
+- **Comparisons accept zero or one argument.** The reference's `extend-comparisons.scm`, which
+  lets the ten string comparisons take zero or one argument, is not shipped, because the shared
+  `(scheme base)` and `(scheme char)` comparisons already do: `(string=?)` and `(string=? "a")`
+  return `#t` with or without the import.
+- **A reserved name.** `portable.scm` calls its whole-or-part substring helper `%substring`,
+  which is one of Emit's reserved raw primitives. The port renames it `substring/shared`, SRFI
+  13's name for the same operation, at all 17 uses.
+
+Like that helper, `string-take`, `string-drop`, `string-pad`, and similar selections return their
+argument itself, not a copy, when the requested range covers the whole string. SRFI 152 does
+not promise fresh strings from them.

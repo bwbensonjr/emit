@@ -141,7 +141,7 @@
     (define (%string->int s r) (let ((m (string-length s))) (if (= m 0) #f (let ((c0 (char->integer (string-ref s 0)))) (if (= c0 45) (if (< 1 m) (%radix-digits s 1 m r 0) #f) (let ((start (if (= c0 43) 1 0))) (if (< start m) (let ((neg (%radix-digits s start m r 0))) (if neg (- 0 neg) #f)) #f)))))))
     (define (list->vector xs) (let ((v (make-vector (length xs) 0))) (let loop ((xs xs) (i 0)) (if (null? xs) v (begin (vector-set! v i (car xs)) (loop (cdr xs) (+ i 1)))))))
     (define (list->bytevector bs) (let ((bv (make-bytevector (length bs) 0))) (let loop ((bs bs) (i 0)) (if (null? bs) bv (begin (bytevector-u8-set! bv i (car bs)) (loop (cdr bs) (+ i 1)))))))
-    (define (rd-ws? c) (let ((k (char->integer c))) (or (= k 32) (or (= k 9) (or (= k 10) (= k 13))))))
+    (define (rd-ws? c) (let ((k (char->integer c))) (or (= k 32) (or (= k 9) (or (= k 10) (or (= k 13) (or (= k 12) (= k 11))))))))
     (define (rd-digit? c) (let ((k (char->integer c))) (and (< 47 k) (< k 58))))
     (define (rd-delim? c) (let ((k (char->integer c))) (or (rd-ws? c) (or (= k 40) (or (= k 41) (or (= k 91) (or (= k 93) (or (= k 34) (= k 59)))))))))
     (define (rd-fail-code p) (- -3 p))

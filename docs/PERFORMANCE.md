@@ -42,6 +42,7 @@ speed items in this list.
 | [P25](#p25-malt-object-traversal-and-writer-retention) | Malt object traversal and writer retention | speed + size | low | medium | `improve-writer-performance` (writer investigation; tensor work deferred) | pending |
 | [P26](#p26--an-explicit-port-costs-every-textual-input-call-a-rest-list) | An explicit port costs every textual input call a rest list | speed | low | med | — | ☐ |
 | [P27](#p27--a-call-with-more-than-eight-arguments-to-a-library-procedure-allocates) | A call with more than eight arguments to a library procedure allocates | speed | low | med | — | ☐ |
+| [P28](#p28--compile-time-grows-faster-than-linearly-with-the-size-of-one-body) | Compile time grows faster than linearly with the size of one body | speed | med | ? | — | ☐ |
 
 Legend — **Value**: benefit if fixed. **Cost**: rough implementation effort/risk. These are
 estimates to aid sequencing, not commitments.
@@ -2628,6 +2629,47 @@ A tail call would still need the heap copy, since `musttail` reuses the frame.
 **Value:** low. Procedures this wide are rare and usually not hot; the SRFI 132 merge that
 motivated #215 runs once per merge, not per element. **Cost:** med: an emitter change to the
 call path and a compiler regeneration.
+
+---
+
+## P28 — Compile time grows faster than linearly with the size of one body
+
+**Status:** ☐ open (found implementing `add-srfi-152-strings`, after issue #227)
+
+**Symptom.** Until #227 was fixed, a body with about 1,000 sibling macro uses could not be compiled
+at all. Now it can, but the time to compile one large body grows faster than its size. The
+pinned SRFI 152 upstream test, about 750 tests in one SRFI 64 `test-group`, is the realistic
+case, and `test/expansion-depth-tests.sh` takes about 8.5 minutes across `emit run`,
+`emit repl`, `emit build`, and the Chez driver.
+
+**Measured cost.** `emit run`, macOS arm64, LLVM 23.1.4, one run each, wall clock including
+startup:
+
+| top-level uses of a one-step macro | real |
+|---|---|
+| 1,000 | 0.31 s |
+| 2,000 | 0.54 s |
+| 4,000 | 1.61 s |
+
+| `test-equal` forms in one SRFI 64 `test-group` | real |
+|---|---|
+| 250 | 1.97 s |
+| 500 | 2.54 s |
+| 1,000 | 12.14 s |
+
+Going from 500 to 1,000 tests multiplies the time by almost five.
+
+**Cause.** Not yet located. The top-level case and the group case may have different causes. A
+`test-group` body becomes one large procedure, so the expander's body discovery, later passes, and
+LLVM's handling of one large function are all candidates. Start by profiling the 1,000-test
+program by pass, with `--dump` timings or a sampling profiler on `emit run`.
+
+**Possible fix.** Depends on the cause. If one pass is quadratic in the forms of a body (for
+example a linear `assq` per form over the body's declarations), an eq-hashtable would fix it.
+If it is LLVM on one huge function, the remedy is outlining large bodies.
+
+**Value:** med. Large generated or test bodies are common in real programs, and it makes the
+SRFI 152 upstream acceptance suite expensive. **Cost:** unknown until the cause is found.
 
 ---
 

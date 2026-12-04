@@ -1,0 +1,109 @@
+SRFI 152 (String Library, reduced) port: lib/srfi/152.sld and lib/srfi/152/*.scm
+
+Source: https://github.com/scheme-requests-for-implementation/srfi-152,
+commit 3462b35128183398d7615865790ef9e99b44f9f0.
+
+lib/srfi/152/portable.scm and lib/srfi/152/macros.scm come from the reference
+implementation: Olin Shivers' SRFI 13 code, cut down for SRFI 130 and SRFI 152 by
+John Cowan, with a let-optionals* from Scheme 48. portable.scm keeps its own notice
+and terms, reproduced here:
+
+    Copyright (c) 1988-1994 Massachusetts Institute of Technology.
+    Copyright (c) 1998, 1999, 2000 Olin Shivers. 
+    Copyright (c) 2016 John Cowan.
+      The details of the copyrights appear at the end of the file. Short
+      summary: BSD-style open source.
+
+    Copyright details
+    ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+    The prefix/suffix and comparison routines in this code had (extremely
+    distant) origins in MIT Scheme's string lib, and was substantially
+    reworked by Olin Shivers (shivers@ai.mit.edu) 9/98. As such, it is
+    covered by MIT Scheme's open source copyright. See below for details.
+    
+    The KMP string-search code was influenced by implementations written
+    by Stephen Bevan, Brian Dehneyer and Will Fitzgerald. However, this
+    version was written from scratch by myself.
+    
+    The remainder of this code was written from scratch by myself for scsh.
+    The scsh copyright is a BSD-style open source copyright. See below for
+    details.
+        -Olin Shivers
+    
+    MIT Scheme copyright terms
+    ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+    This material was developed by the Scheme project at the Massachusetts
+    Institute of Technology, Department of Electrical Engineering and
+    Computer Science.  Permission to copy and modify this software, to
+    redistribute either the original software or a modified version, and
+    to use this software for any purpose is granted, subject to the
+    following restrictions and understandings.
+    
+    1. Any copy made of this software must include this copyright notice
+    in full.
+    
+    2. Users of this software agree to make their best efforts (a) to
+    return to the MIT Scheme project any improvements or extensions that
+    they make, so that these may be included in future releases; and (b)
+    to inform MIT of noteworthy uses of this software.
+    
+    3. All materials developed as a consequence of the use of this
+    software shall duly acknowledge such use, in accordance with the usual
+    standards of acknowledging credit in academic research.
+    
+    4. MIT has made no warrantee or representation that the operation of
+    this software will be error-free, and MIT is under no obligation to
+    provide any services, by way of maintenance, update, or otherwise.
+    
+    5. In conjunction with products arising from the use of this material,
+    there shall be no use of the name of the Massachusetts Institute of
+    Technology nor of any adaptation thereof in any advertising,
+    promotional, or sales literature without prior written consent from
+    MIT in each case.
+    
+    Scsh copyright terms
+    ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+    All rights reserved.
+    
+    Redistribution and use in source and binary forms, with or without
+    modification, are permitted provided that the following conditions
+    are met:
+    1. Redistributions of source code must retain the above copyright
+       notice, this list of conditions and the following disclaimer.
+    2. Redistributions in binary form must reproduce the above copyright
+       notice, this list of conditions and the following disclaimer in the
+       documentation and/or other materials provided with the distribution.
+    3. The name of the authors may not be used to endorse or promote products
+       derived from this software without specific prior written permission.
+    
+    THIS SOFTWARE IS PROVIDED BY THE AUTHORS ``AS IS'' AND ANY EXPRESS OR
+    IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
+    OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+    IN NO EVENT SHALL THE AUTHORS BE LIABLE FOR ANY DIRECT, INDIRECT,
+    INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
+    NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+    DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+    THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+    (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+    THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+The SRFI 152 document carries this notice:
+
+    Copyright (C) John Cowan (2017).
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy of
+    this software and associated documentation files (the "Software"), to deal in
+    the Software without restriction, including without limitation the rights to
+    use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+    the Software, and to permit persons to whom the Software is furnished to do so,
+    subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+    FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+    COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+    IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+    CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

@@ -129,6 +129,38 @@ reference as adapted by John Cowan, and the test program is William D Clinger's.
 notice ("You may do as you please with this code, as long as you do not delete this
 notice") heads each implementation file. The test program and the repository are MIT.
 
+### SRFI 152
+
+No snow-fort package provides SRFI 152. The reference implementation was downloaded
+2026-12-04 from the SRFI repository,
+`https://github.com/scheme-requests-for-implementation/srfi-152`, at commit
+`3462b35128183398d7615865790ef9e99b44f9f0` (2026-11-13, "Fix errata."). `packages/srfi-152-3462b35/`
+holds the repository's complete tree byte for byte, apart from `.git`. Each file was checked
+against its git blob hash at that commit. The library is John Cowan's reduction of Olin Shivers'
+SRFI 13 code, by way of SRFI 130. `portable.scm` ends with the MIT Scheme and scsh BSD-style
+terms it is distributed under, and the SRFI document carries John Cowan's 2017 MIT notice.
+Only `srfi-152.sld`, `macros.scm`, and `portable.scm` reach the shipped port, and
+`chibi-test.scm` is the acceptance program. The other files serve Chicken or other hosts.
+
+The port is reproduced like SRFI 132's, from a layout the provenance test builds itself:
+`srfi-152.sld` becomes `srfi/152.sld`, and `portable.scm` and `macros.scm` become
+`srfi/152/*.scm`. `srfi-152-emit.patch` then rewrites the declaration and renames `%substring`
+in `portable.scm`. `macros.scm` must come out unchanged, and `lib/srfi/upstream.sha256` pins it.
+The test also fails if `lib/srfi/152/` gains or loses a file. To regenerate the patch,
+concatenate `diff -u --label a/srfi/PATH --label b/srfi/PATH` for `152.sld` and
+`152/portable.scm`, in that order.
+
+### SRFI 152 acceptance
+
+The pinned `chibi-test.scm` opens with an `import` (excluding the comparisons from
+`(scheme base)` and `(scheme char)`, and naming the library `(srfi-152)`) and a `cond-expand`
+that picks `(chibi test)` or SRFI 64. `srfi-152-split.py` drops those two forms. In their place it
+writes the SRFI 64 branch's own three forms (`test` as `test-equal`, `test-exit` as `test-end`,
+and `(test-begin "srfi-152 top")`) and copies every other byte. It fails if the header differs
+from the pinned one. `test/srfi-upstream-tests.sh` includes the result in a driver that imports
+`(scheme base)`, `(scheme char)`, `(srfi 152)`, and `(srfi 64)` with no `except`, and runs it on
+`emit run`, `emit build`, `emit repl`, and the Chez driver.
+
 `sources.sha256` guards the pinned source, metadata, and test files.
 The acceptance runner checks it before compiling; run `shasum -a 256 -c sources.sha256`
 from this directory to verify the same guard independently.
@@ -142,7 +174,7 @@ EMIT_SNOW_HOST=native bash test/srfi-upstream-tests.sh
 EMIT_SNOW_HOST=chez bash test/snow-package-tests.sh
 ```
 
-`lib/srfi/upstream.sha256` guards the eight shipped unmodified source files.
+`lib/srfi/upstream.sha256` guards the ten shipped unmodified source files.
 The formatter excludes exactly those pinned paths, not the hand-maintained
 SRFI 64 declaration. The provenance test also compares fixtures to shipped
 copies, applies the port patch in a temporary directory, and compares all four

@@ -31,7 +31,7 @@ class CoverageTests(unittest.TestCase):
         # retains fixture package contracts and installed SRFI 27 closure/provider
         # checks; docs/VALIDATION-COVERAGE.md maps the transferred Malt assertions.
         # Historical runner label ownership above remains unchanged.
-        self.assertEqual(len([s for s in suites if "full" in s["profiles"]]), 74)
+        self.assertEqual(len([s for s in suites if "full" in s["profiles"]]), 77)
         additions = {
             "source-load-interaction-host": {"dev", "full", "reference"},
             "stdlib-precompilation": {"full"},
@@ -51,6 +51,9 @@ class CoverageTests(unittest.TestCase):
             "srfi-27-install": {"full"},
             "srfi-132": {"full"},
             "srfi-28": {"full"},
+            "srfi-152": {"full"},
+            "reader-whitespace": {"full"},
+            "expansion-depth": {"full"},
             "custom-writers": {"full"},
             "custom-writers-source": {"reference"},
             "performance-measurement-runner": {"full"},

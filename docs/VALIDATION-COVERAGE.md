@@ -44,10 +44,13 @@ New suites use their profile membership and stable coverage IDs, with an empty
 | `user-library-root-chez` | reference | The Chez source driver locates and orders the user root as the native host does |
 | `process-execution` | full | `(emit process)`: verbatim arguments, exit codes and signals, output ordering, capture (including more than a pipe buffer), start failures, inheritance, export surface, and `emit run`/standalone parity |
 | `package-manager` | full | `emit pkg` against fixture collections: usage, `--from` and `file://` sources, fresh `main` resolution and snapshot-consistent updates, compatibility, symbolic-link and collision refusals, all-or-nothing installs, update, remove, recovery, lock, missing tools, and narration levels |
+| `srfi-152` | full | `(srfi 152)` known answers for every string-library scenario, the conflict-free import with `(scheme base)` and `(scheme char)` in a program and a library, and the widened `string-map` on `emit run`, `emit repl`, and standalone |
+| `reader-whitespace` | full | Form feed and vertical tab between forms, inside lists, and through `read`, with literals unchanged, on `emit run`, `emit repl`, standalone, and the Chez driver (#226) |
+| `expansion-depth` | full | 5,000 sibling macro uses at top level and in a body, and a 1,000-test SRFI 64 group, on `emit run`, `emit repl`, standalone, and the Chez driver; runaway macros still rejected (#227) |
 
 The existing `scheme-base-gen-guard-native` also joins the full profile now that
 it runs without Chez. It retains its original developer-runner label and reference
-profile. The full profile currently contains 73 suites and the units profile contains 16.
+profile. The full profile currently contains 77 suites and the units profile contains 16.
 The baker contracts run in a private workspace, preserving the rule that only
 direct Chez source units share read-only source inputs.
 
