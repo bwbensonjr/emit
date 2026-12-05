@@ -2983,6 +2983,49 @@
         "r7rs-exclusion-reasons"
       ],
       "legacy": []
+    },
+    {
+      "id": "r7rs-alignment-units-chez",
+      "label": "r7rs-small-alignment source units",
+      "command": [
+        "chez",
+        "--libdirs",
+        "src",
+        "--script",
+        "test/r7rs-alignment-units.ss"
+      ],
+      "profiles": [
+        "units"
+      ],
+      "categories": [
+        "compiler"
+      ],
+      "isolation": "readonly",
+      "chez": true,
+      "coverage": [
+        "r7rs-alignment-units-chez"
+      ],
+      "legacy": []
+    },
+    {
+      "id": "r7rs-alignment",
+      "label": "R7RS-small alignment known answers on emit run and emit build",
+      "command": [
+        "bash",
+        "test/r7rs-alignment-tests.sh"
+      ],
+      "profiles": [
+        "full"
+      ],
+      "categories": [
+        "library"
+      ],
+      "isolation": "workspace",
+      "chez": false,
+      "coverage": [
+        "r7rs-alignment"
+      ],
+      "legacy": []
     }
   ]
 }

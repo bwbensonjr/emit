@@ -1047,6 +1047,22 @@ current answer; this table is updated with each change that moves it.
 | `eval`, `environment`, and `interaction-environment` are unavailable in standalone executables, refused when `emit build` sees a reference | `runtime-evaluation` (scheduled with the eval library) |
 | A program with no import declaration sees `(scheme base)` implicitly | `module-system`, "Implicit import of (scheme base)" |
 
+### Resolved mismatches
+
+The audit numbers its findings B1 to B16. These are resolved; the ones not listed are still
+carried by the change.
+
+| finding | resolution |
+|---|---|
+| B1 | A program may end in a definition; its result is the unspecified value, and nothing is printed |
+| B3 | `apply` is a `(scheme base)` procedure: `(map apply fs argss)` works, and a binding that shadows `apply` is an ordinary procedure. A direct call still lowers to the specialized form |
+| B4 | `make-list` and `make-bytevector` take the fill as optional |
+| B5 | `write-string` takes the optional port, start, and end, range-checked like `substring` |
+| B11 | A datum comment that leaves no datum before a dot, or stands in place of the dot, is a read error: `(#;a . b)`, `(a #;. b)`. `(1 . #;2 3)` still reads as `(1 . 3)` |
+| B12 | `write` bars every symbol R7RS would read as a number or not as an identifier: `\|+i\|`, `\|-i\|`, `\|+inf.0\|`, `\|2\|` |
+| B13 | Exponent-form flonums print canonically: `1.0e-323`, `1.5e-7`, `1.0e300` ([PRIMITIVES.md](PRIMITIVES.md#the-numeric-primitives-change-numeric-conformance)) |
+| B14 | The three forms #228 fixed are no longer excluded |
+
 ### Known limitation, not a deviation
 
 An integrable procedure widened to an optional argument (`make-vector`, `make-string`,

@@ -23,8 +23,8 @@
 ;; core forms before parse); they appear here only so hygiene's `known` set
 ;; leaves them un-renamed.
 (define *core-keywords*
-  '(quote if lambda let letrec letrec* begin set! define apply define-syntax
-    syntax-rules quasiquote unquote unquote-splicing))
+  '(quote if lambda let letrec letrec* begin set! define define-syntax syntax-rules
+    quasiquote unquote unquote-splicing))
 ;; comparison heads handled by the hand-written desugar but not in *prims*
 (define *extra-op-keywords* '(> <= >=))
 
@@ -1755,20 +1755,29 @@
                     (eq? (cadr binding) 'primitive)
                     (eq? (cadddr binding) 'string-append))
                 (expand-string-append (lambda (e) (expr e env 0)) (cdr f))]
-              [(eq? h 'apply)
+              ;; `apply` is a procedure binding (change: r7rs-small-alignment, design D3).
+              ;; A direct call of THE base binding with a function and at least one
+              ;; operand keeps the specialized core `apply` node; any other use --
+              ;; a value reference, a shadowing binding, `(apply f)` -- is an ordinary
+              ;; procedure, through the integrable eta.
+              [(and binding
+                    (eq? (cadr binding) 'primitive)
+                    (eq? (cadddr binding) 'apply)
+                    (syntax-proper-list? f)
+                    (>= (length f) 3))
                 (cons 'apply (map-lr (lambda (e) (expr e env 0)) (cdr f)))]
               [else
                 (syntax-check-list 'application f)
                 (let* ([operator (expr (car f) env 0)]
                        [protected
-                         (if
-                           (and (symbol? operator)
-                                (not (and binding (eq? (cadr binding) 'primitive)))
-                                (or (memq operator *core-keywords*)
-                                    (memq operator '(define-record-type define-values))
-                                    (memq operator *prims*)))
-                           (list 'begin operator)
-                           operator)])
+                         (if (and (symbol? operator)
+                                  (not (and binding (eq? (cadr binding) 'primitive)))
+                                  (or (memq operator *core-keywords*)
+                                      (memq operator
+                                            '(define-record-type define-values apply))
+                                      (memq operator *prims*)))
+                             (list 'begin operator)
+                             operator)])
                   (cons protected (map-lr (lambda (e) (expr e env 0)) (cdr f))))]))]))
     (reserve-data! forms)
     (reserve-data! bindings)

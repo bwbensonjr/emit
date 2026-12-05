@@ -4,34 +4,12 @@
 
 ### Requirement: Flonums print in round-trippable inexact form
 
-`display`, `write`, and `number->string` SHALL render a flonum as decimal text
-that the reader reads back to an equal flonum and that is visually distinguishable
-from an exact integer: the rendering SHALL always contain a decimal point or an
-exponent (e.g. `0.0`, `2.5`, `-1.25`, `100.0`). A flonum reaching the final-value
-printer SHALL render safely rather than crashing or misprinting. Non-finite
-flonums SHALL render as `+inf.0`, `-inf.0`, and `+nan.0`.
-
-**Positional notation SHALL be preferred to exponent notation** wherever the value's decimal
-exponent lies within the implementation's stated positional range, so `(display 100.0)` writes
-`100.0` and not `1e+02`. Shortest-round-tripping digit selection is unchanged; what changes is that
-a value whose shortest rendering *could* use an exponent is written positionally when it fits. A
-value outside that range SHALL use exponent notation, and the range SHALL be wide enough to cover
-the magnitudes ordinary programs print. The round-trip property SHALL hold for whichever form is
-chosen — a positional rendering that does not read back as the same flonum SHALL NOT be emitted.
-
-**Exponent notation SHALL have one fixed spelling:**
-- one nonzero digit, a `.`, and at least one fraction digit (`0` when the shortest digits need
-  no more);
-- then `e`, then the decimal exponent with a `-` sign only when it is negative, no `+`, and no
-  leading zeros.
-
-So the printer writes `1.0e-323`, `5.0e-324`, `1.5e-7`, `1.0e300`, and `-1.7976931348623157e308`,
-not `1e-323`, `1.5e-07`, or `1e+300`. Shortest-round-trip digit selection and the positional range
-are unchanged. This is the same spelling the emitter's canonical formatter already uses for flonum
-literals in generated IR, so printed text and IR text agree.
-
-All three renderings SHALL agree, since a value must not print one way through `write` and another
-through `number->string`.
+`display`, `write`, and `number->string` SHALL render a flonum as decimal text that reads back as
+an equal flonum and always contains a decimal point or an exponent (`0.0`, `2.5`, `100.0`). All
+three SHALL agree. The final-value printer SHALL render a flonum safely. Non-finite flonums SHALL
+render as `+inf.0`, `-inf.0`, and `+nan.0`. Positional notation SHALL be used where the decimal
+exponent lies within the stated positional range, and exponent notation outside it, never at the
+cost of the round trip.
 
 #### Scenario: display and write of a flonum
 
@@ -67,6 +45,15 @@ through `number->string`.
 - **THEN** the outputs are `2` (an integer) and `3.5` (a flonum, with a decimal
   point)
 
+## ADDED Requirements
+
+### Requirement: Exponent-form flonums have one canonical spelling
+
+A flonum printed in exponent notation SHALL be spelled as one nonzero digit, a `.`, at least one
+fraction digit, `e`, and the decimal exponent with a `-` only when negative, no `+`, and no leading
+zeros: `1.0e-323`, `1.5e-7`, `1.0e300`, not `1e-323`, `1.5e-07`, or `1e+300`. It SHALL be the
+spelling the emitter's formatter uses for flonum literals in generated IR.
+
 #### Scenario: Exponent form always carries a fraction digit
 
 - **WHEN** a program evaluates `(number->string 1e-323)`, `(number->string 5e-324)`, and `(number->string 1e300)`
@@ -76,8 +63,6 @@ through `number->string`.
 
 - **WHEN** a program writes `1.5e-7` and `-1.7976931348623157e308`
 - **THEN** the output is `1.5e-7` and `-1.7976931348623157e308`, and each reads back as the same flonum
-
-## ADDED Requirements
 
 ### Requirement: A program may end in a definition
 

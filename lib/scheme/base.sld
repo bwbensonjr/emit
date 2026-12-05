@@ -236,6 +236,7 @@
     eof-object
     eof-object?
     string-append
+    apply
     quote
     if
     lambda
@@ -245,7 +246,6 @@
     begin
     set!
     define
-    apply
     define-syntax
     syntax-rules
     quasiquote
@@ -298,7 +298,7 @@
     (define (list-ref xs n) (car (list-tail xs n)))
     (define (list-set! xs n obj) (set-car! (list-tail xs n) obj))
     (define (list-head xs n) (if (zero? n) (quote ()) (cons (car xs) (list-head (cdr xs) (- n 1)))))
-    (define (make-list n x) (if (zero? n) (quote ()) (cons x (make-list (- n 1) x))))
+    (define (make-list n . fill) (let ((x (if (pair? fill) (car fill) 0))) (let loop ((i n) (acc (quote ()))) (if (zero? i) acc (loop (- i 1) (cons x acc))))))
     (define (%minmax-fold pick xs best inex) (if (null? xs) (if inex (exact->inexact best) best) (%minmax-fold pick (cdr xs) (pick best (car xs)) (if inex #t (inexact? (car xs))))))
     (define (%minmax pick a rest) (%minmax-fold pick rest a (inexact? a)))
     (define (max a . rest) (%minmax (lambda (x y) (if (< x y) y x)) a rest))

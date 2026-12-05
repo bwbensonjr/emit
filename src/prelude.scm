@@ -278,7 +278,12 @@
   (if (zero? n) (quote ()) (cons (car xs) (list-head (cdr xs) (- n 1)))))
 
 ;; a list of n copies of x.
-(define (make-list n x) (if (zero? n) (quote ()) (cons x (make-list (- n 1) x))))
+;; R7RS 6.4: the fill is optional, and its omission leaves the elements unspecified;
+;; 0 is the definite value make-vector's one-argument form also uses (change:
+;; r7rs-small-alignment, B4).
+(define (make-list n . fill)
+  (let ([x (if (pair? fill) (car fill) 0)])
+    (let loop ([i n] [acc (quote ())]) (if (zero? i) acc (loop (- i 1) (cons x acc))))))
 
 ;; the list (0 1 ... n-1).
 (define (iota n)
@@ -2067,17 +2072,20 @@
                    [r (rd-finish child
                                  (rd-datum s n (rd-skip-ws s n (+ j 2) child) child))])
               (if (rd-fail? (cdr r)) r (rd-list s n (cdr r) acc st open)))]
-          [(rd-dot? s n j) ; . tail
-            (let ([r (rd-datum s n (rd-skip-ws s n (+ j 1) st) st)])
-              (if (rd-fail? (cdr r))
-                  r
-                  (let ([j2 (rd-skip-ws s n (cdr r) st)])
-                    (cond
-                      [(rd-fail? j2) (cons (quote rd-block-comment) j2)]
-                      ;; the close paren this arm steps past must actually BE there
-                      [(<= n j2) (rd-fail (quote rd-unterminated-list) open)]
-                      [else (cons (rd-append-reverse acc (car r))
-                                  (+ j2 1))]))))] ; past )
+          ;; . tail.  R7RS 7.1.2 requires at least one datum before the dot and exactly
+          ;; one after it; a datum comment is not a datum, so `(#;a . b)` has none before
+          ;; it and is a read error, not the symbol b (change: r7rs-small-alignment, B11).
+          [(rd-dot? s n j) (if (null? acc)
+                               (rd-fail (quote rd-unexpected) j)
+                               (let ([r (rd-datum s n (rd-skip-ws s n (+ j 1) st) st)])
+                                 (if (rd-fail? (cdr r))
+                                     r
+                                     (rd-list-close s
+                                                    n
+                                                    (cdr r)
+                                                    st
+                                                    open
+                                                    (rd-append-reverse acc (car r))))))]
           [else (let ([r (rd-datum s n j st)])
                   (if (rd-fail? (cdr r))
                       r
@@ -2085,6 +2093,23 @@
       ;; NOT end of input: closing the list here fabricates a datum the source does not
       ;; contain, so a truncated file compiled as though complete (issue #66).
       [else (rd-fail (quote rd-unterminated-list) open)])))
+
+;; After a dotted tail only datum comments may precede the close.  Anything else --
+;; `(a . b c)` -- is a second datum after the dot and fails at its position, where the
+;; old arm stepped over whatever character stood there as though it were the `)`.
+(define (rd-list-close s n i st open result)
+  (let ([j (rd-skip-ws s n i st)])
+    (cond
+      [(rd-fail? j) (cons (quote rd-block-comment) j)]
+      [(<= n j) (rd-fail (quote rd-unterminated-list) open)]
+      [(let ([c (char->integer (string-ref s j))]) (or (= c 41) (= c 93)))
+        (cons result (+ j 1))]
+      [(rd-datum-comment? s n j)
+        (let* ([child (rd-state-child st)]
+               [r (rd-finish child
+                             (rd-datum s n (rd-skip-ws s n (+ j 2) child) child))])
+          (if (rd-fail? (cdr r)) r (rd-list-close s n (cdr r) st open result)))]
+      [else (rd-fail (quote rd-unexpected) j)])))
 
 (define (rd-datum s n i st) ; i at a non-ws char -> (datum . next)
   (if (and (<= 0 i) (< i n))
@@ -2102,6 +2127,9 @@
           [(= k 124) (rd-bar s n (+ i 1) i)] ; |bar quoted identifier|
           [(or (= k 41) (= k 93)) (rd-fail (quote rd-unexpected)
                                            i)] ; a close with no open
+          ;; a lone `.` is list syntax, never a datum -- reached as `#;.` or `'.`, it
+          ;; would otherwise read as a symbol and let `(a #;. b)` succeed (B11)
+          [(rd-dot? s n i) (rd-fail (quote rd-unexpected) i)]
           [else (rd-atom s n i st)]))
       ;; A sentinel travelling outward (an unterminated block comment upstream), or a
       ;; datum the input ended before -- `#;` with nothing after it, say.  Neither is

@@ -158,7 +158,7 @@
     rd-hex-digit rd-hex rd-str-esc rd-string rd-label-find rd-label-add! rd-placeholder
     rd-placeholder? rd-placeholder-entry rd-seen? rd-label-scan rd-resolve rd-finish
     rd-label rd-hash rd-char-name rd-char rd-quote rd-quasi rd-unquote rd-dot?
-    rd-append-reverse rd-list rd-datum
+    rd-append-reverse rd-list rd-list-close rd-datum
     ;; ... and the lexical conformance additions (change: reader-lexical-conformance):
     ;; the sentinel convention, nested block comments, datum comments, the prefixed
     ;; number grammar, and bar-quoted identifiers.  `rd-report` is the one that RAISES,
@@ -201,7 +201,7 @@
     vector-length vector? bytevector-u8-ref bytevector-u8-set! bytevector-length
     bytevector? symbol? string? char? procedure? boolean? integer? exact? substring
     string=? make-string string-copy make-vector make-bytevector read-all-stdin display
-    write newline write-string eof-object eof-object? string-append))
+    write newline write-string eof-object eof-object? string-append apply))
 
 ;;; `(scheme write)` also exposes these same primitive bindings. Its other exports are
 ;;; runtime procedures defined by lib/scheme/write.sld.
@@ -212,9 +212,9 @@
 (define *base-primitive-extension-names* '(flonum? read-all-stdin write-string))
 
 (define *base-core-names*
-  '(quote if lambda let letrec letrec* begin set! define apply define-syntax
-    syntax-rules quasiquote unquote unquote-splicing let-syntax letrec-syntax
-    define-record-type include include-ci cond-expand))
+  '(quote if lambda let letrec letrec* begin set! define define-syntax syntax-rules
+    quasiquote unquote unquote-splicing let-syntax letrec-syntax define-record-type
+    include include-ci cond-expand))
 
 (define *base-auxiliary-names* '(else => ... _))
 
@@ -343,7 +343,7 @@
     rd-hex-digit rd-hex rd-str-esc rd-string rd-label-find rd-label-add! rd-placeholder
     rd-placeholder? rd-placeholder-entry rd-seen? rd-label-scan rd-resolve rd-finish
     rd-label rd-hash rd-char-name rd-char rd-quote rd-quasi rd-unquote rd-dot?
-    rd-append-reverse rd-list rd-datum
+    rd-append-reverse rd-list rd-list-close rd-datum
     ;; the lexical conformance additions (change: reader-lexical-conformance).  NOT
     ;; rd-report: it is the reader's only name that raises, so it cannot come down here
     ;; (design D10) -- it is homed like %check-input-port, below.

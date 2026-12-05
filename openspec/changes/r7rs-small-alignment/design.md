@@ -152,6 +152,13 @@ change, so the format changes once.
 2026-12-05. It would have left three suite rows permanently excluded, and their subnormal-read
 coverage with them.
 
+**Found in implementation: two suite rows move the other way.** The suite's
+`(test-precision "±1.7976931348623157e+308" ...)` rows accept only chibi's `e+308` spelling
+(or an infinity), and passed before this change only because `%g` writes the `+`. Without the
+`+` they fail, though the value round-trips. They are excluded as
+`deliberate:r7rs-small-alignment-D4a`: a net gain of one row over keeping `%g`'s spelling, with
+the subnormal coverage kept.
+
 ### D5. Derived syntax: prelude macros where possible, expander forms where necessary
 
 - **`let-values` and `let*-values`:** prelude `syntax-rules` macros over `call-with-values`.

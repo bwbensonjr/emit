@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased
+
+- A program may end in a definition, as R7RS 5.1 allows. Its result is the unspecified value,
+  so `emit run` and a built executable print nothing for it and exit 0. Before this change a
+  program ending in `define` or `define-record-type` was rejected with "program must end in an
+  expression".
+- `apply` is now a `(scheme base)` procedure rather than syntax, so `(map apply fs argss)` and
+  `(define my-apply apply)` work, and a local binding named `apply` is an ordinary variable. A
+  direct call `(apply f args)` still compiles to the same specialized call.
+- `make-list` and `make-bytevector` take their fill as optional; an omitted fill is 0.
+  `write-string` takes R7RS's optional port, start, and end. The bounds are checked as
+  `substring` checks them, and the characters are written without an intermediate string.
+- The reader reports a datum comment around a dotted pair as a read error when it leaves no
+  datum before the dot or stands where the dot should be: `(#;a . b)`, `(a #;. b)`, and
+  `(#;x #;y . z)`. These used to read successfully. A second datum after a dotted tail, as in
+  `(a . b c)`, is now an error too; the old reader silently skipped it. `(1 . #;2 3)` still reads
+  as `(1 . 3)`.
+- `write` puts bars around any symbol that R7RS would read as a number or that is not a valid
+  identifier: `|+i|`, `|-i|`, `|-nan.0|`, `|+.|`. Emit's own reader accepts these bare, but
+  other R7RS readers do not. `display` is unchanged.
+- Flonums in exponent form print canonically: a fraction digit always, no `+`, and no leading
+  exponent zeros. `1e-323` is now `1.0e-323`, `1.5e-07` is `1.5e-7`, and `1e+300` is
+  `1.0e300`. Every value still reads back exactly, and the emitted IR is unchanged.
+
 ## 0.17.0
 
 - Add `(srfi 152)`, SRFI 152's reduced string library, as an optional library imported

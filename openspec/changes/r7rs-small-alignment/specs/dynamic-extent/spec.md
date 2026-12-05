@@ -4,19 +4,12 @@
 
 ### Requirement: Parameter objects and parameterize
 
-The language SHALL provide `make-parameter`, returning a **parameter object**: a procedure that,
-called with zero arguments, returns the parameter's current value. `make-parameter` SHALL accept an
-optional **converter** procedure, applied to the initial value and to every value subsequently bound.
-
-The language SHALL provide `parameterize`, binding one or more parameter objects to new values for
-the dynamic extent of its body and restoring the previous values on exit. Restoration SHALL occur on
-**every** exit, including an escape and an unhandled raise, on the same terms as `dynamic-wind`.
-
-The procedure `parameterize` expands into SHALL be `with-parameters`, taking a list of parameter
-objects, a list of values, and a thunk — a declared **extension** exported by `(emit base)`, not by `(scheme base)` (R7RS has no name
-for it). The restoration logic SHALL live in exactly one place. `parameterize` SHALL keep working in
-a program or library that imports only `(scheme base)`, because its expansion resolves
-`with-parameters` in the library that defines the macro and not in the importer.
+`make-parameter` SHALL return a parameter object, a procedure whose zero-argument call returns its
+current value, and SHALL accept an optional converter applied to the initial value and to every
+bound value. `parameterize` SHALL bind parameters for the dynamic extent of its body and restore
+them on every exit, including an escape or a raise, as `dynamic-wind` does. It SHALL expand to the
+extension `with-parameters`, exported by `(emit base)`, and SHALL work in code that imports only
+`(scheme base)`.
 
 #### Scenario: A parameter returns its value when called
 

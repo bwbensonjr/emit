@@ -413,6 +413,24 @@ static int flonum_format(double d, char *buf) {
       }
     }
   }
+  ex = strpbrk(buf, "eE");
+  if (ex) {
+    /* Exponent form keeps the CANONICAL spelling (change: r7rs-small-alignment, design
+     * D4a): a fraction digit always, no `+`, no leading exponent zeros -- 1.0e-323,
+     * 1.5e-7, 1.0e300 where %g wrote 1e-323, 1.5e-07, 1e+300.  It is the spelling the
+     * compiler's IR formatter (canonical-decimal, src/emit.ss) already produces, so a
+     * flonum now prints one way whichever side printed it.  Rebuilt from %g's mantissa
+     * digits and exponent value, then held to the same strtod round-trip as the
+     * positional candidate; on the (unreachable in practice) failure %g's text stands. */
+    char alt[40];
+    int mlen = (int)(ex - buf), exp10 = atoi(ex + 1);
+    int has_point = memchr(buf, '.', (size_t)mlen) != NULL;
+    int alen = snprintf(alt, sizeof alt, "%.*s%se%d", mlen, buf, has_point ? "" : ".0", exp10);
+    if (alen > 0 && alen < 32 && strtod(alt, NULL) == d) {
+      memcpy(buf, alt, (size_t)alen + 1);
+      return alen;
+    }
+  }
   if (!strpbrk(buf, ".eEnN")) { buf[len++] = '.'; buf[len++] = '0'; buf[len] = '\0'; }
   return len;
 }
@@ -2267,6 +2285,32 @@ val rt_port_write_string(val s, val p) {
   return UNSPEC_V;
 }
 
+/* write-string with R7RS's optional START and END (6.13.3; change:
+ * r7rs-small-alignment, B5).  The bounds are code-point indices checked as substring
+ * checks them -- both may equal the length, and start may not exceed end -- and the
+ * bytes between them go to the port directly, with no intermediate string. */
+val rt_port_write_string_range(val s, val p, val start, val end) {
+  CHECK_TAG("write-string", s, is_string, "a string");
+  CHECK_FIXNUM("write-string", start);
+  CHECK_FIXNUM("write-string", end);
+  sink *out = port_arg_or_die(p, "write-string: not an open output port");
+  intptr_t si = UNFIX(start), ei = UNFIX(end), n = str_cplen(s), so, eo;
+  if (si < 0 || si > n)
+    rt_fatalf("write-string: start out of range: %ld (length %ld)", (long)si, (long)n);
+  if (ei < 0 || ei > n)
+    rt_fatalf("write-string: end out of range: %ld (length %ld)", (long)ei, (long)n);
+  if (si > ei)
+    rt_fatalf("write-string: start greater than end: %ld > %ld", (long)si, (long)ei);
+  if (str_len(s) == str_cplen(s)) { so = si; eo = ei; }
+  else { so = cpidx_offset(s, si); eo = cpidx_offset(s, ei); }
+  sink_write(out, str_bytes(s) + so, (size_t)(eo - so));
+  return UNSPEC_V;
+}
+val rt_port_write_string_from(val s, val p, val start) {
+  CHECK_TAG("write-string", s, is_string, "a string");
+  return rt_port_write_string_range(s, p, start, FIX(str_cplen(s)));
+}
+
 /* --- vectors (tag-7 HDR_VECTOR: { HDR_VECTOR, length, elem... }) --------- */
 static intptr_t vec_len(val v) { return (intptr_t)as_ptr(v)[1]; }
 /* make-vector / make-string with the fill omitted: R7RS leaves the contents
@@ -2309,6 +2353,10 @@ val rt_vector_p(val v) { return truthy(is_vector(v)); }
  * Elements are raw bytes (0-255); indexing is a plain byte load/store. */
 static intptr_t       bv_len(val v)   { return (intptr_t)as_ptr(v)[1]; }
 static unsigned char *bv_bytes(val v) { return (unsigned char *)as_ptr(v)[2]; }
+/* make-bytevector with the fill omitted (change: r7rs-small-alignment, B4): 0, as
+ * make-vector's one-argument form uses. */
+val rt_make_bytevector(val k, val fill);
+val rt_make_bytevector_1(val k) { return rt_make_bytevector(k, FIX(0)); }
 val rt_make_bytevector(val k, val fill) {
   intptr_t n = UNFIX(k);
   if (n < 0) rt_size_error("make-bytevector", n);
@@ -3170,6 +3218,25 @@ static int ci_streq(const char *s, const char *lower) {
   return s[i] == '\0';
 }
 
+/* ci_streq for a prefix: does S begin with the lowercase literal? */
+static int ci_prefix(const char *s, const char *lower) {
+  for (size_t i = 0; lower[i]; i++) {
+    unsigned char c = (unsigned char)s[i];
+    if (c >= 'A' && c <= 'Z') c = (unsigned char)(c - 'A' + 'a');
+    if (c != (unsigned char)lower[i]) return 0;
+  }
+  return 1;
+}
+/* R7RS 7.1.1 <sign subsequent> = <initial> | <explicit sign> | @, where <initial> is a
+ * letter or a <special initial>.  A byte >= 0x80 is part of a UTF-8 identifier
+ * character, which R7RS lets an implementation treat as an <initial>. */
+static int is_sign_subsequent(unsigned char c) {
+  return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c >= 0x80 ||
+         (c != 0 && strchr("!$%&*/:<=>?^_~+-@", (char)c) != NULL);
+}
+/* <dot subsequent> = <sign subsequent> | . */
+static int is_dot_subsequent(unsigned char c) { return c == '.' || is_sign_subsequent(c); }
+
 static int sym_needs_bars(const char *s) {
   size_t n = strlen(s);
   if (n == 0) return 1;                                  /* the empty symbol */
@@ -3183,15 +3250,25 @@ static int sym_needs_bars(const char *s) {
   if (s[0] == '.' && (n == 1 || (s[1] >= '0' && s[1] <= '9')))
     return 1;                        /* the dotted-pair marker, and .5 -- but NOT `...` */
   if ((s[0] == '+' || s[0] == '-') && n > 1) {
-    if (s[1] >= '0' && s[1] <= '9') return 1;                        /* -1 */
-    if (s[1] == '.' && n > 2 && s[2] >= '0' && s[2] <= '9') return 1; /* +.5 */
-    /* CASE-INSENSITIVELY, because the reader matches them that way (change:
-     * r7rs-lexical-conformance).  This comparison is the printer's mirror of
-     * rd-nonfinite, and when that became case-insensitive this had to follow or the
-     * mirror breaks in the direction that costs a round trip: `+NaN.0` reads as a
-     * NUMBER now, so the symbol of that name written bare comes back as a number
-     * rather than as itself. */
-    if (ci_streq(s, "+inf.0") || ci_streq(s, "-inf.0") || ci_streq(s, "+nan.0")) return 1;
+    /* R7RS 7.1.1's <peculiar identifier> (change: r7rs-small-alignment, B12): after
+     * the sign comes a <sign subsequent>, or `.` and a <dot subsequent>.  Anything else
+     * -- a digit, `+.5`, `+.` -- is not an identifier in a portable reader.  Emit's own
+     * reader is more lenient (it has no complex numbers, so `+i` reads as a symbol
+     * here), but `write` must produce text EVERY R7RS reader reads back as this symbol,
+     * so the test follows the standard's grammar rather than our reader's.  Erring
+     * toward bars is the safe direction: a barred name always reads back. */
+    unsigned char c1 = (unsigned char)s[1];
+    if (c1 == '.') {
+      if (n == 2 || !is_dot_subsequent((unsigned char)s[2])) return 1;
+    } else if (!is_sign_subsequent(c1)) {
+      return 1;
+    }
+    /* The standard's exceptions to that rule, parsed as numbers: +i, -i, and the
+     * <infnan> spellings -- CASE-INSENSITIVELY, as rd-nonfinite reads them (change:
+     * r7rs-lexical-conformance).  A name merely BEGINNING with an infnan is barred too:
+     * `+inf.0i` and `-nan.0+i` are complex numbers to a reader that has them. */
+    if (ci_streq(s + 1, "i") || ci_prefix(s + 1, "inf.0") || ci_prefix(s + 1, "nan.0"))
+      return 1;
   }
   return 0;
 }

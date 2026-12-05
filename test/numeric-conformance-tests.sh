@@ -97,7 +97,7 @@ echo "flonum literals reach IR through a canonical formatter (issue #24)"
 check "exponent-framed literal in a region" '(* 100.0 2.0)' '200.0'
 check "large literal in a region"           '(+ 1e15 1.0)'  '1000000000000001.0'
 check "overflow to infinity in a region"    '(* 1e308 10.0)' '+inf.0'
-check "literal at the precision boundary"   '(+ 1e16 1.0)'  '1e+16'
+check "literal at the precision boundary"   '(+ 1e16 1.0)'  '1.0e16'
 check "the case that already worked"        '(* 2.5 2.0)'   '5.0'
 
 # --- the boxed literal path (rt_flonum_lit's C string) ------------------------
@@ -105,7 +105,7 @@ check "the case that already worked"        '(* 2.5 2.0)'   '5.0'
 # LLVM's 0x bit-pattern form -- so the two sites share the decimal core and diverge
 # only on the non-finite spelling.
 check "bare integral literal"    '100.0'   '100.0'
-check "bare subnormal literal"   '5e-324'  '5e-324'
+check "bare subnormal literal"   '5e-324'  '5.0e-324'
 check "bare infinity literal"    '1e400'   '+inf.0'
 check "bare negative infinity"   '-1e400'  '-inf.0'
 check "infinity survives arithmetic" '(+ 1e400 1.0)' '+inf.0'
@@ -300,7 +300,7 @@ check "an exact argument is returned exactly" \
   '(list (floor 5) (round 5) (exact? (round 5)) (ceiling -5))' '(5 5 #t -5)'
 # The inexact arm stays in double, so a magnitude too large for a fixnum rounds to
 # itself instead of raising the overflow diagnostic.
-check "a large-magnitude flonum rounds without overflow" '(floor 1e30)' '1e+30'
+check "a large-magnitude flonum rounds without overflow" '(floor 1e30)' '1.0e30'
 
 # --- the R7RS division operators ----------------------------------------------
 check "truncating operators agree with quotient/remainder" \
@@ -519,9 +519,14 @@ check "the whole positional range prints without an exponent" \
   "(map number->string (list 1.0 10.0 1e5 1e9 1.5e9))" \
   '("1.0" "10.0" "100000.0" "1000000000.0" "1500000000.0")'
 # Outside the range the exponent form stands -- positional 1e300 needs 300 characters
-# and the formatter writes through a 32-byte buffer.
+# and the formatter writes through a 32-byte buffer.  Its spelling is the canonical one
+# (change: r7rs-small-alignment, design D4a): a fraction digit, no `+`, no leading
+# exponent zeros -- the spelling the IR formatter already used.
 check "a magnitude outside the range keeps exponent form" \
-  "(list (number->string 1e10) (number->string 1e300))" '("1e+10" "1e+300")'
+  "(list (number->string 1e10) (number->string 1e300))" '("1.0e10" "1.0e300")'
+check "exponent form is spelled canonically" \
+  "(map number->string (list 1e-323 5e-324 1.5e-7 -2.5e-12 1.2345e21))" \
+  '("1.0e-323" "5.0e-324" "1.5e-7" "-2.5e-12" "1.2345e21")'
 # The property the notation change must not cost: whichever form is chosen reads back.
 check "both notations round-trip through the reader" \
   "(map (lambda (x) (= x (read-from-string (number->string x))))

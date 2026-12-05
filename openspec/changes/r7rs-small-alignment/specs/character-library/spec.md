@@ -4,14 +4,12 @@
 
 ### Requirement: The character standard library
 
-Emit SHALL provide an ordinary importable `(scheme char)` library exporting
-`char-alphabetic?`, `char-numeric?`, `char-whitespace?`, `char-upper-case?`,
-`char-lower-case?`, `digit-value`, `char-upcase`, `char-downcase`,
-`char-foldcase`, the five `char-ci` comparison procedures, `string-upcase`,
-`string-downcase`, `string-foldcase`, and the five `string-ci` comparison
-procedures, and nothing else. `char-general-category`, a documented Emit extension,
-SHALL be exported by `(emit char)` rather than `(scheme char)`. The library SHALL work identically through the REPL, `emit run`,
-user-library artifacts, and standalone executables.
+Emit SHALL provide an importable `(scheme char)` library that exports exactly the R7RS-small
+character and string-case names: the character classification, case, and `char-ci`
+comparison procedures, `digit-value`, `string-upcase`, `string-downcase`, `string-foldcase`, and
+the `string-ci` comparisons. `char-general-category`, a documented Emit extension, SHALL be
+exported by `(emit char)` instead. The library SHALL work identically through the REPL,
+`emit run`, user-library artifacts, and standalone executables.
 
 #### Scenario: Import exposes the full declared surface
 

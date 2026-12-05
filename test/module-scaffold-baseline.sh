@@ -811,6 +811,22 @@
 #     demo's own code exercises them.  The new (srfi 152) adds no demo module.  scheme.base
 #     720,991 -> 738,687 bytes (+17,696) per demo, emit.internal 424,242 -> 425,342
 #     (+1,100); aggregate capture 95,527,002 -> 97,068,274 bytes.
+#   r7rs-small-alignment, phase 2 -- three new runtime entries (make-bytevector's
+#     one-argument form and write-string's start/end forms) add `declare i64
+#     @rt_make_bytevector_1(i64)`, `@rt_port_write_string_from(i64, i64, i64)` and
+#     `@rt_port_write_string_range(i64, i64, i64, i64)` to every module header; make-list
+#     takes an optional fill; the reader rejects datum comments around the dot.  A capture
+#     from a build/emit made in a detached worktree of d719c0e reproduces all 82 committed
+#     hashes.  Against the regenerated tree, with exactly those 750 declare lines removed,
+#     all 86 units other than scheme.base and emit.internal are byte-identical (every
+#     program module and the other dependencies).  Comparing function bodies as multisets
+#     with digit suffixes normalized: scheme.base replaces make-list's body with the
+#     variadic one plus its minimum entry and one named-let loop; emit.internal changes
+#     rd-list and rd-datum, adds rd-list-close and its __init_N, and re-chains the module
+#     initializer; nothing else moves.  `apply`, the trailing-definition rule, the writer's
+#     bars and the flonum spelling emit nothing for a demo.  scheme.base 738,663 ->
+#     741,610 bytes (+2,947) per demo, emit.internal 425,317 -> 433,280 (+7,963);
+#     aggregate capture 97,068,274 -> 97,976,052 bytes.
 #
 # Needs an LLVM discoverable via llvm-config + libgc (to link build/emit); no Chez.  Run from anywhere.
 set -u

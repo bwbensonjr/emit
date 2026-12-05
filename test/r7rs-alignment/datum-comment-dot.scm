@@ -1,0 +1,10 @@
+(import (scheme base) (scheme read) (scheme write))
+(define (try s)
+  (guard (e ((read-error? e) (write-string "E")))
+    (write (read (open-input-string s)))))
+(for-each (lambda (s) (try s) (write-string " "))
+          '("(#;a . b)" "(a #;. b)" "(#;x #;y . z)" "(#; #;x . z)"
+            "(#; #;x #;y . z)" "(a . b c)" "(a #;#;b . c)" "( . b)"))
+(newline)
+(try "(1 . #;2 3)") (try "(1 #;2 . 3)") (try "(a . b #;c)") (try "(a . b)")
+(newline)

@@ -529,6 +529,14 @@ Three things worth knowing about them:
   NaN; `(log 0.0)` and `(exp 1000.0)` are infinities. Emit is real-only so no complex result is
   available, R7RS §6.2.3 permits the inexact non-finite answer, and a NaN stays testable with
   `nan?` where a trap — being uncatchable — would end the program.
+- **How a flonum is spelled.** `write`, `display`, `number->string`, and the final-value
+  printer share `flonum_format` (`src/runtime/runtime.c`): the shortest decimal that reads back
+  exactly, positional for a decimal exponent in [-3, 9], and exponent form outside it. Exponent
+  form uses the canonical spelling: a fraction digit always, no `+`, and no leading exponent
+  zeros, as in `1.0e-323`, `1.5e-7`, and `1.0e300` (change: `r7rs-small-alignment`, design
+  D4a). It is the spelling the compiler's IR formatter already used, so a value prints the same
+  way on every path. Before that change the printer passed C's `%g` exponent through:
+  `1e-323`, `1.5e-07`, `1e+300`.
 
 **Cost, measured.** The `declare` header is emitted unconditionally for the whole prim table,
 so these added +34 lines to every demo's IR (17 declares × the two headers per demo IR) whether

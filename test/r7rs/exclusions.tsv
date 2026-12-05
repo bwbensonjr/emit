@@ -37,7 +37,6 @@
 1080553002d33c63	unimplemented	(scheme lazy) missing -- r7rs-small-alignment phase 5
 1091e4ef18443bfb	deliberate:#27	complex or rational literal read as a variable
 121e005eae93085c	unimplemented	let-values / let*-values / define-values (B6) -- r7rs-small-alignment phase 3
-12b0451f5073052a	unimplemented	write-string optional port and range (B5) -- r7rs-small-alignment phase 2
 12da3a51c74995d3	deliberate:#27	(scheme complex) stays absent
 12e5cf81ec05cf03	deliberate:#27	(scheme complex) stays absent
 160d476c3ef5a946	unimplemented	(scheme lazy) missing -- r7rs-small-alignment phase 5
@@ -51,7 +50,6 @@
 1f56e5384d37da78	deliberate:#27	no exact rationals / bignums
 22d2d8f4d780cfd6	unimplemented	(scheme lazy) missing -- r7rs-small-alignment phase 5
 24c7d868598348d7	deliberate:#27	no exact rationals / bignums
-24fb0a49e3aeddb2	unimplemented	datum comment around the dot reads instead of failing (B11) -- r7rs-small-alignment phase 2
 2577a8c62e814ef9	deliberate:#27	(scheme complex) stays absent
 257f734d0de6a1c7	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 26100631dccc741c	deliberate:#27	no exact rationals / bignums
@@ -61,7 +59,6 @@
 2b47e4fb1e526bd0	deliberate:#27	no exact rationals / bignums
 2d90b95af1139533	deliberate:#27	no exact rationals / bignums
 2f214f6a901e2b33	deliberate:#27	no exact rationals / bignums
-357bdf7440b38f21	deliberate:r7rs-lexical-conformance	write spells |+NaN.0abc| bare; R7RS 7.1.1 makes it a peculiar identifier (+ . N . aN.0abc) so the bare form is legal AND round-trips -- chibi is stricter than the report
 35fa323833e5dabf	deliberate:#27	no exact rationals / bignums
 3a74937c08c0a33e	deliberate:not-R7RS-small	exponent markers s/f/d/l are not in R7RS-small
 3b232582e53a6b24	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
@@ -75,21 +72,16 @@
 521c9032545a3079	deliberate:#27	(scheme complex) stays absent
 52dce5de8ca09bdf	deliberate:#27	no exact rationals / bignums
 545e5e663874b618	unimplemented	(scheme lazy) missing -- r7rs-small-alignment phase 5
-553429e3d8f637f9	unimplemented	datum comment around the dot reads instead of failing (B11) -- r7rs-small-alignment phase 2
 557c88730039961d	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 559be4d28d524041	blocked-by:68ae45abb9b0e161	needs head
 564ef6f18925e0a1	unimplemented	vector quasiquote does not unquote (B8) -- r7rs-small-alignment phase 3
 56ef4fbd11189aa4	unimplemented	let-values / let*-values / define-values (B6) -- r7rs-small-alignment phase 3
-5749f95d4bd233bc	unimplemented	exponent-form flonum spelled 1e-323, suite expects 1.0e-323 (B13) -- r7rs-small-alignment phase 2
-57b623b3e0c3de3f	unimplemented	write-string optional port and range (B5) -- r7rs-small-alignment phase 2
 59535760144b75f2	deliberate:#27	no exact rationals / bignums
 5bbbdeeeb475ed71	deliberate:#27	no exact rationals / bignums
-5d671f24d82bbc9f	unimplemented	exponent-form flonum spelled 1e-323, suite expects 1.0e-323 (B13) -- r7rs-small-alignment phase 2
 623067338b090c60	unimplemented	let-values / let*-values / define-values (B6) -- r7rs-small-alignment phase 3
 632775cdf7dece4a	deliberate:#27	(scheme complex) stays absent
 63f5d9d3a1fa70ef	unimplemented	let*-values missing (B6) -- r7rs-small-alignment phase 3
 66913ef67d1d6351	deliberate:#27	no exact rationals / bignums
-66c7a72e01506c60	unimplemented	make-bytevector requires the fill argument (B4) -- r7rs-small-alignment phase 2
 68ae45abb9b0e161	unimplemented	(scheme lazy) missing -- r7rs-small-alignment phase 5
 6990ea423eb709b0	deliberate:#27	(scheme complex) stays absent
 6b23279a255d7185	deliberate:#27	(scheme complex) stays absent
@@ -113,7 +105,6 @@
 8bc0afc685edbdc8	deliberate:#27	needs exact rationals
 8d387702b1bfdb97	deliberate:#27	no exact rationals / bignums
 8ed993224fc4e0bc	unimplemented	unbound sequence3, defined by the custom-ellipsis form (B9) -- r7rs-small-alignment phase 3
-8f281afd5736ae66	unimplemented	datum comment around the dot reads instead of failing (B11) -- r7rs-small-alignment phase 2
 8f9db0e8df7a38fa	unimplemented	custom syntax-rules ellipsis identifier (B9) -- r7rs-small-alignment phase 3
 9056b20a015f824d	deliberate:#27	no exact rationals / bignums
 905a3fc5d0170266	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
@@ -123,7 +114,6 @@
 93e7815ba679f702	deliberate:#27	no exact rationals / bignums
 93f1cc60b0db6d1c	deliberate:#27	no exact rationals / bignums
 9d18f39fe0cdaf2a	deliberate:#27	no exact rationals / bignums
-a1d42d573e7a34ec	unimplemented	datum comment around the dot reads instead of failing (B11) -- r7rs-small-alignment phase 2
 a20cbd23ab440998	deliberate:not-R7RS-small	exponent markers s/f/d/l are not in R7RS-small
 a23ad862614c3090	deliberate:#27	(scheme complex) stays absent
 a3d641ac5f94b3ee	deliberate:#27	no exact rationals / bignums
@@ -133,9 +123,7 @@ a50fb0cac5320e49	unimplemented	let-values / let*-values / define-values (B6) -- 
 a569feddfe8514e9	unimplemented	(scheme lazy) missing -- r7rs-small-alignment phase 5
 a70fd75ca39fbd7f	unimplemented	let-values / let*-values / define-values (B6) -- r7rs-small-alignment phase 3
 a8ae272f19b6c077	unimplemented	(scheme lazy) missing -- r7rs-small-alignment phase 5
-a96b8be48ba96f24	unimplemented	make-list requires the fill argument (B4) -- r7rs-small-alignment phase 2
 a9b7fe2f84bedd4d	deliberate:#27	no exact rationals / bignums
-aa946d3f693e3c7c	unimplemented	datum comment around the dot reads instead of failing (B11) -- r7rs-small-alignment phase 2
 ab7afd3c2dd3d97c	deliberate:#27	complex or rational literal read as a variable
 ad20a5558f53ad2c	unimplemented	the suite's import form names (scheme lazy) and (scheme eval) -- r7rs-small-alignment phase 5
 aeded30821ea29c7	deliberate:#27	no exact rationals / bignums
@@ -143,7 +131,6 @@ af1154117f2b94aa	blocked-by:68ae45abb9b0e161	needs head
 afd57a6b6daa7faa	deliberate:#27	no exact rationals / bignums
 b02bee6f8d221661	deliberate:#27	(scheme complex) stays absent
 b120dee99e4aa532	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
-b26cb54e4323cb17	unimplemented	write prints a number-like symbol without bars (B12) -- r7rs-small-alignment phase 2
 b27aac4d254f346b	unimplemented	let-values / let*-values / define-values (B6) -- r7rs-small-alignment phase 3
 b41a2f9297785fb4	unimplemented	let-values / let*-values / define-values (B6) -- r7rs-small-alignment phase 3
 b41ebe667c03de0b	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
@@ -157,7 +144,6 @@ bc550775c0975c84	deliberate:#27	no exact rationals / bignums
 bcbafbf9ba17c3f8	deliberate:not-R7RS-small	exponent markers s/f/d/l are not in R7RS-small
 bd39ddbbb31e9f99	deliberate:#27	needs exact rationals
 beb2b08c8c5bd97c	deliberate:#27	no exact rationals / bignums
-c192106a835b6042	unimplemented	make-bytevector requires the fill argument (B4) -- r7rs-small-alignment phase 2
 c1ce722a6e5aa158	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 c6a57bfb99972ea3	deliberate:#27	complex or rational literal read as a variable
 c8ca1f37d8d20757	deliberate:#27	needs exact rationals
@@ -166,13 +152,10 @@ cc03b4df8fc8568c	unimplemented	binary ports and bytevector I/O missing -- r7rs-s
 cc3840a696450e17	deliberate:#27	(scheme complex) stays absent
 cd17c31df8c405fe	deliberate:#27	(scheme complex) stays absent
 cd527de2bfc254e4	unimplemented	let-values / let*-values / define-values (B6) -- r7rs-small-alignment phase 3
-d0bc7a810c918c1d	unimplemented	make-bytevector requires the fill argument (B4) -- r7rs-small-alignment phase 2
-d35640868f9f0991	unimplemented	exponent-form flonum spelled 1e-323, suite expects 1.0e-323 (B13) -- r7rs-small-alignment phase 2
 d374c47fef965ceb	deliberate:#27	(scheme complex) stays absent
 d3bdc51943326054	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 d4281adf50229c8b	deliberate:not-R7RS-small	exponent markers s/f/d/l are not in R7RS-small
 d50d294773c5e0ed	deliberate:#27	(scheme complex) stays absent
-d78394cea494af83	unimplemented	write prints a number-like symbol without bars (B12) -- r7rs-small-alignment phase 2
 d7974aaf3cba3d60	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 d7a103cf90848deb	deliberate:not-R7RS-small	exponent markers s/f/d/l are not in R7RS-small
 d837f160ec582c3c	deliberate:#27	(scheme complex) stays absent
@@ -191,7 +174,6 @@ ec60a9208318818a	deliberate:#27	(scheme complex) stays absent
 ecb9eedd8d71d821	deliberate:#27	needs exact rationals
 ef4d898493198167	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 ef85b641eb15f825	deliberate:#27	complex or rational literal read as a variable
-f006fa5de025f1eb	unimplemented	apply is syntax, not a procedure (B3) -- r7rs-small-alignment phase 2
 f1f219d0e3284f04	unimplemented	(scheme lazy) missing -- r7rs-small-alignment phase 5
 f5e4bffdcdaafcc6	deliberate:#27	(scheme complex) stays absent
 f6d9784e21c5b6e7	deliberate:#27	complex or rational literal read as a variable
@@ -200,3 +182,5 @@ f891f1aae6a75f46	unimplemented	binary ports and bytevector I/O missing -- r7rs-s
 fa8f6c6fecb10021	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 fc47f0917a89ba66	deliberate:not-R7RS-small	exponent markers s/f/d/l are not in R7RS-small
 fc71028eb74e4a0d	deliberate:#27	complex or rational literal read as a variable
+65dc99799085a457	deliberate:r7rs-small-alignment-D4a	suite accepts only e+308; Emit prints the canonical 1.7976931348623157e308, which round-trips
+60b7611cc99aa6d6	deliberate:r7rs-small-alignment-D4a	suite accepts only e+308; Emit prints the canonical 1.7976931348623157e308, which round-trips
