@@ -677,17 +677,22 @@
                   (lambda () (set! *handlers* saved)))))
 
 ;;; raise any object: call the current handler with the chain popped to the outer
-;;; one, per R7RS.  A handler for `raise` must not return -- `guard`'s escapes -- so
-;;; a normal return falls through to the unhandled path.  With no handler at all,
-;;; %raise renders and aborts exactly as before.
+;;; one, per R7RS.  A handler for `raise` must not return -- `guard`'s escapes.  When
+;;; one does, R7RS 6.11 has "a secondary exception raised in the same dynamic
+;;; environment as the handler", so it is raised with the chain still popped, where an
+;;; enclosing `guard` or outer handler can catch it (change: r7rs-small-alignment,
+;;; design D6).  With no outer handler that raise could only abort, so the original
+;;; object is reported instead -- the diagnostic an uncaught raise always gave.  With no
+;;; handler at all, %raise renders and aborts exactly as before.
 (define (raise obj)
   (if (null? *handlers*)
       (%raise obj)
       (let ((h (car *handlers*)) (saved *handlers*))
         (set! *handlers* (cdr *handlers*))
         (h obj)
-        (set! *handlers* saved)
-        (%raise obj))))
+        (if (null? *handlers*)
+            (begin (set! *handlers* saved) (%raise obj))
+            (error "handler returned from non-continuable raise" obj)))))
 
 ;;; Continuable delivery uses the same stack as `raise`, but a returning handler
 ;;; restores the installed handler and supplies every one of its values to the call
@@ -789,6 +794,40 @@
   (syntax-rules ()
     ((_ ((p v) ...) body ...)
       (with-parameters (list p ...) (list v ...) (lambda () body ...)))))
+
+;;; --- let-values and let*-values (R7RS 4.2.2; change: r7rs-small-alignment, D5) ----
+;;; let-values evaluates every init in the OUTER environment before binding any
+;;; formals, so each init's values are first collected into a list held by a
+;;; hygienic temporary -- one fresh `tmp` per clause, since each recursion step of
+;;; %let-values-tmp introduces its own -- and the formals are then bound by applying
+;;; a lambda to it, which also checks the value count against the formals.
+;;; let*-values is sequential, so it nests call-with-values directly.
+(define-syntax let-values
+  (syntax-rules ()
+    ((_ () body0 body ...) (let () body0 body ...))
+    ((_ (binding ...) body0 body ...)
+      (%let-values-tmp (binding ...) () (let () body0 body ...)))))
+
+(define-syntax %let-values-tmp
+  (syntax-rules ()
+    ((_ () ((formals tmp init) ...) body)
+      (let ((tmp (call-with-values (lambda () init) list)) ...)
+        (%let-values-apply ((formals tmp) ...) body)))
+    ((_ ((formals init) . rest) (acc ...) body)
+      (%let-values-tmp rest (acc ... (formals tmp init)) body))))
+
+(define-syntax %let-values-apply
+  (syntax-rules ()
+    ((_ () body) body)
+    ((_ ((formals tmp) . rest) body)
+      (apply (lambda formals (%let-values-apply rest body)) tmp))))
+
+(define-syntax let*-values
+  (syntax-rules ()
+    ((_ () body0 body ...) (let () body0 body ...))
+    ((_ ((formals init) . rest) body0 body ...)
+      (call-with-values (lambda () init)
+                        (lambda formals (let*-values rest body0 body ...))))))
 
 ;;; --- vector constructors (vectors change) ---------------------------------
 ;;; make-vector/vector-ref/vector-set!/vector-length/vector? are primitives;

@@ -1,0 +1,7 @@
+(import (scheme base) (scheme write))
+(define x 10)
+(write (let-values (((a b) (values 1 2)) ((x) (values x)) (r (values 4 5))) (list a b x r)))
+(write (let*-values (((a b) (values 1 2)) ((c . d) (values a b 3))) (list a b c d)))
+(write (let-values () 7))
+(write (guard (e (#t 'arity)) (let-values (((a b) (values 1))) a)))
+(newline)

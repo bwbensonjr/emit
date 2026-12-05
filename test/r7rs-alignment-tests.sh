@@ -81,5 +81,32 @@ for name in "${names[@]}"; do
     done < "$DIR/$name.dump"
   fi
 done
+
+# The compilation paths a per-file case cannot reach (run only when no case is named):
+# the REPL must report syntax-error and keep the session, and `emit lib` must fail.
+if [ "$#" -eq 0 ]; then
+  check_extra() {  # check_extra LABEL COMMAND-OUTPUT-FILE NEEDLE...
+    local label="$1" file="$2"; shift 2
+    local n
+    for n in "$@"; do
+      if ! grep -qF -- "$n" "$file"; then
+        failn=$((failn + 1)); say "  [FAIL] $label: output lacks $n"; tail -5 "$file" >&2; return
+      fi
+    done
+    pass=$((pass + 1)); vsay "  [PASS] $label"
+  }
+  printf '%s\n' '(define-syntax m (syntax-rules () ((_) (syntax-error "bad use" 1))))' '(m)' \
+    '(define-values (a . b) (values 1 2 3))' '(list a b)' '(+ 1 2)' \
+    | ( cd "$TMP" && "$EMIT" repl ) > "$TMP/repl.out" 2>&1 || true
+  check_extra "syntax-error and define-values (repl)" "$TMP/repl.out" "bad use 1" "(1 (2 3))" "> 3"
+  mkdir -p "$TMP/lib/t"
+  printf '(define-library (t se) (export f) (import (scheme base))\n (begin (define (f) (syntax-error "lib says no" f))))\n' \
+    > "$TMP/lib/t/se.sld"
+  if ( cd "$TMP" && "$EMIT" lib "$TMP/lib/t/se.sld" -o "$TMP/lib-out" ) > "$TMP/lib.out" 2>&1; then
+    failn=$((failn + 1)); say "  [FAIL] syntax-error (lib): the library compiled"
+  else
+    check_extra "syntax-error (lib)" "$TMP/lib.out" "lib says no"
+  fi
+fi
 say "r7rs-alignment: $pass passed, $failn failed  [${#names[@]} cases]"
 [ "$failn" -eq 0 ]

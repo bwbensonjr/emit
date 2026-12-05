@@ -9,9 +9,6 @@
 #
 # The ledger these rows feed is the "R7RS-small conformance ledger" section of
 # docs/MODULES.md.
-base	let-values	scheduled:r7rs-small-alignment-phase3	derived syntax
-base	let*-values	scheduled:r7rs-small-alignment-phase3	derived syntax
-base	syntax-error	scheduled:r7rs-small-alignment-phase3	derived syntax
 base	binary-port?	scheduled:r7rs-small-alignment-phase4	binary I/O
 base	read-u8	scheduled:r7rs-small-alignment-phase4	binary I/O
 base	peek-u8	scheduled:r7rs-small-alignment-phase4	binary I/O

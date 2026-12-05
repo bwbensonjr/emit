@@ -20,6 +20,22 @@
 - `write` puts bars around any symbol that R7RS would read as a number or that is not a valid
   identifier: `|+i|`, `|-i|`, `|-nan.0|`, `|+.|`. Emit's own reader accepts these bare, but
   other R7RS readers do not. `display` is unchanged.
+- `let-values` and `let*-values` are provided, and `define-values` accepts every R7RS formals
+  shape (`()`, `(x)`, `(x y)`, `x`, and `(x y . z)`) at top level, in bodies, and in library
+  bodies. A value count that does not match the formals is a catchable arity error. Before
+  this change only the two-name list shape worked, and only at top level. Malformed or
+  duplicate formals are reported by name.
+- `syntax-error` is provided. Expanding it fails compilation with its message and irritants, on
+  every compilation path; in the REPL the session continues.
+- `define-record-type` is accepted in a body, such as inside a procedure or `let`. Each
+  evaluation of the body creates a distinct record type.
+- `syntax-rules` accepts a custom ellipsis identifier, as in `(syntax-rules ::: () ...)`,
+  including one introduced by another macro's template.
+- A vector quasiquote template such as `` `#(1 ,x ,@xs) `` now evaluates its `unquote` and
+  `unquote-splicing` parts. They used to be left in the vector literally.
+- A handler that returns from a `raise` now raises a secondary error in the handler's own dynamic
+  environment, so an enclosing `guard` catches it. It used to abort the program. With no
+  outer handler the program still aborts, reporting the original object.
 - Flonums in exponent form print canonically: a fraction digit always, no `+`, and no leading
   exponent zeros. `1e-323` is now `1.0e-323`, `1.5e-07` is `1.5e-7`, and `1e+300` is
   `1.0e300`. Every value still reads back exactly, and the emitted IR is unchanged.

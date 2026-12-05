@@ -144,12 +144,13 @@ echo "the REPL recovers from unsupported definition syntax (issues #91 and #97)"
 . tools/test-repl-setup.sh
 prepare_repl_cache "$TMP" || exit 1
 
-# Dotted define-values remains unsupported. The frontend names that syntax
-# instead of trapping through an unchecked accessor, and the session continues.
-sess="$(printf '(define-values (x y . z) (values 1 2 3))\n(display (+ 40 2))\n' | $TO $HOST 2>&1)"
+# Malformed define-values formals are rejected (the dotted shape is valid since
+# r7rs-small-alignment). The frontend names that syntax instead of trapping
+# through an unchecked accessor, and the session continues.
+sess="$(printf '(define-values (x x) (values 1 2))\n(display (+ 40 2))\n' | $TO $HOST 2>&1)"
 sess_status=$?
 last="$(printf '%s' "$sess" | awk 'NF{v=$0} END{print v}')"
-if [ "$sess_status" -eq 0 ] && printf '%s' "$sess" | grep -q 'define-values: unsupported binding shape' \
+if [ "$sess_status" -eq 0 ] && printf '%s' "$sess" | grep -q 'define-values: duplicate formal' \
    && ! printf '%s' "$sess" | grep -Eq '(car|cdr): not a pair' \
    && printf '%s' "$last" | grep -q 42; then
   ok "repl-definition-error  (named diagnostic, session survived, next form ran)"

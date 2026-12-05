@@ -827,6 +827,16 @@
 #     bars and the flonum spelling emit nothing for a demo.  scheme.base 738,663 ->
 #     741,610 bytes (+2,947) per demo, emit.internal 425,317 -> 433,280 (+7,963);
 #     aggregate capture 97,068,274 -> 97,976,052 bytes.
+#   r7rs-small-alignment, phase 3 -- let-values/let*-values macros, define-values and
+#     syntax-error expander forms, body define-record-type, custom ellipses, vector
+#     quasiquote, and a secondary raise when a handler returns.  A capture from a
+#     build/emit made in a detached worktree of 39efbda reproduces all 82 committed
+#     hashes.  Against the regenerated tree all 168 units other than scheme.base are
+#     byte-identical, with no declare lines added.  Comparing function bodies as multisets
+#     with digit suffixes normalized, scheme.base changes exactly one body, raise's own;
+#     the macros and expander forms emit nothing for a demo that does not use them.
+#     scheme.base 741,610 -> 742,355 bytes (+745) per demo; aggregate capture
+#     97,976,052 -> 98,037,142 bytes.
 #
 # Needs an LLVM discoverable via llvm-config + libgc (to link build/emit); no Chez.  Run from anywhere.
 set -u

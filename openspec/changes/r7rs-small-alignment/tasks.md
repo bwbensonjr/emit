@@ -44,14 +44,17 @@ and the classified reference suites. B-numbers refer to `audit.md`.
 
 ## 3. Derived syntax and exceptions (regen barrier)
 
-- [ ] 3.1 Add `let-values` and `let*-values` as prelude `syntax-rules` macros in `(scheme base)`. Verify the `macro-system` scenarios and un-exclude the `let-values`/`let*-values` suite rows.
-- [ ] 3.2 Lower `define-values` in all five shapes at top level, in library bodies, and in body definition groups, with a value-count check (B6). Remove the parse-level rejection. Update the frontend-diagnostics tests: malformed and duplicate formals are reported, and the dotted shape is accepted (`frontend-diagnostics` delta, including REPL recovery). Un-exclude rows `48b9…`, `56ef…`, `6230…`, `a70f…`, `b41a…`, `b694…`.
-- [ ] 3.3 Implement `syntax-error` as an expander form that fails compilation with its message and irritants. Verify on `emit run`, `emit build`, `emit lib`, and the REPL (where the session survives).
-- [ ] 3.4 Lower `define-record-type` in body definition groups and library bodies (B7). Verify the local-record and distinct-type scenarios on every path.
-- [ ] 3.5 Make the `syntax-rules` ellipsis a per-transformer parameter, with the custom ellipsis taken from the optional identifier (B9). Verify the `my-or` and `be-like-begin3` scenarios, that `(... ...)` is unchanged, and the existing macro tests. Un-exclude `29a575b4…`, `8f9db0e8…`, `8ed99322…`.
-- [ ] 3.6 Make vector templates in the quasiquote rewriter honor unquote and splicing at depth 1 (B8). Verify the `macro-system` scenarios and un-exclude `564ef6f1…`.
-- [ ] 3.7 In `raise`, raise a secondary error object in the handler's dynamic environment when the handler returns (B10, design D6). Verify the `dynamic-extent` scenarios and un-exclude `d93c0e24…` and `426dc7ae…`.
-- [ ] 3.8 Run `make format`, `make regen`, then the full validation set. Record executable size. Update the ledger rows and add the phase's entries under `## Unreleased`.
+- [x] 3.1 Add `let-values` and `let*-values` as prelude `syntax-rules` macros in `(scheme base)`. Verify the `macro-system` scenarios and un-exclude the `let-values`/`let*-values` suite rows.
+  - Implementation note: four of the un-excluded `let*-values` rows apply `exact-integer-sqrt` beyond the fixnum range. They are now `deliberate:#27` (no bignums), not `let*-values` failures.
+- [x] 3.2 Lower `define-values` in all five shapes at top level, in library bodies, and in body definition groups, with a value-count check (B6). Remove the parse-level rejection. Update the frontend-diagnostics tests: malformed and duplicate formals are reported, and the dotted shape is accepted (`frontend-diagnostics` delta, including REPL recovery). Un-exclude rows `48b9…`, `56ef…`, `6230…`, `a70f…`, `b41a…`, `b694…`.
+- [x] 3.3 Implement `syntax-error` as an expander form that fails compilation with its message and irritants. Verify on `emit run`, `emit build`, `emit lib`, and the REPL (where the session survives).
+- [x] 3.4 Lower `define-record-type` in body definition groups and library bodies (B7). Verify the local-record and distinct-type scenarios on every path.
+- [x] 3.5 Make the `syntax-rules` ellipsis a per-transformer parameter, with the custom ellipsis taken from the optional identifier (B9). Verify the `my-or` and `be-like-begin3` scenarios, that `(... ...)` is unchanged, and the existing macro tests. Un-exclude `29a575b4…`, `8f9db0e8…`, `8ed99322…`.
+  - Implementation note: the custom ellipsis travels as a leading `(%ellipsis ID)` element of the transformer's literals list and is compared by key. The transformer record and saved compile-time interfaces keep their shape.
+- [x] 3.6 Make vector templates in the quasiquote rewriter honor unquote and splicing at depth 1 (B8). Verify the `macro-system` scenarios and un-exclude `564ef6f1…`.
+- [x] 3.7 In `raise`, raise a secondary error object in the handler's dynamic environment when the handler returns (B10, design D6). Verify the `dynamic-extent` scenarios and un-exclude `d93c0e24…` and `426dc7ae…`.
+- [x] 3.8 Run `make format`, `make regen`, then the full validation set. Record executable size. Update the ledger rows and add the phase's entries under `## Unreleased`.
+  - Recorded: hello-world 37,112 -> 37,112 bytes (unchanged). Regen converged in 532 s; full 80/80 after refreshing the scaffold baseline (only `raise` changed), units 17/17, source passed; R7RS suite 1025 assertions, 150 exclusions.
 
 ## 4. Binary I/O (regen barrier plus runtime)
 

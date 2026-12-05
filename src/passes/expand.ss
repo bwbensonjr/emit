@@ -1003,15 +1003,30 @@
 (define (syntax-literal-member? id literals)
   (and (syntax-identifier? id)
        (memp (lambda (lit) (equal? (syntax-key id) (syntax-key lit))) literals)))
+;; A transformer's ellipsis is `...` unless it names its own (R7RS 4.3.2,
+;; `(syntax-rules ELLIPSIS (literal ...) rule ...)`; change: r7rs-small-alignment, B9).
+;; The custom identifier travels as a leading `(%ellipsis ID)` element of the literals
+;; list, so every consumer that already threads the literals -- matcher, pattern-variable
+;; scan, instantiation, and the saved compile-time interface -- carries it unchanged and
+;; the transformer record keeps its shape.  It is compared by KEY, not spelling: a
+;; macro-introduced `dots` is a renamed identifier, and only that one is the ellipsis.
+(define (custom-ellipsis literals)
+  (and (pair? literals)
+       (pair? (car literals))
+       (eq? (caar literals) '%ellipsis)
+       (cadar literals)))
 (define (syntax-ellipsis? x literals)
   (and (syntax-identifier? x)
-       (eq? (syntax-name x) '...)
+       (let ([e (custom-ellipsis literals)])
+         (if e (equal? (syntax-key x) (syntax-key e)) (eq? (syntax-name x) '...)))
        (not (syntax-literal-member? x literals))))
 (define (syntax-pattern-vars pat literals)
   (cond
     [(syntax-literal-member? pat literals) '()]
     [(syntax-identifier? pat)
-      (if (memq (syntax-name pat) '(_ ...)) '() (list (syntax-key pat)))]
+      (if (or (eq? (syntax-name pat) '_) (syntax-ellipsis? pat literals))
+          '()
+          (list (syntax-key pat)))]
     [(pair? pat) (union (syntax-pattern-vars (car pat) literals)
                         (syntax-pattern-vars (cdr pat) literals))]
     [else '()]))
@@ -1254,7 +1269,7 @@
                              (set! seen (cons t seen))
                              (union (walk (car t)) (walk (cdr t)))))]
             [else '()]))))
-    (define (instantiate/context tmpl matches pvars definition-env)
+    (define (instantiate/context tmpl matches pvars definition-env literals)
       (let ([introduced '()])
         (define (intro id)
           (let* ([key (syntax-key id)] [old (assq key introduced)])
@@ -1277,7 +1292,7 @@
                               (syntax-name t)))
                      (cdr v)]
                   [quoted? (syntax-name t)]
-                  [(and escaped? (eq? (syntax-name t) '...)) t]
+                  [(and escaped? (syntax-ellipsis? t literals)) t]
                   [else (intro t)]))]
             [(pair? t)
               (cond
@@ -1287,14 +1302,12 @@
                       (cons (intro (car t)) (cdr t))
                       (cons (intro (car t)) (walk (cdr t) ms #t escaped?)))]
                 [(and (not escaped?)
-                      (syntax-identifier? (car t))
-                      (eq? (syntax-name (car t)) '...)
+                      (syntax-ellipsis? (car t) literals)
                       (pair? (cdr t))
                       (null? (cddr t))) (walk (cadr t) ms quoted? #t)]
                 [(and (not escaped?)
                       (pair? (cdr t))
-                      (syntax-identifier? (cadr t))
-                      (eq? (syntax-name (cadr t)) '...))
+                      (syntax-ellipsis? (cadr t) literals))
                   (let* ([vars (filter (lambda (v)
                                          (let ([m (assq v ms)]) (and m (ell? (cdr m)))))
                                        (template-vars/context (car t) pvars))])
@@ -1369,15 +1382,24 @@
                 (instantiate/context (cdr r)
                                      m
                                      (syntax-pattern-vars (cdar r) literals)
-                                     de))))))
+                                     de
+                                     literals))))))
     (define (parse-transformer name spec env origin target)
       (unless (and (pair? spec) (eq? (head-name spec env) 'syntax-rules))
         (error 'expand
                "define-syntax requires a syntax-rules transformer"
                (syntax-datum spec)))
       (form-size spec 3 #f 'syntax-rules)
-      (syntax-check-list 'syntax-rules (cadr spec))
-      (for-each (lambda (x) (identifier! x 'syntax-rules)) (cadr spec))
+      (let* ([ellipsis (and (syntax-identifier? (cadr spec)) (cadr spec))]
+             [spec (if ellipsis
+                       (begin
+                         (form-size spec 4 #f 'syntax-rules)
+                         (cons (car spec) (cddr spec)))
+                       spec)])
+        (syntax-check-list 'syntax-rules (cadr spec))
+        (for-each (lambda (x) (identifier! x 'syntax-rules)) (cadr spec))
+        (parse-rules spec ellipsis origin target env)))
+    (define (parse-rules spec ellipsis origin target env)
       (let ([rules (map-lr
                      (lambda (r)
                        (form-size r 2 2 'syntax-rules)
@@ -1387,11 +1409,13 @@
                                 (syntax-datum r)))
                        (cons (car r) (cadr r)))
                      (cddr spec))])
-        (remember! (make-contextual-transformer target
-                                                origin
-                                                (cadr spec)
-                                                rules
-                                                (serialize-transformer-context env)))))
+        (remember!
+          (make-contextual-transformer
+            target
+            origin
+            (if ellipsis (cons (list '%ellipsis ellipsis) (cadr spec)) (cadr spec))
+            rules
+            (serialize-transformer-context env)))))
     (define (syntax-bindings clauses env recursive?)
       (syntax-check-list (if recursive? 'letrec-syntax 'let-syntax) clauses)
       (let ([names (map-lr
@@ -1451,6 +1475,7 @@
             (if old (cdr old) (head-name f (environment)))))
         (define (register! f)
           (let ([h (declared-head f)])
+            (when (eq? h 'define-values) (register! (define-values-begin f)))
             (when (and (memq h '(define define-syntax define-record-type))
                        (not (assq f declarations)))
               (set! declarations (cons (cons f h) declarations)))
@@ -1557,6 +1582,8 @@
                   (set! pending
                     (cons (cons (apply/context (find-macro binding) f e d) (+ d 1))
                           pending))]
+                [(eq? h 'define-values)
+                  (set! pending (cons (cons (define-values-begin f) d) pending))]
                 [(eq? h 'begin)
                   (syntax-check-list 'begin f)
                   (for-each register! (cdr f))
@@ -1602,6 +1629,59 @@
                       (environment)
                       0)))
           (reverse runtime))))
+    ;; define-values (R7RS 5.3.3; change: r7rs-small-alignment, design D5) is a definition
+    ;; form of both contexts, top level and body, so it is rewritten where definitions are
+    ;; discovered: into a `begin` of one hidden definition holding the values as a list,
+    ;; and one `define` per formal taking its element.  The values are collected by a
+    ;; lambda over the formals themselves, so a count mismatch is the ordinary arity
+    ;; error and the dotted and bare-identifier shapes need no case of their own.  The
+    ;; hidden name is a fresh identifier, so it can capture nothing; every generated
+    ;; reference is a base binding no source can shadow.  Memoized by form identity,
+    ;; because both register! and the pending loop rewrite the same form.
+    (define define-values-rewrites '())
+    (define (define-values-begin f)
+      (let ([old (assq f define-values-rewrites)])
+        (if old
+            (cdr old)
+            (let ([new (rewrite-define-values f)])
+              (set! define-values-rewrites (cons (cons f new) define-values-rewrites))
+              new))))
+    (define (rewrite-define-values f)
+      (form-size f 3 3 'define-values)
+      (let* ([formals (cadr f)]
+             [vars (let walk ([x formals])
+                     (cond
+                       [(null? x) '()]
+                       [(syntax-identifier? x) (list x)]
+                       [(and (pair? x) (syntax-identifier? (car x)))
+                         (cons (car x) (walk (cdr x)))]
+                       [else (error 'expand
+                                    "define-values: malformed formals"
+                                    (syntax-datum formals))]))]
+             [tmp (vector '%syntax-identifier-v2
+                          'define-values
+                          (new-key 'define-values)
+                          #f)])
+        (let check ([xs vars] [seen '()])
+          (unless (null? xs)
+            (when (member (syntax-key (car xs)) seen)
+              (error 'expand "define-values: duplicate formal" (syntax-name (car xs))))
+            (check (cdr xs) (cons (syntax-key (car xs)) seen))))
+        (cons (core-id 'begin)
+              (cons (list (core-id 'define)
+                          tmp
+                          (list (constructor-id 'call-with-values)
+                                (list (core-id 'lambda) '() (caddr f))
+                                (list (core-id 'lambda)
+                                      formals
+                                      (cons (constructor-id 'list) vars))))
+                    (let loop ([vs vars] [path tmp])
+                      (if (null? vs)
+                          '()
+                          (cons (list (core-id 'define)
+                                      (car vs)
+                                      (list (constructor-id 'car) path))
+                                (loop (cdr vs) (list (constructor-id 'cdr) path)))))))))
     (define (core-id name)
       (vector '%syntax-identifier-v2
               name
@@ -1612,9 +1692,9 @@
               name
               (list 'constructor name)
               (list name
-                    (if (eq? name 'cons) 'primitive 'runtime)
+                    (if (memq name '(cons car cdr)) 'primitive 'runtime)
                     (list 'builtin name)
-                    (if (eq? name 'cons)
+                    (if (memq name '(cons car cdr))
                         name
                         (string->symbol (mangle '(scheme base) name))))))
     (define (qq/context d level env)
@@ -1648,7 +1728,26 @@
           [(pair? d) (list (constructor-id 'cons)
                            (qq/context (car d) level env)
                            (qq/context (cdr d) level env))]
+          ;; A vector template is rebuilt from its elements only when one of them
+          ;; unquotes at this level (R7RS 4.2.8; change: r7rs-small-alignment, B8);
+          ;; otherwise it stays a literal, as it always was.
+          [(and (syntax-reader-vector? d) (qq-active? d level env))
+            (list (constructor-id 'list->vector)
+                  (qq/context (vector->list (vector-ref d 1)) level env))]
           [else (list (core-id 'quote) d)])))
+    ;; Does D unquote (or splice) at LEVEL -- would its quasiquote expansion be anything
+    ;; but a constant?
+    (define (qq-active? d level env)
+      (let ([h (and (pair? d) (head-name d env))])
+        (cond
+          [(and (memq h '(unquote unquote-splicing)) (pair? (cdr d)) (null? (cddr d)))
+            (or (= level 1) (qq-active? (cadr d) (- level 1) env))]
+          [(and (eq? h 'quasiquote) (pair? (cdr d)) (null? (cddr d)))
+            (qq-active? (cadr d) (+ level 1) env)]
+          [(pair? d) (or (qq-active? (car d) level env) (qq-active? (cdr d) level env))]
+          [(syntax-reader-vector? d)
+            (qq-active? (vector->list (vector-ref d 1)) level env)]
+          [else #f])))
     (define (expr f env depth)
       (when (> depth *macro-depth-limit*)
         (error 'expand "macro expansion did not terminate (depth limit exceeded)"))
@@ -1664,6 +1763,15 @@
               [(eq? h 'quote) (form-size f 2 2 'quote)
                               (list 'quote (syntax-datum (cadr f)))]
               [(eq? h '%advertised-features) (list 'quote *advertised-features*)]
+              ;; syntax-error (R7RS 4.3.3; change: r7rs-small-alignment, design D5) fails
+              ;; COMPILATION when it is expanded, so it has to be a form the expander
+              ;; recognizes: as a macro it would expand to something and fail only when run.
+              [(eq? h 'syntax-error)
+                (form-size f 2 #f 'syntax-error)
+                (let ([message (syntax-datum (cadr f))])
+                  (unless (string? message)
+                    (error 'expand "syntax-error: message must be a string" message))
+                  (apply error 'expand message (map syntax-datum (cddr f))))]
               [(eq? h 'define-record-type)
                 (check-record-type-form (syntax-datum f))
                 (cons 'define-record-type
@@ -1677,11 +1785,6 @@
                                                  (map (lambda (id) (lower-id id env))
                                                       (cdr field))))
                                          (cdr (cdddr f)))))))]
-              [(and (syntax-identifier? (car f))
-                    (eq? (syntax-name (car f)) 'define-values)
-                    (not binding)) (error 'expand
-                                          "define-values: unsupported binding shape"
-                                          (syntax-datum f))]
               [(eq? h 'lambda) (form-size f 3 #f 'lambda)
                                (let ([inner (bind-variables (formal-ids (cadr f)) env)])
                                  (cons 'lambda
@@ -1741,7 +1844,7 @@
                 (expr (qq/context (cadr f) 1 env) env depth)]
               [(memq h '(unquote unquote-splicing))
                 (error 'expand "unquote/unquote-splicing outside quasiquote" h)]
-              [(memq h '(define define-syntax syntax-rules))
+              [(memq h '(define define-syntax syntax-rules define-values))
                 (error 'expand "definition or transformer in expression position" h)]
               [(and binding
                     (eq? (cadr binding) 'primitive)

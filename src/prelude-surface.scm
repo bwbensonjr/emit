@@ -187,7 +187,7 @@
     ;; Neither needs exporting to be usable: a template that mentions one carries it
     ;; along in the compile-time interface under a unit-qualified keyword (change:
     ;; library-macro-export, design D3).
-    %guard-clauses %do-step))
+    %guard-clauses %do-step %let-values-tmp %let-values-apply))
 
 ;;; Builtin bindings visible through `(scheme base)`. These are separate from the
 ;;; prelude's runtime definitions: primitive bindings lower to integrated operations,
@@ -214,7 +214,7 @@
 (define *base-core-names*
   '(quote if lambda let letrec letrec* begin set! define define-syntax syntax-rules
     quasiquote unquote unquote-splicing let-syntax letrec-syntax define-record-type
-    include include-ci cond-expand))
+    define-values syntax-error include include-ci cond-expand))
 
 (define *base-auxiliary-names* '(else => ... _))
 
@@ -500,7 +500,7 @@
 (define *substrate-macros* '(and or let* cond when unless))
 
 ;;; Homed in (scheme base) because their templates call its procedures.  Exported.
-(define *base-macros* '(case guard parameterize do))
+(define *base-macros* '(case guard parameterize do let-values let*-values))
 
 ;;; Every derived form (scheme base) publishes, wherever it is homed.  Used by the
 ;;; resolver to tell "you used a macro you did not import" from "you used a name nothing

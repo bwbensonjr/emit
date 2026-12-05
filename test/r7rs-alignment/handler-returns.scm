@@ -1,0 +1,8 @@
+(import (scheme base) (scheme write))
+(define count 0)
+(write (guard (e (#t (list 'outer (error-object? e) (error-object-irritants e))))
+  (with-exception-handler (lambda (x) (set! count (+ count 1)) 'ignored)
+    (lambda () (+ 1 (raise 'an-error))))))
+(write count)
+(write (with-exception-handler (lambda (x) 10) (lambda () (+ 1 (raise-continuable 'c)))))
+(newline)

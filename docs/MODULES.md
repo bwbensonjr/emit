@@ -345,8 +345,9 @@ re-exports those same primitive identities, so importing both libraries is legal
 aliases still denote the same binding. First-class calls preserve the optional output port.
 
 Malformed local bindings, transformers, and `case-lambda` clauses report the offending syntax
-rather than a compiler-internal pair-access error. Dotted `define-values` remains unsupported
-and is reported by name. A rejected REPL form leaves earlier valid definitions usable.
+rather than a compiler-internal pair-access error. `define-values` accepts every R7RS formals
+shape, and malformed or duplicate formals are reported by name. A rejected REPL form leaves
+earlier valid definitions usable.
 
 ## Loading source files
 
@@ -1015,7 +1016,7 @@ executable half:
 
 | library | names | bound | notes |
 |---|---:|---:|---|
-| `(scheme base)` | 234 | 217 | 17 scheduled: values forms, `syntax-error`, binary I/O, `char-ready?`, UTF-8 |
+| `(scheme base)` | 234 | 220 | 14 scheduled: binary I/O, `char-ready?`, UTF-8 |
 | `(scheme case-lambda)` | 1 | 1 | |
 | `(scheme char)` | 22 | 22 | plus the extension `char-general-category` |
 | `(scheme complex)` | 6 | 0 | deliberate (#27) |
@@ -1061,6 +1062,11 @@ carried by the change.
 | B11 | A datum comment that leaves no datum before a dot, or stands in place of the dot, is a read error: `(#;a . b)`, `(a #;. b)`. `(1 . #;2 3)` still reads as `(1 . 3)` |
 | B12 | `write` bars every symbol R7RS would read as a number or not as an identifier: `\|+i\|`, `\|-i\|`, `\|+inf.0\|`, `\|2\|` |
 | B13 | Exponent-form flonums print canonically: `1.0e-323`, `1.5e-7`, `1.0e300` ([PRIMITIVES.md](PRIMITIVES.md#the-numeric-primitives-change-numeric-conformance)) |
+| B6 | `let-values` and `let*-values` are `(scheme base)` macros, and `define-values` accepts all five formals shapes at top level, in bodies, and in library bodies, with a value-count check |
+| B7 | `define-record-type` is valid in a body; each evaluation of the body creates a distinct type |
+| B8 | A vector quasiquote template honors `unquote` and `unquote-splicing` |
+| B9 | `syntax-rules` takes a custom ellipsis identifier, matched by identity, so a macro-introduced one works |
+| B10 | A handler that returns from `raise` raises a secondary error in its own dynamic environment, catchable by an outer `guard` |
 | B14 | The three forms #228 fixed are no longer excluded |
 
 ### Known limitation, not a deviation

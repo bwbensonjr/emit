@@ -1,0 +1,8 @@
+(import (scheme base) (scheme write))
+(define (square x) (* x x))
+(write `#(10 5 ,(square 2) ,@(map square '(4 3)) 8))
+(write `#(a b))
+(write `(1 #(x ,(+ 1 1))))
+(write `#(,@'()))
+(write (let ((x 3)) ``#(,,x)))
+(newline)

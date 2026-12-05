@@ -428,12 +428,6 @@
 (define (parse-program sexp) (parse-expr sexp))
 
 (define (parse-expr e)
-  (when (and (pair? e) (eq? (car e) 'define-values))
-    (error 'parse
-           (if (and (pair? (cdr e)) (not (list? (cadr e))))
-               "define-values: dotted binding lists are not supported"
-               "define-values: not supported")
-           e))
   (cond
     [(and (integer? e) (exact? e)) `(const ,e)]
     [(boolean? e) `(const ,e)]
@@ -507,7 +501,10 @@
   (list (car b) (parse-expr (cadr b))))
 
 (define (parse-body body) ; non-empty list of source forms -> one core expr
-  (if (and (pair? body) (define-form? (car body)))
+  ;; A body may open with define-record-type as well as define (R7RS 5.5; change:
+  ;; r7rs-small-alignment, B7): build-body already lowers both, but only a leading
+  ;; `define` used to route a body there, so a local record type was parsed as a call.
+  (if (and (pair? body) (or (define-form? (car body)) (record-type-form? (car body))))
       (parse-expr (build-body body)) ; leading internal defines -> letrec/let+set!
       (let loop ([es (map parse-expr body)])
         (cond

@@ -101,7 +101,7 @@ check_value qualified-source-name '(1 99)'
 check_value qualified-library-name '((1 99) 99 99)'
 check_value primitive-source-shadow '(42 99 66 7 (8) 6)'
 check_value primitive-library-shadow '((42 88) 88)'
-check_error unsupported-values 'define-values:.*(unsupported|not supported)'
+check_error malformed-values 'define-values: duplicate formal'
 check_error malformed-syntax 'letrec-syntax|syntax-rules'
 check_error malformed-case-lambda 'case-lambda'
 check_error hidden-primitive 'unbound variable.*car'
@@ -109,7 +109,7 @@ check_error hidden-core 'unbound variable.*if'
 check_error imported-assignment '(assign|set!).*import|import.*(assign|set!)'
 check_error hidden-imported-macro 'unbound variable.*scope.owner:private'
 check_library_error malformed-syntax 'letrec-syntax|syntax-rules'
-check_library_error unsupported-values 'define-values:.*(unsupported|not supported)'
+check_library_error malformed-values 'define-values: duplicate formal'
 check_library_error malformed-case-lambda 'case-lambda'
 check_library_error hidden-primitive 'unbound variable.*car'
 
@@ -162,13 +162,13 @@ if [ "$HOST" != chez ]; then
   done
   say "run emit repl -> frontend recovery [malformed syntax then valid input]"
   printf '%s\n' '(define retained 7)' '(letrec-syntax ((m)) (m))' \
-    '(define-values (x y . z) (values 1 2 3 4))' \
+    '(define-values (x 1) (values 1 2))' \
     '(begin (define leaked 9) (define-syntax escaped (syntax-rules () ((_) 9))) (letrec-syntax ((m)) (m)))' \
     '(+ leaked 1)' '(escaped)' '(+ retained 1)' '(+ 1 2)' \
     | "$EMIT" repl >"$TMP/repl.out" 2>"$TMP/repl.err"
   [ "$(awk 'NF {last=$0} END {print last}' "$TMP/repl.out")" = 3 ]
   grep -qE 'letrec-syntax|syntax-rules' "$TMP/repl.err"
-  grep -q 'define-values' "$TMP/repl.err"
+  grep -q 'define-values: malformed formals' "$TMP/repl.err"
   grep -q 'unbound variable.*leaked' "$TMP/repl.err"
   grep -q 'unbound variable.*escaped' "$TMP/repl.err"
   grep -qx 8 "$TMP/repl.out"

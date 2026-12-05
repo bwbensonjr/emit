@@ -101,6 +101,8 @@
     make-parameter
     with-parameters
     parameterize
+    let-values
+    let*-values
     list->vector
     vector
     list->bytevector
@@ -254,6 +256,8 @@
     let-syntax
     letrec-syntax
     define-record-type
+    define-values
+    syntax-error
     include
     include-ci
     cond-expand
@@ -363,7 +367,7 @@
     (define (call-with-current-continuation f) (let ((saved-winds *winds*)) (cdr (%run-guarded (lambda () (let ((id (%escape-frame))) (f (lambda vs (if (%escape-live? id) (begin (%unwind-to saved-winds) (%escape-to id (apply values vs))) #f) (error (quote call/cc) "continuation invoked outside its extent")))))))))
     (define (call/cc f) (call-with-current-continuation f))
     (define (with-exception-handler handler thunk) (let ((saved *handlers*)) (dynamic-wind (lambda () (set! *handlers* (cons handler saved))) thunk (lambda () (set! *handlers* saved)))))
-    (define (raise obj) (if (null? *handlers*) (%raise obj) (let ((h (car *handlers*)) (saved *handlers*)) (set! *handlers* (cdr *handlers*)) (h obj) (set! *handlers* saved) (%raise obj))))
+    (define (raise obj) (if (null? *handlers*) (%raise obj) (let ((h (car *handlers*)) (saved *handlers*)) (set! *handlers* (cdr *handlers*)) (h obj) (if (null? *handlers*) (begin (set! *handlers* saved) (%raise obj)) (error "handler returned from non-continuable raise" obj)))))
     (define (raise-continuable obj) (if (null? *handlers*) (%raise obj) (let ((handler (car *handlers*)) (saved *handlers*)) (dynamic-wind (lambda () (set! *handlers* (cdr saved))) (lambda () (handler obj)) (lambda () (set! *handlers* saved))))))
     (define (features) (list-copy (%advertised-features)))
     (define (error-object? x) (%error-object? x))
@@ -376,6 +380,10 @@
     (define (make-parameter init . conv) (let ((convert (if (null? conv) (lambda (x) x) (car conv))) (cell (%make-vector 1 0))) (%vector-set! cell 0 ((if (null? conv) (lambda (x) x) (car conv)) init)) (lambda args (if (null? args) (%vector-ref cell 0) (if (null? (cdr args)) (%vector-set! cell 0 (convert (car args))) (%vector-set! cell 0 (car args)))))))
     (define (with-parameters params vals thunk) (let ((olds (map (lambda (p) (p)) params))) (dynamic-wind (lambda () (for-each (lambda (p v) (p v)) params vals)) thunk (lambda () (for-each (lambda (p v) (p v #f)) params olds)))))
     (define-syntax parameterize (syntax-rules () ((_ ((p v) ...) body ...) (with-parameters (list p ...) (list v ...) (lambda () body ...)))))
+    (define-syntax let-values (syntax-rules () ((_ () body0 body ...) (let () body0 body ...)) ((_ (binding ...) body0 body ...) (%let-values-tmp (binding ...) () (let () body0 body ...)))))
+    (define-syntax %let-values-tmp (syntax-rules () ((_ () ((formals tmp init) ...) body) (let ((tmp (call-with-values (lambda () init) list)) ...) (%let-values-apply ((formals tmp) ...) body))) ((_ ((formals init) . rest) (acc ...) body) (%let-values-tmp rest (acc ... (formals tmp init)) body))))
+    (define-syntax %let-values-apply (syntax-rules () ((_ () body) body) ((_ ((formals tmp) . rest) body) (apply (lambda formals (%let-values-apply rest body)) tmp))))
+    (define-syntax let*-values (syntax-rules () ((_ () body0 body ...) (let () body0 body ...)) ((_ ((formals init) . rest) body0 body ...) (call-with-values (lambda () init) (lambda formals (let*-values rest body0 body ...))))))
     (define (list->vector xs) (let ((v (make-vector (length xs) 0))) (let loop ((xs xs) (i 0)) (if (null? xs) v (begin (vector-set! v i (car xs)) (loop (cdr xs) (+ i 1)))))))
     (define (vector . xs) (list->vector xs))
     (define (list->bytevector bs) (let ((bv (make-bytevector (length bs) 0))) (let loop ((bs bs) (i 0)) (if (null? bs) bv (begin (bytevector-u8-set! bv i (car bs)) (loop (cdr bs) (+ i 1)))))))
