@@ -8,6 +8,7 @@ parameter objects (`make-parameter` / `parameterize`); the single dynamic handle
 `guard` and `raise` share with them; and the deviations from R7RS that escape-only
 continuations entail.
 ## Requirements
+
 ### Requirement: Escape continuations via call-with-current-continuation
 
 The language SHALL provide `call-with-current-continuation` and its abbreviation `call/cc`, taking a
@@ -103,18 +104,12 @@ captured outside the `dynamic-wind`, and a `raise` that is not handled within `t
 
 ### Requirement: Parameter objects and parameterize
 
-The language SHALL provide `make-parameter`, returning a **parameter object**: a procedure that,
-called with zero arguments, returns the parameter's current value. `make-parameter` SHALL accept an
-optional **converter** procedure, applied to the initial value and to every value subsequently bound.
-
-The language SHALL provide `parameterize`, binding one or more parameter objects to new values for
-the dynamic extent of its body and restoring the previous values on exit. Restoration SHALL occur on
-**every** exit, including an escape and an unhandled raise, on the same terms as `dynamic-wind`.
-
-The procedure `parameterize` expands into SHALL be `with-parameters`, taking a list of parameter
-objects, a list of values, and a thunk — a declared **extension** of `(scheme base)` (R7RS has no name
-for it), so `parameterize` mentions only public names and the restoration logic lives in exactly one
-place.
+`make-parameter` SHALL return a parameter object, a procedure whose zero-argument call returns its
+current value, and SHALL accept an optional converter applied to the initial value and to every
+bound value. `parameterize` SHALL bind parameters for the dynamic extent of its body and restore
+them on every exit, including an escape or a raise, as `dynamic-wind` does. It SHALL expand to the
+extension `with-parameters`, exported by `(emit base)`, and SHALL work in code that imports only
+`(scheme base)`.
 
 #### Scenario: A parameter returns its value when called
 
@@ -152,6 +147,11 @@ place.
   thunk
 - **THEN** the parameters hold those values for the thunk's dynamic extent and are restored on exit,
   identically to `parameterize`
+
+#### Scenario: parameterize works under a standard-only import
+
+- **WHEN** a program declares only `(import (scheme base))` and evaluates `(let ((p (make-parameter 1))) (parameterize ((p 2)) (p)))`
+- **THEN** the result is `2`, and `with-parameters` is unbound in that program
 
 ### Requirement: with-exception-handler is a named, public procedure
 
@@ -352,3 +352,26 @@ again.
 - **WHEN** a `dynamic-wind` sits between a raise and an inner non-matching `guard`, with an outer
   `guard` that matches, and the `after` thunk records each run
 - **THEN** the `after` thunk has run exactly once by the time the outer clause is evaluated
+
+### Requirement: Returning from a handler for raise raises a secondary exception
+
+When a handler installed by `with-exception-handler` returns from a call caused by
+`(raise obj)`, a secondary exception SHALL be raised in the handler's dynamic environment, the
+environment in effect when the handler was installed. An enclosing `guard` or outer handler SHALL be
+able to catch it. The process SHALL NOT trap unless no outer handler exists.
+`raise-continuable` SHALL be unaffected.
+
+#### Scenario: An outer guard catches the secondary exception
+
+- **WHEN** a program evaluates `(guard (e (#t 'outer)) (with-exception-handler (lambda (x) 'ignored) (lambda () (+ 1 (raise 'an-error)))))`
+- **THEN** the result is `outer`, and the handler ran exactly once
+
+#### Scenario: The handler's side effects are visible
+
+- **WHEN** the handler sets a flag before returning, as in the R7RS suite's `test-exception-handler-2`
+- **THEN** the flag is set and the outer `guard` result is returned
+
+#### Scenario: No outer handler aborts as before
+
+- **WHEN** a handler returns from a `raise` with no enclosing `guard` or handler in a standalone program
+- **THEN** the program terminates with a nonzero exit status and a diagnostic
