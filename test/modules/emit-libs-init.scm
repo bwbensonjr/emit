@@ -5,6 +5,7 @@
 ;;; library that cannot initialize is merely *registered* alongside them.
 ((library (emit internal) (source "../../lib/emit/internal.sld"))
  (library (scheme base)   (source "../../lib/scheme/base.sld"))
+ (library (emit base)   (source "../../lib/emit/base.sld"))
  (library (init-count)    (source "init-count.sld"))
  (library (init-outer)    (source "init-outer.sld"))
  (library (init-raise)    (source "init-raise.sld"))

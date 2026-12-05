@@ -309,6 +309,7 @@ EOF
 cat > "$TMP/chain/emit-libs.scm" <<EOF
 ((library (emit internal) (source "$PWD/lib/emit/internal.sld"))
  (library (scheme base)   (source "$PWD/lib/scheme/base.sld"))
+ (library (emit base)   (source "$PWD/lib/emit/base.sld"))
  (library (chain b) (source "$TMP/chain/b.sld") (artifacts "$TMP/chain/art"))
  (library (chain a) (source "$TMP/chain/a.sld") (artifacts "$TMP/chain/art")))
 EOF

@@ -5,6 +5,7 @@
 ;;; manifest-search-path).
 ((library (emit internal) (source "../../lib/emit/internal.sld"))
  (library (scheme base)   (source "../../lib/scheme/base.sld"))
+ (library (emit base)   (source "../../lib/emit/base.sld"))
  (library (cmdlib)      (source "cmdlib.sld"))
  (library (reclib)      (source "reclib.sld"))
  (library (tlsetlib)    (source "tlsetlib.sld")))

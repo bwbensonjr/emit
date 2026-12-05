@@ -21,6 +21,7 @@ write_manifest () { # <manifest-path> <artifact-directory>
   cat > "$manifest" <<EOF
 ((library (emit internal) (source "$PWD/lib/emit/internal.sld") (artifacts "$artifacts"))
  (library (scheme base) (source "$PWD/lib/scheme/base.sld") (artifacts "$artifacts"))
+ (library (emit base) (source "$PWD/lib/emit/base.sld") (artifacts "$artifacts"))
  (library (scheme cxr) (source "$PWD/lib/scheme/cxr.sld") (artifacts "$artifacts"))
  (library (scheme case-lambda) (source "$PWD/lib/scheme/case-lambda.sld") (artifacts "$artifacts"))
  (library (composition internal definitions) (source "$PWD/test/library-composition/internal-definitions.sld") (artifacts "$artifacts"))

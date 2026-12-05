@@ -101,9 +101,9 @@ and the classified reference suites. B-numbers refer to `audit.md`.
 
 ## 7. Integration
 
-- [ ] 7.1 Run `bash tools/r7rs-surface-probe.sh`. Verify every §7.3 name is bound in its R7RS library or is a ledger deviation, and that no `(scheme ...)` library exports an extension.
-- [ ] 7.2 Run `bash test/r7rs-suite-tests.sh` and turn on the `unimplemented` rejection added in task 1.5. Verify the suite exits 0 and every remaining exclusion is `deliberate:*`, `issue-NN` (open), or `blocked-by` one of those.
-- [ ] 7.3 Run `bash tools/test.sh reference` once for the release. Verify it passes.
+- [x] 7.1 Run `bash tools/r7rs-surface-probe.sh`. Verify every §7.3 name is bound in its R7RS library or is a ledger deviation, and that no `(scheme ...)` library exports an extension.
+- [x] 7.2 Run `bash test/r7rs-suite-tests.sh` and turn on the `unimplemented` rejection added in task 1.5. Verify the suite exits 0 and every remaining exclusion is `deliberate:*`, `issue-NN` (open), or `blocked-by` one of those.
+- [x] 7.3 Run `bash tools/test.sh reference` once for the release. Verify it passes.
 - [ ] 7.4 Release bump: set `VERSION` to the next minor (0.18.0, or the next minor if `main` has moved), and rename `## Unreleased` to its `## X.Y.Z` heading with the **BREAKING** subsection first. Rebase onto `main` and re-run `bash tools/test.sh full` if it moved. Verify `bash tools/release-handoff.sh preflight` passes with an advancing bump, and that the pull request body closes #33 and #228 with `Fixes #33` and `Fixes #228`.
 
 ## Workflow follow-up

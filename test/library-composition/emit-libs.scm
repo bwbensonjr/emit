@@ -1,5 +1,6 @@
 ((library (emit internal) (source "../../lib/emit/internal.sld"))
  (library (scheme base) (source "../../lib/scheme/base.sld"))
+ (library (emit base) (source "../../lib/emit/base.sld"))
  (library (scheme cxr) (source "../../lib/scheme/cxr.sld"))
  (library (scheme case-lambda) (source "../../lib/scheme/case-lambda.sld"))
  (library (composition runtime owner) (source "runtime-owner.sld"))
