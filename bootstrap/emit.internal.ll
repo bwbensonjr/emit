@@ -123,6 +123,10 @@ declare i64 @rt_newline()
 declare i64 @rt_eof_object()
 declare i64 @rt_eof_object_p(i64)
 declare i64 @rt_read_file(i64)
+declare i64 @rt_read_file_bytes(i64)
+declare i64 @rt_write_file_bytes(i64, i64, i64)
+declare i64 @rt_string_to_utf8(i64)
+declare i64 @rt_utf8_to_string(i64)
 declare i64 @rt_port_open_output_file(i64)
 declare i64 @rt_port_open_output_string()
 declare i64 @rt_port_get_output_string(i64)
@@ -330,6 +334,7 @@ declare {i64, i1} @llvm.smul.with.overflow.i64(i64, i64)
 @"emit.internal:%port-rtd-cell" = global i64 0
 @"emit.internal:%port-rtd" = global i64 0
 @"emit.internal:%make-port" = global i64 0
+@"emit.internal:%make-binary-port" = global i64 0
 @"emit.internal:%port-buf" = global i64 0
 define fastcc i64 @"emit.internal:code:list"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
@@ -10561,28 +10566,54 @@ argok1940:
   %t5740 = inttoptr i64 %t5739 to ptr
   %t5741 = load i64, ptr %t5740
   %t5742 = inttoptr i64 %t5741 to ptr
-  %t5743 = call fastcc i64%t5742(i64 %t5738, i64 7, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %t5737, i64 0, ptr null)
+  %t5743 = call fastcc i64%t5742(i64 %t5738, i64 8, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %t5737, i64 1, ptr null)
   %t5744 = call i64 @rt_make_record(i64 %t5725, i64 %t5743)
   ret i64 %t5744
 }
 
-define fastcc i64 @"emit.internal:code:%port-buf"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
+define fastcc i64 @"emit.internal:code:%make-binary-port"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
-  %t5749 = icmp eq i64 %argc, 1
+  %t5749 = icmp eq i64 %argc, 4
   br i1 %t5749, label %argok1942, label %arityerr1941
 arityerr1941:
-  call void @rt_arity_error(i64 1, i64 %argc)
+  call void @rt_arity_error(i64 4, i64 %argc)
   unreachable
 argok1942:
-  %t5750 = call i64 @rt_record_ref(i64 %a0, i64 16)
-  %t5751 = icmp ne i64 %t5750, 1
-  br i1 %t5751, label %then1943, label %else1944
-then1943:
-  ret i64 %t5750
-else1944:
-  %t5752 = call i64 @rt_read_all_stdin()
-  %t5753 = call i64 @rt_record_set(i64 %a0, i64 16, i64 %t5752)
-  ret i64 %t5752
+  %t5750 = load i64, ptr @"emit.internal:%port-rtd"
+  call void @rt_check_callable(i64 %t5750)
+  %t5751 = and i64 %t5750, -8
+  %t5752 = inttoptr i64 %t5751 to ptr
+  %t5753 = load i64, ptr %t5752
+  %t5754 = inttoptr i64 %t5753 to ptr
+  %t5755 = call fastcc i64%t5754(i64 %t5750, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t5756 = load i64, ptr @"emit.internal:list"
+  call void @rt_check_callable(i64 %t5756)
+  %t5757 = and i64 %t5756, -8
+  %t5758 = inttoptr i64 %t5757 to ptr
+  %t5759 = load i64, ptr %t5758
+  %t5760 = inttoptr i64 %t5759 to ptr
+  %t5761 = call fastcc i64%t5760(i64 %t5756, i64 8, i64 1, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 1, i64 1, i64 257, ptr null)
+  %t5762 = call i64 @rt_make_record(i64 %t5755, i64 %t5761)
+  ret i64 %t5762
+}
+
+define fastcc i64 @"emit.internal:code:%port-buf"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
+entry:
+  %t5767 = icmp eq i64 %argc, 1
+  br i1 %t5767, label %argok1944, label %arityerr1943
+arityerr1943:
+  call void @rt_arity_error(i64 1, i64 %argc)
+  unreachable
+argok1944:
+  %t5768 = call i64 @rt_record_ref(i64 %a0, i64 16)
+  %t5769 = icmp ne i64 %t5768, 1
+  br i1 %t5769, label %then1945, label %else1946
+then1945:
+  ret i64 %t5768
+else1946:
+  %t5770 = call i64 @rt_read_all_stdin()
+  %t5771 = call i64 @rt_record_set(i64 %a0, i64 16, i64 %t5770)
+  ret i64 %t5770
 }
 
 define i64 @"emit.internal:__init_1"() {
@@ -11705,12 +11736,23 @@ entry:
 
 define i64 @"emit.internal:__init_103"() {
 entry:
-  %t5754 = call ptr @rt_alloc_words(i64 1)
-  %t5755 = ptrtoint ptr %t5754 to i64
-  store i64 ptrtoint (ptr @"emit.internal:code:%port-buf" to i64), ptr %t5754
-  %t5756 = or i64 %t5755, 4
-  %t5757 = call i64 @rt_root(i64 %t5756)
-  store i64 %t5757, ptr @"emit.internal:%port-buf"
+  %t5763 = call ptr @rt_alloc_words(i64 1)
+  %t5764 = ptrtoint ptr %t5763 to i64
+  store i64 ptrtoint (ptr @"emit.internal:code:%make-binary-port" to i64), ptr %t5763
+  %t5765 = or i64 %t5764, 4
+  %t5766 = call i64 @rt_root(i64 %t5765)
+  store i64 %t5766, ptr @"emit.internal:%make-binary-port"
+  ret i64 17
+}
+
+define i64 @"emit.internal:__init_104"() {
+entry:
+  %t5772 = call ptr @rt_alloc_words(i64 1)
+  %t5773 = ptrtoint ptr %t5772 to i64
+  store i64 ptrtoint (ptr @"emit.internal:code:%port-buf" to i64), ptr %t5772
+  %t5774 = or i64 %t5773, 4
+  %t5775 = call i64 @rt_root(i64 %t5774)
+  store i64 %t5775, ptr @"emit.internal:%port-buf"
   ret i64 17
 }
 
@@ -11826,6 +11868,7 @@ run:
   call i64 @"emit.internal:__init_101"()
   call i64 @"emit.internal:__init_102"()
   call i64 @"emit.internal:__init_103"()
+  call i64 @"emit.internal:__init_104"()
   ret i64 2
 }
 define internal i64 @__apply0(i64 %clos) {
