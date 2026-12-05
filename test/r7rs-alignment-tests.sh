@@ -120,8 +120,9 @@ if [ "$#" -eq 0 ]; then
   # the next prompt form sees (design D9).
   printf '%s\n' '(import (scheme eval) (scheme repl))' \
     "(eval '(define w 9) (interaction-environment))" 'w' \
-    | ( cd "$TMP" && "$EMIT" repl ) > "$TMP/repl-eval.out" 2>&1 || true
-  check_extra "eval defines a prompt-visible name (repl)" "$TMP/repl-eval.out" "9"
+    | ( cd "$TMP" && "$EMIT" repl "${COMMON[@]}" ) > "$TMP/repl-eval.out" 2>&1 || true
+  # Match the prompt and the value together: a bare digit can match a path in a message.
+  check_extra "eval defines a prompt-visible name (repl)" "$TMP/repl-eval.out" "> 9"
   # A standalone executable never carries the compiler: build the r5rs aggregate case
   # (which builds because it references no eval-family binding) and look for the host's
   # compile hook and for a message only the compiler core contains.
