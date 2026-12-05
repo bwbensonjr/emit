@@ -949,6 +949,28 @@ val rt_command_line(void) {
   return out;
 }
 
+/* The R7RS Appendix B platform identifiers of the machine this runtime was compiled
+ * for (change: r7rs-small-alignment, design D12): `posix`, the operating system, and
+ * the architecture.  A standalone executable reports its own target; Emit has no
+ * cross-compilation, so the compiler's cond-expand, which asks its own runtime, agrees. */
+val rt_platform_features(void) {
+  val out = NIL_V;
+#if defined(__x86_64__)
+  out = rt_cons(rt_intern("x86-64"), out);
+#elif defined(__aarch64__) || defined(__arm64__)
+  out = rt_cons(rt_intern("aarch64"), out);
+#endif
+#if defined(__APPLE__)
+  out = rt_cons(rt_intern("darwin"), out);
+#elif defined(__linux__)
+  out = rt_cons(rt_intern("linux"), out);
+#endif
+#if defined(__unix__) || defined(__APPLE__)
+  out = rt_cons(rt_intern("posix"), out);
+#endif
+  return out;
+}
+
 val rt_get_environment_variable(val name) {
   CHECK_TAG("get-environment-variable", name, is_string, "a string");
   const char *value = getenv(str_bytes(name));

@@ -511,7 +511,7 @@
                         (import-spec-library spec)))
                (if (import-set-spec? spec) (import-set-table spec table) table)))]
          [initial (if (and *repl-implicit-base?* (not explicit-base?))
-                      (list (resolve (quote (scheme base))))
+                      (map resolve *implicit-libraries*)
                       (quote ()))])
     (let loop ([remaining declarations] [views initial])
       (if (null? remaining)
@@ -972,9 +972,7 @@
 ;; (host sets EMIT_NO_PRELUDE, read by %no-prelude?) the prelude is not implied, exactly
 ;; as the driver's with-scheme-base gates on prelude?.
 (define (run-with-scheme-base imports)
-  (if (or (%no-prelude?) (member (quote (scheme base)) imports))
-      imports
-      (append imports (list (quote (scheme base))))))
+  (if (%no-prelude?) imports (with-implicit-libraries imports)))
 
 ;; Transitive import closure of ROOTS over *repl-lib-imports*, in dependency
 ;; (topological) order -- deepest dependency first, each once.  Same DFS post-order as

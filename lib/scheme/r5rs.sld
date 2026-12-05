@@ -37,6 +37,7 @@
     with-output-to-file write write-char zero?)
   (import
     (scheme base)
+    (only (emit base) exact->inexact inexact->exact)
     (scheme char)
     (scheme cxr)
     (scheme eval)

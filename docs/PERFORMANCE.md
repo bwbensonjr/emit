@@ -43,6 +43,7 @@ speed items in this list.
 | [P26](#p26--an-explicit-port-costs-every-textual-input-call-a-rest-list) | An explicit port costs every textual input call a rest list | speed | low | med | — | ☐ |
 | [P27](#p27--a-call-with-more-than-eight-arguments-to-a-library-procedure-allocates) | A call with more than eight arguments to a library procedure allocates | speed | low | med | — | ☐ |
 | [P28](#p28--compile-time-grows-faster-than-linearly-with-the-size-of-one-body) | Compile time grows faster than linearly with the size of one body | speed | med | ? | — | ☐ |
+| [P29](#p29--hello-world-grew-24-across-r7rs-small-alignment) | Hello-world grew 2.4% across `r7rs-small-alignment` | size | low | low | — | ☐ |
 
 Legend — **Value**: benefit if fixed. **Cost**: rough implementation effort/risk. These are
 estimates to aid sequencing, not commitments.
@@ -2670,6 +2671,35 @@ If it is LLVM on one huge function, the remedy is outlining large bodies.
 
 **Value:** med. Large generated or test bodies are common in real programs, and it makes the
 SRFI 152 upstream acceptance suite expensive. **Cost:** unknown until the cause is found.
+
+---
+
+## P29 — Hello-world grew 2.4% across `r7rs-small-alignment`
+
+**Status:** ☐ open (recorded by `r7rs-small-alignment`, whose design caps unexplained growth at 2%)
+
+**Symptom.** The `emit build` hello-world executable (`(display "hello, world") (newline)`, macOS
+arm64, LLVM 23.1.4) grew from **37,112** to **38,000** bytes (+888, +2.4%) over the change. Measured
+after each phase:
+
+| phase | bytes | delta | what reached the executable |
+|---|---:|---:|---|
+| before (0.17.0) | 37,112 | | |
+| 2 and 3 (syntax, reader, writer, raise) | 37,112 | 0 | nothing on the hello-world path |
+| 4 and 5 (binary ports, libraries) | 37,968 | +856 | the binary-port flag the textual output path now tests |
+| 6 (`(emit base)`, platform features) | 38,000 | +32 | the third baked member's initializer |
+
+**Cause.** Phase 4 gives the port record an eighth field marking a binary port, and the textual
+output procedures check it so that a character procedure on a binary port reports the port's
+kind. That check is on `display`'s path, so every executable that prints pays for it. The
+binary procedures themselves are pruned.
+
+**Possible fix.** Fold the textual/binary test into the existing open-and-kind check
+(`%check-output-port`), so the textual path makes one record read rather than two, or let the
+binary port record be a distinct record type so textual procedures never test the flag.
+
+**Value:** low. 888 bytes is under 3% of the smallest executable. **Cost:** low: a prelude change
+and one regeneration.
 
 ---
 

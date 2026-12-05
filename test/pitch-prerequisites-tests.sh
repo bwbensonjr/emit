@@ -22,7 +22,7 @@ got="$(EMIT_VERBOSITY=quiet EMIT_PITCH_TEST=present build/emit run \
 # direct fixture above.
 cat > "$TMP/dispatch.sld" <<'EOF'
 (define-library (pitch prerequisite dispatch)
-  (import (scheme base) (scheme case-lambda) (scheme char)
+  (import (scheme base) (scheme case-lambda) (scheme char) (emit char)
           (scheme process-context) (scheme write))
   (export choose folded category render library-command-line
           library-environment library-environments library-exit library-emergency-exit)
@@ -48,6 +48,7 @@ EOF
 cat > "$TMP/user-manifest.scm" <<EOF
 ((library (scheme case-lambda) (source "$PWD/lib/scheme/case-lambda.sld"))
  (library (scheme char) (source "$PWD/lib/scheme/char.sld"))
+ (library (emit char) (source "$PWD/lib/emit/char.sld"))
  (library (scheme process-context) (source "$PWD/lib/scheme/process-context.sld"))
  (library (scheme write) (source "$PWD/lib/scheme/write.sld"))
  (library (pitch prerequisite dispatch) (source "$TMP/dispatch.sld")))
@@ -58,7 +59,7 @@ ugot="$(EMIT_VERBOSITY=quiet EMIT_PITCH_TEST=present build/emit run \
   && ok "a user library re-exports the prerequisite behavior" \
   || { bad "user-library prerequisites => [$ugot]"; sed 's/^/         /' "$TMP/user.err"; }
 
-rgot="$(printf '%s\n' '(import (scheme base) (scheme char) (scheme write))' \
+rgot="$(printf '%s\n' '(import (scheme base) (scheme char) (emit char) (scheme write))' \
           '(list (string-foldcase "Straße") (char-general-category #\x2003) (let ((p (open-output-string))) (write-shared (list 1 2) p) (get-output-string p)))' \
           | EMIT_VERBOSITY=quiet build/emit repl 2>"$TMP/repl.err" \
           | awk 'NF{last=$0} END{print last}')"
@@ -67,9 +68,9 @@ rgot="$(printf '%s\n' '(import (scheme base) (scheme char) (scheme write))' \
 
 if printf '%s\n' '(char-general-category #\a)' \
      | EMIT_VERBOSITY=quiet build/emit run >"$TMP/unimported.out" 2>"$TMP/unimported.err"; then
-  bad "char-general-category was auto-imported without (scheme char)"
+  bad "char-general-category was auto-imported without (emit char)"
 elif grep -q 'unbound variable.*char-general-category' "$TMP/unimported.err"; then
-  ok "char-general-category remains outside auto-imported (scheme base)"
+  ok "char-general-category remains outside the implicit view, in (emit char)"
 else
   bad "missing-import diagnostic did not name char-general-category"
 fi
@@ -79,6 +80,7 @@ fi
 cat > "$TMP/build-manifest.scm" <<EOF
 ((library (scheme case-lambda) (source "$PWD/lib/scheme/case-lambda.sld"))
  (library (scheme char) (source "$PWD/lib/scheme/char.sld"))
+ (library (emit char) (source "$PWD/lib/emit/char.sld"))
  (library (scheme process-context) (source "$PWD/lib/scheme/process-context.sld"))
  (library (scheme write) (source "$PWD/lib/scheme/write.sld"))
  (program pitchcheck (source "$PWD/test/pitch-prerequisites-check.scm")

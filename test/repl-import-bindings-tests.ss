@@ -41,12 +41,16 @@
   (export-table-datum '(scheme base) '((map . "scheme.base:map")) '()
                       (make-ct-half '() '() '()
                                     (builtin-library-bindings '(scheme base)))))
+(define emit-base-table
+  (export-table-datum '(emit base) '((void . "emit.base:void")) '()
+                      (make-ct-half '() '() '()
+                                    (builtin-library-bindings '(emit base)))))
 (define a-table '((a) ((f . "a:f")) ()))
 (define b-table '((b) ((f . "b:f")) ()))
 (define alias-table '((alias) ((f . "a:f")) ()))
 
 (init-session "enabled")
-(set! *repl-libs* (list base-table a-table b-table alias-table))
+(set! *repl-libs* (list base-table emit-base-table a-table b-table alias-table))
 (check "startup imports base" (car (repl-autoimport "")) 'ok)
 (check "startup map is visible" (and (assq 'map (vector-ref *repl-env* 0)) #t) #t)
 (check "prefix replaces implicit base"
@@ -95,7 +99,7 @@
               '(((_) . (f)))
               '((f runtime (runtime "callable:f") callable:f)))) '() '("callable:f"))))
 (init-session "enabled")
-(set! *repl-libs* (list base-table callable-table syntax-table capture-table b-table))
+(set! *repl-libs* (list base-table emit-base-table callable-table syntax-table capture-table b-table))
 (check "kind test imports base" (car (repl-autoimport "")) 'ok)
 (check "procedure import succeeds" (car (repl-autoimport "(import (callable))")) 'ok)
 (check "procedure call metadata exists" (and (assq 'callable:f *repl-calls*) #t) #t)
@@ -146,7 +150,7 @@
 (check "failed expansion restores origin generation" *repl-syntax-n* syntax-generation)
 
 (init-session "enabled")
-(set! *repl-libs* (list base-table a-table b-table))
+(set! *repl-libs* (list base-table emit-base-table a-table b-table))
 (check "initial base installs" (car (repl-autoimport "")) 'ok)
 (check "first alternative installs" (car (repl-autoimport "(import (a))")) 'ok)
 (check "second alternative replaces it" (car (repl-autoimport "(import (b))")) 'ok)
@@ -158,7 +162,7 @@
        (assq 'car (repl-session-bindings)) #f)
 
 (init-session "enabled")
-(set! *repl-libs* (list base-table a-table))
+(set! *repl-libs* (list base-table emit-base-table a-table))
 (check "prefixed syntax view installs"
        (car (repl-autoimport "(import (prefix (scheme base) b:))")) 'ok)
 (check "prefixed definition is discovered"

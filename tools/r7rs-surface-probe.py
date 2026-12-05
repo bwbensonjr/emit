@@ -74,6 +74,46 @@ def r7rs_libraries(doc_path):
     return libs
 
 
+# Names a (scheme ...) library exports that section 7.3 does not assign to it, allowed
+# as ledgered deviations (change: r7rs-small-alignment, design D11).  Every other stray
+# export fails the check.
+ALLOWED_EXTRA = {"base": {"display", "write"}}
+
+
+def sld_exports(path):
+    """The external names a hand-written or generated .sld exports: every (export ...)
+    declaration, with (rename internal external) contributing its external name."""
+    text = open(path, encoding="utf-8").read()
+    text = re.sub(r";[^\n]*", "", text)
+    names = []
+    for m in re.finditer(r"\(export\b", text):
+        i, depth = m.end(), 1
+        while depth:
+            c = text[i]
+            depth += c == "("
+            depth -= c == ")"
+            i += 1
+        body = text[m.end():i - 1]
+        for r in re.finditer(r"\(rename\s+(\S+)\s+([^\s()]+)\s*\)", body):
+            names.append(r.group(2))
+        body = re.sub(r"\(rename\s+\S+\s+[^\s()]+\s*\)", " ", body)
+        names.extend(w for w in body.replace("(", " ").replace(")", " ").split())
+    return names
+
+
+def stray_exports(lib_root, libs):
+    """[(library, name)] for every export of lib_root/scheme/<library>.sld that R7RS-small
+    does not assign to that library and that ALLOWED_EXTRA does not allow."""
+    out = []
+    for lib, names in sorted(libs.items()):
+        path = os.path.join(lib_root, "scheme", lib + ".sld")
+        if not os.path.exists(path):
+            continue
+        allowed = set(names) | AUXILIARY | ALLOWED_EXTRA.get(lib, set())
+        out.extend((lib, n) for n in sld_exports(path) if n not in allowed)
+    return out
+
+
 def load_deviations(path):
     """Rows: library <TAB> name-or-* <TAB> status <TAB> note.  Returns a dict
     (library, name) -> status and the list of rows (for staleness)."""
@@ -131,11 +171,25 @@ def main():
     ap.add_argument("--library", action="append",
                     help="probe only this library (repeatable), e.g. base or cxr")
     ap.add_argument("-j", "--jobs", type=int, default=os.cpu_count() or 4)
+    ap.add_argument("--lib-root", default=os.path.join(REPO, "lib"),
+                    help="where the (scheme ...) .sld files are read for the export check")
+    ap.add_argument("--exports-only", action="store_true",
+                    help="run only the stray-export check, without probing names")
     args = ap.parse_args()
 
     if not os.access(args.emit, os.X_OK):
         sys.exit(f"r7rs-surface-probe: no emit binary at {args.emit} (run make)")
     libs = r7rs_libraries(DOC)
+    strays = stray_exports(args.lib_root, libs)
+    if args.exports_only:
+        for lib, name in strays:
+            print(f"[FAIL] (scheme {lib}) exports {name}, which R7RS-small does not assign"
+                  " to it", file=sys.stderr)
+        if strays:
+            say(f"r7rs-surface-probe: {len(strays)} stray export(s)")
+            return 1
+        say(f"r7rs-surface-probe: every (scheme ...) export is an R7RS name of its library")
+        return 0
     if args.library:
         unknown = [l for l in args.library if l not in libs]
         if unknown:
@@ -189,6 +243,8 @@ def main():
         elif (lib, name) not in used_rows:
             failures.append(f"{os.path.relpath(args.deviations, REPO)}:{n}: STALE -- (scheme {lib}) {name} [{status}] is now bound; delete the row")
 
+    failures.extend(f"(scheme {lib}) exports {name}, which R7RS-small does not assign to it"
+                    for lib, name in strays)
     secs = time.time() - t0
     if failures:
         say(f"r7rs-surface-probe: {len(failures)} problem(s)  [{secs:.0f}s]")

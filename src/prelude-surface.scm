@@ -198,21 +198,23 @@
 ;;; declaration explicit so `(only ...)` and the source/baked library interfaces agree.
 (define *base-primitive-names*
   '(cons + - * / = < > <= >= eq? eqv? quotient remainder modulo car cdr null? pair?
-    set-car! set-cdr! equal? not flonum? number? real? inexact? exact->inexact
-    inexact->exact write-char char->integer integer->char string-length string-ref
-    string->symbol symbol->string list->string string-set! vector-ref vector-set!
-    vector-length vector? bytevector-u8-ref bytevector-u8-set! bytevector-length
-    bytevector? symbol? string? char? procedure? boolean? integer? exact? substring
-    string=? make-string string-copy make-vector make-bytevector read-all-stdin display
-    write newline write-string eof-object eof-object? string-append apply))
+    set-car! set-cdr! equal? not number? real? inexact? write-char char->integer
+    integer->char string-length string-ref string->symbol symbol->string list->string
+    string-set! vector-ref vector-set! vector-length vector? bytevector-u8-ref
+    bytevector-u8-set! bytevector-length bytevector? symbol? string? char? procedure?
+    boolean? integer? exact? substring string=? make-string string-copy make-vector
+    make-bytevector display write newline write-string eof-object eof-object?
+    string-append apply))
 
 ;;; `(scheme write)` also exposes these same primitive bindings. Its other exports are
 ;;; runtime procedures defined by lib/scheme/write.sld.
 (define *write-primitive-names* '(display write))
 
-;;; Emit additions among the integrated primitives above; they keep their public base
-;;; binding, but are documented as extensions rather than R7RS names.
-(define *base-primitive-extension-names* '(flonum? read-all-stdin write-string))
+;;; The integrated primitives that are Emit extensions rather than R7RS names.  They
+;;; are exported by (emit base), not (scheme base) (change: r7rs-small-alignment,
+;;; design D11); the baked bodies of both members still see them as builtins.
+(define *emit-base-primitive-names*
+  '(flonum? exact->inexact inexact->exact read-all-stdin))
 
 (define *base-core-names*
   '(quote if lambda let letrec letrec* begin set! define define-syntax syntax-rules
@@ -234,6 +236,9 @@
     [(equal? library '(scheme write))
       (map (lambda (name) (list name 'primitive (list 'builtin 'primitive name) name))
            *write-primitive-names*)]
+    [(equal? library '(emit base))
+      (map (lambda (name) (list name 'primitive (list 'builtin 'primitive name) name))
+           *emit-base-primitive-names*)]
     [else '()]))
 
 ;;; The libraries this prelude is partitioned into, in DEPENDENCY ORDER -- a member is
@@ -277,6 +282,7 @@
   '(((emit internal) #t () "lib/emit/internal.sld")
     ((emit list) #f ((emit internal)) "lib/emit/list.sld")
     ((scheme base) #t ((emit internal)) "lib/scheme/base.sld")
+    ((emit base) #t ((emit internal) (scheme base)) "lib/emit/base.sld")
     ((scheme cxr) #f ((scheme base)) "lib/scheme/cxr.sld")
     ((scheme read) #f ((scheme base) (emit internal)) "lib/scheme/read.sld")
     ((scheme file) #f ((scheme base) (emit internal)) "lib/scheme/file.sld")
@@ -399,7 +405,7 @@
 ;;;    They are `private` HERE and only here: (scheme base) is the library that publishes
 ;;;    these names, and anything importing both members must not be offered two.
 (define *substrate-borrowed*
-  '(caar cadr cdar cddr length list reverse list->vector list->bytevector))
+  '(caar cadr cdar cddr length list reverse list->vector values call-with-values))
 
 ;;; Emit-specific list helpers: the compiler needs these in the baked substrate, while
 ;;; users opt in through (emit list), which re-exports the substrate's single definitions.
@@ -513,6 +519,36 @@
 ;;; already written (issue #55).
 (define *derived-form-macros* (append *substrate-macros* *base-macros*))
 
+;;; --- (emit base): the Emit extensions (change: r7rs-small-alignment, design D11) ----
+;;;
+;;; (scheme base) exports exactly its R7RS-small names; the twenty-eight extensions it used
+;;; to publish are exported by (emit base) instead, which the implicit default view adds
+;;; beside it.  Each is homed by one rule, so no stateful definition is duplicated:
+;;;
+;;;   - Reached from a (scheme base) definition: defined in the substrate, which base
+;;;     imports, and re-exported by (emit base).  `void` (the copy and fill procedures
+;;;     return it) and `list->bytevector` (`bytevector` is built on it).
+;;;   - The wind stack: `*winds*`, `%unwind-to`, `dynamic-wind`, and `unwind-all!` move
+;;;     down to the substrate together, so the stack has exactly one owner while (scheme
+;;;     base) re-exports `dynamic-wind`, its call/cc reads the stack through the import,
+;;;     and (emit base) re-exports `unwind-all!` for (scheme process-context)'s `exit`.
+;;;     None of them raises, which is what lets them live down there (design D10).
+;;;   - `with-parameters`, which `parameterize`'s template calls: stateless, so (scheme
+;;;     base) keeps a private copy for the template and (emit base) defines the public one.
+;;;   - Everything else: defined in (emit base) only, with private copies of the stateless
+;;;     reporting helpers the reader entry points need, as (scheme read) already has.
+(define *wind-substrate* '(*winds* %unwind-to))
+(define *emit-base-from-substrate* '(void list->bytevector unwind-all!))
+(define *emit-base-procs*
+  '(fold-left andmap memp list-head port-closed? make-hash-table make-eq-hash-table
+    hash-table? hash-table-ref/default hash-table-contains? hash-table-ref
+    hash-table-set! hash-table-delete! hash-table-size hash-table->alist hash-table-keys
+    hash-table-values read-from-string read-all-from-string read-all-from-string-ci))
+(define *emit-base-private*
+  '(%ht-initial-buckets %ht-load-factor %ht-count %ht-buckets %ht-identity?
+    %ht-set-count! %ht-set-buckets! %ht-hash %ht-key=? %ht-index %ht-assoc %ht-remove
+    %ht-grow! %ht-fold-buckets rd-all))
+
 (define *prelude-assignments*
   (append
     (prelude-assign* *substrate-macros* '((emit internal) ((scheme base) reexport)))
@@ -522,6 +558,13 @@
     (prelude-assign* *substrate-cxr* '((emit internal) (scheme cxr)))
     (prelude-assign* *cxr-depth4* '((scheme cxr)))
     (prelude-assign* *substrate-borrowed* '(((emit internal) private) (scheme base)))
+    (prelude-assign* *wind-substrate* '((emit internal)))
+    (prelude-assign* '(dynamic-wind) '((emit internal) ((scheme base) reexport)))
+    (prelude-assign* *emit-base-from-substrate*
+                     '((emit internal) ((emit base) reexport)))
+    (prelude-assign* '(with-parameters) '(((scheme base) private) (emit base)))
+    (prelude-assign* *emit-base-procs* '((emit base)))
+    (prelude-assign* *emit-base-private* '(((emit base) private)))
     (prelude-assign* *scheme-read-procs* '((scheme read)))
     (prelude-assign* *scheme-file-procs* '((scheme file)))
     (prelude-assign* '(load) '((scheme load)))
@@ -529,12 +572,14 @@
     (prelude-assign* *port-guards-shared-with-read*
                      '(((scheme base) private) ((scheme read) private)))
     (prelude-assign* *reader-report-shared-with-read*
-                     '(((scheme base) private) ((scheme read) private)))
+                     '(((scheme base) private) ((scheme read) private)
+                       ((emit base) private)))
     (prelude-assign* *kinded-raise-fold*
                      '(((scheme base) private) ((scheme read) private)
-                       ((scheme file) private)))
+                       ((scheme file) private) ((emit base) private)))
     (prelude-assign* *read-error-shared-with-read*
-                     '(((scheme base) private) ((scheme read) private)))
+                     '(((scheme base) private) ((scheme read) private)
+                       ((emit base) private)))
     (prelude-assign* *file-error-raiser* '(((scheme file) private)))))
 
 ;;; Prelude definitions that (scheme base) does NOT export because ANOTHER member of the
@@ -574,7 +619,16 @@
     %load-reraise
     ;; Emit-specific list helpers live in (emit internal) for compiler use and are
     ;; re-exported by the opt-in (emit list), not by (scheme base).
-    filter fold-right iota))
+    filter fold-right iota
+    ;; RELOCATED -> (emit base) (change: r7rs-small-alignment, design D11): the Emit
+    ;; extensions (scheme base) published before 0.18.0.  The four primitive extensions
+    ;; (flonum?, exact->inexact, inexact->exact, read-all-stdin) are not prelude
+    ;; definitions, so they move through *emit-base-primitive-names* instead.
+    void list->bytevector unwind-all! with-parameters fold-left andmap memp list-head
+    port-closed? make-hash-table make-eq-hash-table hash-table? hash-table-ref/default
+    hash-table-contains? hash-table-ref hash-table-set! hash-table-delete!
+    hash-table-size hash-table->alist hash-table-keys hash-table-values read-from-string
+    read-all-from-string read-all-from-string-ci))
 
 ;;; The library a HOME names, its marker (if any), and the two independent questions a
 ;;; home answers: does that library's BODY define the name, and does its EXPORT list

@@ -82,15 +82,18 @@ and the classified reference suites. B-numbers refer to `audit.md`.
 
 ## 6. Standard-library surface (BREAKING, regen barrier)
 
-- [ ] 6.1 Find which of the 28 base extensions are referenced by `(scheme base)` exports or derived-macro templates, starting with `with-parameters` from `parameterize`. Record the list in this task's commit message, and use it to home each name per design D11.
-- [ ] 6.2 Add the `(emit base)` partition member to `src/prelude-surface.scm`. Home the template-reachable extensions in `(emit internal)` and re-export them from `(emit base)`. Home the rest in `(emit base)`. Regenerate with `bash tools/gen-scheme-base.sh`. Verify `lib/scheme/base.sld` exports no non-R7RS name, that `(emit base)` exports all 28, and that the generator's rot checks pass.
-- [ ] 6.3 Write `lib/emit/char.sld` exporting `char-general-category`, and remove that name from `lib/scheme/char.sld`. Verify the `character-library` scenarios.
-- [ ] 6.4 Change the implicit default view in `src/core.ss` to `(scheme base)` plus `(emit base)`. An explicit `(scheme base)` import set replaces both, and `--no-prelude` omits both. Bake `(emit base)`. Verify the `module-system` implicit-view scenarios on the Chez driver, `emit run`, `emit build`, and the REPL, and the `dynamic-extent` scenario (`parameterize` under a standard-only import).
-- [ ] 6.5 Add the surface check that fails when any `(scheme ...)` library exports a name §7.3 does not assign to it, allow-listing only `display` and `write` in `(scheme base)` (a ledgered deviation, design D11). Verify with a fixture that adds a stray export.
-- [ ] 6.6 Migrate users: add `(import (emit base))` wherever a shipped library (`lib/emit`, `lib/srfi`), demo, test, or pinned package suite imports `(scheme base)` explicitly and uses an extension. Verify that `bash tools/test.sh full`, including the pinned package suites, passes.
-- [ ] 6.7 Add `full-unicode` and the runtime-reported platform identifiers to `features` and `cond-expand` (design D12). Verify the `features` scenarios on macOS and in CI on Linux.
-- [ ] 6.8 Run `make format`, `make regen`, then the full validation set and `bash tools/test.sh source`. Record executable size.
-- [ ] 6.9 Documentation:
+- [x] 6.1 Find which of the 28 base extensions are referenced by `(scheme base)` exports or derived-macro templates, starting with `with-parameters` from `parameterize`. Record the list in this task's commit message, and use it to home each name per design D11.
+  - As built: the extensions `(scheme base)` reaches are `with-parameters` (from the `parameterize` template), `void` and `list->bytevector` (bodies of base procedures), and `unwind-all!` (through the wind stack, from `exit` in `(scheme process-context)`). The wind substrate (`*winds*`, `%unwind-to`) is homed in `(emit internal)`.
+- [x] 6.2 Add the `(emit base)` partition member to `src/prelude-surface.scm`. Home the template-reachable extensions in `(emit internal)` and re-export them from `(emit base)`. Home the rest in `(emit base)`. Regenerate with `bash tools/gen-scheme-base.sh`. Verify `lib/scheme/base.sld` exports no non-R7RS name, that `(emit base)` exports all 28, and that the generator's rot checks pass.
+- [x] 6.3 Write `lib/emit/char.sld` exporting `char-general-category`, and remove that name from `lib/scheme/char.sld`. Verify the `character-library` scenarios.
+- [x] 6.4 Change the implicit default view in `src/core.ss` to `(scheme base)` plus `(emit base)`. An explicit `(scheme base)` import set replaces both, and `--no-prelude` omits both. Bake `(emit base)`. Verify the `module-system` implicit-view scenarios on the Chez driver, `emit run`, `emit build`, and the REPL, and the `dynamic-extent` scenario (`parameterize` under a standard-only import).
+- [x] 6.5 Add the surface check that fails when any `(scheme ...)` library exports a name §7.3 does not assign to it, allow-listing only `display` and `write` in `(scheme base)` (a ledgered deviation, design D11). Verify with a fixture that adds a stray export.
+- [x] 6.6 Migrate users: add `(import (emit base))` wherever a shipped library (`lib/emit`, `lib/srfi`), demo, test, or pinned package suite imports `(scheme base)` explicitly and uses an extension. Verify that `bash tools/test.sh full`, including the pinned package suites, passes.
+- [x] 6.7 Add `full-unicode` and the runtime-reported platform identifiers to `features` and `cond-expand` (design D12). Verify the `features` scenarios on macOS and in CI on Linux.
+  - As built: `rt_platform_features` reports `posix`, `darwin` or `linux`, and `x86-64` or `aarch64`. The Chez driver derives the same list from `machine-type`. Verified on macOS; Linux is verified by CI on the pull request.
+- [x] 6.8 Run `make format`, `make regen`, then the full validation set and `bash tools/test.sh source`. Record executable size.
+  - As built: pass B converged at fixed-point iteration 2 with three baked members. hello-world is 38,000 bytes (was 37,968 after phases 4 and 5, and 37,112 before the change), recorded as P29 in `docs/PERFORMANCE.md`. Full 80/80 (the last count fixture fixed and rerun alone), units 17/17, source passed.
+- [x] 6.9 Documentation:
   - `docs/MODULES.md`: replace the extension-tier text with the `(emit base)` and `(emit char)` libraries and the implicit-view rule.
   - `CHANGELOG.md`: a **BREAKING** subsection under `## Unreleased` listing the 29 moved names and the import that restores them.
 

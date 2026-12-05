@@ -193,9 +193,7 @@
 ;; arrangement of the declaration cannot move IR.
 (define (library-export-names lib)
   (let* ([prelude-exports (filter (lambda (n) (prelude-exports? lib n)) binding-names)]
-         [builtin-names (if (equal? lib '(scheme base))
-                            (map car (library-builtin-surface lib))
-                            '())])
+         [builtin-names (map car (library-builtin-surface lib))])
     (append prelude-exports
             (filter (lambda (n) (not (memq n binding-names))) builtin-names))))
 (define export-names (library-export-names '(scheme base)))
@@ -219,8 +217,8 @@
                              (equal? (caddr row) (list 'builtin (cadr row) (car row)))
                              (eq? (cadddr row) (car row)))))
                  surface)]
-       [bad-extensions (filter (lambda (n) (not (memq n *base-primitive-names*)))
-                               *base-primitive-extension-names*)]
+       [bad-extensions (filter (lambda (n) (memq n *base-primitive-names*))
+                               *emit-base-primitive-names*)]
        [bad-write-owner (filter (lambda (n) (not (memq n *base-primitive-names*)))
                                 *write-primitive-names*)]
        [write-duplicates
@@ -238,7 +236,8 @@
   (unless (null? raw) (die "raw primitive names cannot be exported" raw))
   (unless (null? malformed) (die "malformed builtin surface row" malformed))
   (unless (null? bad-extensions)
-    (die "primitive extension is not a declared base primitive" bad-extensions))
+    (die "(emit base) primitive extension is also a (scheme base) primitive"
+         bad-extensions))
   (unless (null? bad-write-owner)
     (die "(scheme write) primitive must alias a base builtin" bad-write-owner))
   (unless (null? write-duplicates)

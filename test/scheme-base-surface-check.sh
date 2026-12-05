@@ -82,11 +82,13 @@ decl_names '*write-primitive-names*'  > "$TMP/write-primitives"
 decl_names '*base-core-names*'        > "$TMP/core"
 decl_names '*base-auxiliary-names*'   > "$TMP/auxiliary"
 cat "$TMP/primitives" "$TMP/core" "$TMP/auxiliary" > "$TMP/builtins"
-decl_names '*base-primitive-extension-names*' > "$TMP/primitive-extensions"
-if grep -v -x -F -f "$TMP/primitives" "$TMP/primitive-extensions" >/dev/null; then
-  bad "primitive extension names must also be declared as base primitives"
+# The Emit primitive extensions are (emit base)'s, never (scheme base)'s (change:
+# r7rs-small-alignment, design D11).
+decl_names '*emit-base-primitive-names*' > "$TMP/emit-base-primitives"
+if grep -x -F -f "$TMP/primitives" "$TMP/emit-base-primitives" >/dev/null; then
+  bad "an (emit base) primitive extension is also declared as a (scheme base) primitive"
 else
-  ok "declared primitive extensions are part of the base primitive surface"
+  ok "the (emit base) primitive extensions are not (scheme base) primitives"
 fi
 
 # The primitive declaration must track the frontend's integrated bindings. This keeps
@@ -103,7 +105,7 @@ awk '
       s = substr(s, RSTART + RLENGTH - 1)
     }
   }' src/parse.ss | sort -u > "$TMP/integrable"
-cat "$TMP/primitives" "$TMP/write-primitives" | sort -u > "$TMP/all-library-primitives"
+cat "$TMP/primitives" "$TMP/write-primitives" "$TMP/emit-base-primitives" | sort -u > "$TMP/all-library-primitives"
 if diff -q "$TMP/integrable" "$TMP/all-library-primitives" >/dev/null 2>&1; then
   ok "declared primitive ownership matches src/parse.ss *integrable*"
 else

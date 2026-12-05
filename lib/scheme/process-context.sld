@@ -1,6 +1,6 @@
 ;;; process-context.sld -- ordinary R7RS-small process context library.
 (define-library (scheme process-context)
-  (import (scheme base))
+  (import (scheme base) (emit base))
   (export
     command-line exit emergency-exit get-environment-variable get-environment-variables)
   (begin

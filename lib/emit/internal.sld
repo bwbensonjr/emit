@@ -28,9 +28,15 @@
     fold-right
     cadddr
     iota
+    void
     %digit-in-radix
     %radix-digits
     %string->int
+    *winds*
+    %unwind-to
+    unwind-all!
+    dynamic-wind
+    list->bytevector
     rd-ws?
     rd-digit?
     rd-delim?
@@ -138,11 +144,18 @@
     (define (fold-right f acc xs) (if (null? xs) acc (f (car xs) (fold-right f acc (cdr xs)))))
     (define (cadddr x) (car (cdddr x)))
     (define (iota n) (let loop ((i 0) (acc (quote ()))) (if (= i n) (reverse acc) (loop (+ i 1) (cons i acc)))))
+    (define (void) (if #f #f))
     (define (%digit-in-radix c r) (let ((v (let ((k (char->integer c))) (cond ((and (< 47 k) (< k 58)) (- k 48)) ((and (< 96 k) (< k 123)) (- k 87)) ((and (< 64 k) (< k 91)) (- k 55)) (else 99))))) (if (< v r) v #f)))
     (define (%radix-digits s i m r acc) (if (< i m) (let ((d (%digit-in-radix (string-ref s i) r))) (if d (%radix-digits s (+ i 1) m r (- (* acc r) d)) #f)) acc))
     (define (%string->int s r) (let ((m (string-length s))) (if (= m 0) #f (let ((c0 (char->integer (string-ref s 0)))) (if (= c0 45) (if (< 1 m) (%radix-digits s 1 m r 0) #f) (let ((start (if (= c0 43) 1 0))) (if (< start m) (let ((neg (%radix-digits s start m r 0))) (if neg (- 0 neg) #f)) #f)))))))
+    (define *winds* (quote ()))
+    (define (%unwind-to target) (if (eq? *winds* target) #t (if (null? *winds*) #t (let ((entry (car *winds*))) (set! *winds* (cdr *winds*)) ((cdr entry)) (%unwind-to target)))))
+    (define (unwind-all!) (%unwind-to (quote ())))
+    (define (dynamic-wind before thunk after) (before) (set! *winds* (cons (cons before after) *winds*)) (call-with-values thunk (lambda results (set! *winds* (cdr *winds*)) (after) (apply values results))))
     (define (list->vector xs) (let ((v (make-vector (length xs) 0))) (let loop ((xs xs) (i 0)) (if (null? xs) v (begin (vector-set! v i (car xs)) (loop (cdr xs) (+ i 1)))))))
     (define (list->bytevector bs) (let ((bv (make-bytevector (length bs) 0))) (let loop ((bs bs) (i 0)) (if (null? bs) bv (begin (bytevector-u8-set! bv i (car bs)) (loop (cdr bs) (+ i 1)))))))
+    (define (values . vs) (if (and (pair? vs) (null? (cdr vs))) (car vs) (%list->mv vs)))
+    (define (call-with-values producer consumer) (let ((r (producer))) (if (%mv? r) (apply consumer (%mv->list r)) (consumer r))))
     (define (rd-ws? c) (let ((k (char->integer c))) (or (= k 32) (or (= k 9) (or (= k 10) (or (= k 13) (or (= k 12) (= k 11))))))))
     (define (rd-digit? c) (let ((k (char->integer c))) (and (< 47 k) (< k 58))))
     (define (rd-delim? c) (let ((k (char->integer c))) (or (rd-ws? c) (or (= k 40) (or (= k 41) (or (= k 91) (or (= k 93) (or (= k 34) (= k 59)))))))))

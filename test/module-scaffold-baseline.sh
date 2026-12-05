@@ -851,6 +851,21 @@
 #     flush-output-port, textual-port?); scheme.read's copy of %check-input-port follows
 #     (3 demos).  scheme.base 742,355 -> 847,684 bytes per demo, emit.internal 433,280 ->
 #     435,023, scheme.file 29,352 -> 33,450; aggregate capture 98,037,142 -> 106,894,259.
+#   r7rs-small-alignment, phase 6 -- the 28 base extensions move to a new baked member,
+#     (emit base); the wind stack (*winds*, %unwind-to, dynamic-wind, unwind-all!), void
+#     and list->bytevector move down to (emit internal); a new runtime entry answers the
+#     platform features.  A capture from a build/emit made in a detached worktree of
+#     46c81b0 reproduces all 82 committed hashes.  Every demo gains one unit (emit.base,
+#     108,124 bytes).  Program modules change only mechanically: with the
+#     `declare i64 @rt_platform_features()` line (332 across all units), the
+#     emit.base:__init declare and call, and references renamed from scheme.base: to the
+#     new home (emit.base: for the extensions, emit.internal: for dynamic-wind, void,
+#     unwind-all!, and list->bytevector) normalized away, each program module equals its
+#     before as a line multiset except for one added external declaration: the
+#     parameterize template now names (scheme base)'s private with-parameters while the
+#     import also declares (emit base)'s public one.  scheme.base 847,684 -> 755,623
+#     bytes per demo, emit.internal 435,023 -> 452,340; scheme.file's one changed demo
+#     moves 33,450 -> 33,498; aggregate capture 106,894,259 -> 109,643,241.
 #
 # Needs an LLVM discoverable via llvm-config + libgc (to link build/emit); no Chez.  Run from anywhere.
 set -u

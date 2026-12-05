@@ -33,16 +33,12 @@
     assq
     member
     assoc
-    fold-left
     for-each
-    andmap
-    memp
     list?
     zero?
     list-tail
     list-ref
     list-set!
-    list-head
     make-list
     max
     min
@@ -73,7 +69,6 @@
     denominator
     inexact
     exact
-    void
     string
     char=?
     char<?
@@ -84,7 +79,6 @@
     number->string
     string->number
     error
-    unwind-all!
     dynamic-wind
     call-with-current-continuation
     call/cc
@@ -99,13 +93,11 @@
     file-error?
     guard
     make-parameter
-    with-parameters
     parameterize
     let-values
     let*-values
     list->vector
     vector
-    list->bytevector
     bytevector
     assv
     list-copy
@@ -134,27 +126,11 @@
     rationalize
     values
     call-with-values
-    make-hash-table
-    make-eq-hash-table
-    hash-table?
-    hash-table-ref/default
-    hash-table-contains?
-    hash-table-ref
-    hash-table-set!
-    hash-table-delete!
-    hash-table-size
-    hash-table->alist
-    hash-table-keys
-    hash-table-values
-    read-from-string
-    read-all-from-string
-    read-all-from-string-ci
     port?
     input-port?
     output-port?
     textual-port?
     binary-port?
-    port-closed?
     input-port-open?
     output-port-open?
     open-input-string
@@ -208,12 +184,9 @@
     set-cdr!
     equal?
     not
-    flonum?
     number?
     real?
     inexact?
-    exact->inexact
-    inexact->exact
     write-char
     char->integer
     integer->char
@@ -244,7 +217,6 @@
     string-copy
     make-vector
     make-bytevector
-    read-all-stdin
     display
     write
     newline
@@ -304,18 +276,14 @@
     (define (member-by x xs same?) (if (null? xs) #f (if (same? x (car xs)) xs (member-by x (cdr xs) same?))))
     (define (assoc k xs . rest) (if (null? rest) (if (null? xs) #f (if (equal? k (car (car xs))) (car xs) (assoc k (cdr xs)))) (assoc-by k xs (car rest))))
     (define (assoc-by k xs same?) (if (null? xs) #f (if (same? k (car (car xs))) (car xs) (assoc-by k (cdr xs) same?))))
-    (define (fold-left f acc xs) (if (null? xs) acc (fold-left f (f acc (car xs)) (cdr xs))))
     (define (%for-each1 f xs) (if (null? xs) (if #f #f) (begin (f (car xs)) (%for-each1 f (cdr xs)))))
     (define (%for-eachn f ls) (if (%any-null? ls) (if #f #f) (begin (apply f (%map1 car ls)) (%for-eachn f (%map1 cdr ls)))))
     (define (for-each f xs . more) (if (null? more) (%for-each1 f xs) (%for-eachn f (cons xs more))))
-    (define (andmap p xs) (if (null? xs) #t (if (p (car xs)) (andmap p (cdr xs)) #f)))
-    (define (memp p xs) (if (null? xs) #f (if (p (car xs)) xs (memp p (cdr xs)))))
     (define (list? x) (let loop ((slow x) (fast x)) (cond ((null? fast) #t) ((not (pair? fast)) #f) (else (let ((fast1 (cdr fast))) (cond ((null? fast1) #t) ((not (pair? fast1)) #f) (else (let ((slow1 (cdr slow)) (fast2 (cdr fast1))) (if (eq? slow1 fast2) #f (loop slow1 fast2))))))))))
     (define (zero? n) (= n 0))
     (define (list-tail xs n) (if (zero? n) xs (list-tail (cdr xs) (- n 1))))
     (define (list-ref xs n) (car (list-tail xs n)))
     (define (list-set! xs n obj) (set-car! (list-tail xs n) obj))
-    (define (list-head xs n) (if (zero? n) (quote ()) (cons (car xs) (list-head (cdr xs) (- n 1)))))
     (define (make-list n . fill) (let ((x (if (pair? fill) (car fill) 0))) (let loop ((i n) (acc (quote ()))) (if (zero? i) acc (loop (- i 1) (cons x acc))))))
     (define (%minmax-fold pick xs best inex) (if (null? xs) (if inex (exact->inexact best) best) (%minmax-fold pick (cdr xs) (pick best (car xs)) (if inex #t (inexact? (car xs))))))
     (define (%minmax pick a rest) (%minmax-fold pick rest a (inexact? a)))
@@ -354,7 +322,6 @@
     (define (denominator n) (if (integer? n) (if (exact? n) 1 1.0) (error "denominator: not an integer" n)))
     (define (inexact n) (exact->inexact n))
     (define (exact n) (inexact->exact n))
-    (define (void) (if #f #f))
     (define (string . cs) (list->string cs))
     (define (%str-concat xs) (if (null? xs) "" (string-append (car xs) (%str-concat (cdr xs)))))
     (define (chr-cmp op a b rest) (if (op (char->integer a) (char->integer b)) (if (null? rest) #t (chr-cmp op b (car rest) (cdr rest))) #f))
@@ -373,17 +340,13 @@
     (define (%raise-kinded kind a rest) (if (string? a) (raise (%make-error-object/kind a rest kind)) (raise (%make-error-object/kind (string-append (symbol->string a) (string-append ": " (car rest))) (cdr rest) kind))))
     (define (error a . rest) (%raise-kinded (quote error) a rest))
     (define (%read-error a . rest) (%raise-kinded (quote read) a rest))
-    (define *winds* (quote ()))
     (define *handlers* (begin (%set-trap-raiser! (lambda () (raise (%trap-object)))) (quote ())))
-    (define (%unwind-to target) (if (eq? *winds* target) #t (if (null? *winds*) #t (let ((entry (car *winds*))) (set! *winds* (cdr *winds*)) ((cdr entry)) (%unwind-to target)))))
-    (define (unwind-all!) (%unwind-to (quote ())))
-    (define (dynamic-wind before thunk after) (before) (set! *winds* (cons (cons before after) *winds*)) (call-with-values thunk (lambda results (set! *winds* (cdr *winds*)) (after) (apply values results))))
     (define (call-with-current-continuation f) (let ((saved-winds *winds*)) (cdr (%run-guarded (lambda () (let ((id (%escape-frame))) (f (lambda vs (if (%escape-live? id) (begin (%unwind-to saved-winds) (%escape-to id (apply values vs))) #f) (error (quote call/cc) "continuation invoked outside its extent")))))))))
     (define (call/cc f) (call-with-current-continuation f))
     (define (with-exception-handler handler thunk) (let ((saved *handlers*)) (dynamic-wind (lambda () (set! *handlers* (cons handler saved))) thunk (lambda () (set! *handlers* saved)))))
     (define (raise obj) (if (null? *handlers*) (%raise obj) (let ((h (car *handlers*)) (saved *handlers*)) (set! *handlers* (cdr *handlers*)) (h obj) (if (null? *handlers*) (begin (set! *handlers* saved) (%raise obj)) (error "handler returned from non-continuable raise" obj)))))
     (define (raise-continuable obj) (if (null? *handlers*) (%raise obj) (let ((handler (car *handlers*)) (saved *handlers*)) (dynamic-wind (lambda () (set! *handlers* (cdr saved))) (lambda () (handler obj)) (lambda () (set! *handlers* saved))))))
-    (define (features) (list-copy (%advertised-features)))
+    (define (features) (append (%advertised-features) (%platform-features)))
     (define (error-object? x) (%error-object? x))
     (define (error-object-message x) (%error-object-message x))
     (define (error-object-irritants x) (%error-object-irritants x))
@@ -400,7 +363,6 @@
     (define-syntax let*-values (syntax-rules () ((_ () body0 body ...) (let () body0 body ...)) ((_ ((formals init) . rest) body0 body ...) (call-with-values (lambda () init) (lambda formals (let*-values rest body0 body ...))))))
     (define (list->vector xs) (let ((v (make-vector (length xs) 0))) (let loop ((xs xs) (i 0)) (if (null? xs) v (begin (vector-set! v i (car xs)) (loop (cdr xs) (+ i 1)))))))
     (define (vector . xs) (list->vector xs))
-    (define (list->bytevector bs) (let ((bv (make-bytevector (length bs) 0))) (let loop ((bs bs) (i 0)) (if (null? bs) bv (begin (bytevector-u8-set! bv i (car bs)) (loop (cdr bs) (+ i 1)))))))
     (define (bytevector . bs) (list->bytevector bs))
     (define (rng-start rest) (if (pair? rest) (car rest) 0))
     (define (rng-end rest len) (if (and (pair? rest) (pair? (cdr rest))) (car (cdr rest)) len))
@@ -454,43 +416,12 @@
     (define (rat-ceil-flo x) (let ((f (inexact->exact (floor x)))) (if (< (exact->inexact f) x) (+ f 1) f)))
     (define (values . vs) (if (and (pair? vs) (null? (cdr vs))) (car vs) (%list->mv vs)))
     (define (call-with-values producer consumer) (let ((r (producer))) (if (%mv? r) (apply consumer (%mv->list r)) (consumer r))))
-    (define %ht-initial-buckets 8)
-    (define %ht-load-factor 3)
-    (define (make-hash-table) (%make-hash-table (vector 0 (make-vector %ht-initial-buckets (quote ())) #f)))
-    (define (make-eq-hash-table) (%make-hash-table (vector 0 (make-vector %ht-initial-buckets (quote ())) #t)))
-    (define (hash-table? x) (%hash-table? x))
-    (define (%ht-count ht) (vector-ref (%hash-table-spine ht) 0))
-    (define (%ht-buckets ht) (vector-ref (%hash-table-spine ht) 1))
-    (define (%ht-identity? ht) (vector-ref (%hash-table-spine ht) 2))
-    (define (%ht-set-count! ht n) (vector-set! (%hash-table-spine ht) 0 n))
-    (define (%ht-set-buckets! ht b) (vector-set! (%hash-table-spine ht) 1 b))
-    (define (%ht-hash ht key) (if (%ht-identity? ht) (%eq-hash key) (%hash key)))
-    (define (%ht-key=? ht a b) (if (%ht-identity? ht) (eq? a b) (equal? a b)))
-    (define (%ht-index ht key nbuckets) (remainder (%ht-hash ht key) nbuckets))
-    (define (%ht-assoc ht key al) (if (null? al) #f (if (%ht-key=? ht key (car (car al))) (car al) (%ht-assoc ht key (cdr al)))))
-    (define (%ht-remove ht key al) (if (null? al) (quote ()) (if (%ht-key=? ht key (car (car al))) (cdr al) (cons (car al) (%ht-remove ht key (cdr al))))))
-    (define (hash-table-ref/default ht key default) (let* ((bs (%ht-buckets ht)) (p (%ht-assoc ht key (vector-ref bs (%ht-index ht key (vector-length bs)))))) (if p (cdr p) default)))
-    (define (hash-table-contains? ht key) (let ((bs (%ht-buckets ht))) (if (%ht-assoc ht key (vector-ref bs (%ht-index ht key (vector-length bs)))) #t #f)))
-    (define (hash-table-ref ht key) (let* ((bs (%ht-buckets ht)) (p (%ht-assoc ht key (vector-ref bs (%ht-index ht key (vector-length bs)))))) (if p (cdr p) (error "hash-table-ref: key not found" key))))
-    (define (hash-table-set! ht key val) (let* ((bs (%ht-buckets ht)) (n (vector-length bs)) (i (%ht-index ht key n)) (al (vector-ref bs i)) (existed (%ht-assoc ht key al))) (vector-set! bs i (cons (cons key val) (if existed (%ht-remove ht key al) al))) (if existed #f (begin (%ht-set-count! ht (+ (%ht-count ht) 1)) (if (> (%ht-count ht) (* %ht-load-factor n)) (%ht-grow! ht) #f)))))
-    (define (hash-table-delete! ht key) (let* ((bs (%ht-buckets ht)) (i (%ht-index ht key (vector-length bs))) (al (vector-ref bs i))) (if (%ht-assoc ht key al) (begin (vector-set! bs i (%ht-remove ht key al)) (%ht-set-count! ht (- (%ht-count ht) 1))) #f)))
-    (define (%ht-grow! ht) (let* ((old (%ht-buckets ht)) (newn (* 2 (vector-length old))) (newb (make-vector newn (quote ())))) (let loop ((i 0)) (if (< i (vector-length old)) (begin (let bloop ((al (vector-ref old i))) (if (null? al) #f (let* ((kv (car al)) (j (%ht-index ht (car kv) newn))) (vector-set! newb j (cons kv (vector-ref newb j))) (bloop (cdr al))))) (loop (+ i 1))) #f)) (%ht-set-buckets! ht newb)))
-    (define (hash-table-size ht) (%ht-count ht))
-    (define (%ht-fold-buckets al acc) (if (null? al) acc (cons (cons (car (car al)) (cdr (car al))) (%ht-fold-buckets (cdr al) acc))))
-    (define (hash-table->alist ht) (let ((bs (%ht-buckets ht))) (let loop ((i 0) (acc (quote ()))) (if (< i (vector-length bs)) (loop (+ i 1) (%ht-fold-buckets (vector-ref bs i) acc)) acc))))
-    (define (hash-table-keys ht) (map car (hash-table->alist ht)))
-    (define (hash-table-values ht) (map cdr (hash-table->alist ht)))
     (define (rd-report s n r) (let ((why (car r)) (p (rd-fail-pos (cdr r)))) (cond ((eq? why (quote rd-block-comment)) (%read-error (quote read) "unterminated block comment #| opened at index" p)) ((eq? why (quote rd-bar)) (%read-error (quote read) "unterminated |identifier| opened at index" p)) ((eq? why (quote rd-unterminated-list)) (%read-error (quote read) (string-append "unterminated " (let ((k (char->integer (string-ref s p)))) (cond ((= k 91) "list [") ((and (= k 35) (< (+ p 1) n) (= (char->integer (string-ref s (+ p 1))) 117)) "bytevector #u8(") ((= k 35) "vector #(") (else "list ("))) " opened at index") p)) ((eq? why (quote rd-unterminated-string)) (%read-error (quote read) "unterminated string \" opened at index" p)) ((eq? why (quote rd-char-name)) (%read-error (quote read) "unknown character name" (rd-token-at s n p))) ((eq? why (quote rd-hash-token)) (%read-error (quote read) "not a boolean; write #t, #true, #f or #false" (rd-token-at s n p))) ((eq? why (quote rd-label-duplicate)) (%read-error (quote read) "duplicate datum label" (rd-token-at s n p))) ((eq? why (quote rd-label-unresolved)) (%read-error (quote read) "datum label reference has no earlier definition" (rd-token-at s n p))) ((eq? why (quote rd-label-self)) (%read-error (quote read) "datum label cannot be defined as only its own reference" (rd-token-at s n p))) ((eq? why (quote rd-label)) (%read-error (quote read) "malformed datum label" (rd-token-at s n p))) ((eq? why (quote rd-eof)) (%read-error (quote read) "end of input where a datum was expected, at index" p)) ((eq? why (quote rd-unexpected)) (%read-error (quote read) "no datum here, at index" p)) ((eq? why (quote rd-rational)) (%read-error (quote read) (string-append "rational literal syntax is not supported -- Emit has no " "exact rationals; write 0.5, or (/ 1 2)") (rd-token-at s n p))) (else (%read-error (quote read) "unrecognized syntax" (rd-token-at s n p))))))
-    (define (read-from-string s) (let ((n (string-length s)) (st (rd-state #f))) (let ((r (rd-finish st (rd-datum s n (rd-skip-ws s n 0 st) st)))) (if (rd-fail? (cdr r)) (rd-report s n r) (car r)))))
-    (define (read-all-from-string s) (rd-all s #f))
-    (define (read-all-from-string-ci s) (rd-all s #t))
-    (define (rd-all s ci) (let ((n (string-length s)) (base (rd-state ci))) (let loop ((i (rd-skip-ws s n 0 base)) (acc (quote ()))) (cond ((rd-fail? i) (rd-report s n (cons (quote rd-block-comment) i))) ((< i n) (let* ((st (rd-state-child base)) (r (rd-finish st (rd-datum s n i st)))) (if (rd-fail? (cdr r)) (rd-report s n r) (loop (rd-skip-ws s n (cdr r) base) (cons (car r) acc))))) (else (reverse acc))))))
     (define (port? p) (%record-of-type? p (%port-rtd)))
     (define (input-port? p) (and (port? p) (%record-ref p 1)))
     (define (output-port? p) (and (port? p) (not (%record-ref p 1))))
     (define (textual-port? p) (and (port? p) (not (%record-ref p 7))))
     (define (binary-port? p) (and (port? p) (%record-ref p 7)))
-    (define (port-closed? p) (%record-ref p 5))
     (define (input-port-open? p) (and (input-port? p) (not (%record-ref p 5))))
     (define (output-port-open? p) (and (output-port? p) (not (%record-ref p 5))))
     (define (%check-input-port p who) (if (not (input-port? p)) (error who "not an input port" p) (if (%record-ref p 5) (error who "port is closed" p) (if (%record-ref p 7) (error who "binary port where a textual port is required" p) p))))

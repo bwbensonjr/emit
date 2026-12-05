@@ -48,7 +48,7 @@
     %write-char-port %write-string-port %write-string-from %write-string-range %hash
     %eq-hash %make-hash-table %hash-table? %hash-table-spine %make-record-type
     %make-record %record-ref %record-set! %record-of-type? %record? %list->mv %mv?
-    %mv->list %no-prelude? %dump-level %stderr-write %command-line
+    %mv->list %no-prelude? %dump-level %stderr-write %command-line %platform-features
     %get-environment-variable %get-environment-variables %current-jiffy %current-second
     %process-exit %process-emergency-exit repl-mode repl-input repl-state-ref
     repl-state-set! %error-abort %raise %run-guarded %make-error-object %escape-frame

@@ -304,6 +304,11 @@ replace overlapping implicit base defaults; unrelated defaults remain available.
 implicit default is an Emit extension, so portable programs should explicitly import base
 and exclude or rename overlapping bindings.
 
+The implicit default view is `(scheme base)` plus `(emit base)`, Emit's extensions. A program
+or REPL session that imports `(scheme base)` explicitly replaces both, so it sees only R7RS
+names unless it also imports `(emit base)`. A library body receives neither, and
+`--no-prelude` omits both.
+
 At the REPL, successive import declarations replace earlier imported bindings under the
 same visible name. Previously compiled procedures retain their original bindings, and
 session definitions retain precedence. Each declaration is validated as a whole before
@@ -786,12 +791,26 @@ into a temporary build tree and embeds its declared baked members; it does not r
 library files. The native freshness guard and isolated source proof reject stale committed files.
 Ordinary `make` builds from committed bootstrap IR and does not regenerate libraries.
 
-The exported surface has two tiers:
+`(scheme base)` exports exactly the names R7RS-small places in it, plus `display` and `write`, a
+ledgered deviation (see the conformance ledger below). The sixteen names R7RS places elsewhere
+are no longer here; see *The relocated sixteen* below.
 
-| Tier | What it means |
+`(emit base)` exports Emit's 28 extensions with no R7RS home (change: `r7rs-small-alignment`,
+design D11). It is baked beside `(scheme base)` and is part of the implicit default view:
+
+| group | names |
 |---|---|
-| **R7RS** | names R7RS-small defines, and that it places in `(scheme base)`. The sixteen it places elsewhere are no longer here — see *The relocated sixteen* below. |
-| **extension** | Emit additions with no R7RS home: `fold-left`, `andmap`, `memp`, `list-head`, `void`, `list->bytevector`, `port-closed?`, `read-from-string`, `read-all-from-string`, `with-parameters`, `make-eq-hash-table`, and the `hash-table-*` family. Published deliberately, with Emit's established hyphenated spelling. |
+| lists | `fold-left`, `andmap`, `memp`, `list-head` |
+| hash tables | `make-hash-table`, `make-eq-hash-table`, `hash-table?`, `hash-table-ref`, `hash-table-ref/default`, `hash-table-contains?`, `hash-table-set!`, `hash-table-delete!`, `hash-table-size`, `hash-table->alist`, `hash-table-keys`, `hash-table-values` |
+| reading | `read-from-string`, `read-all-from-string`, `read-all-from-string-ci`, `read-all-stdin` |
+| numbers | `flonum?`, `exact->inexact`, `inexact->exact` |
+| other | `void`, `with-parameters`, `unwind-all!`, `list->bytevector`, `port-closed?` |
+
+Each name keeps one definition. The ones a `(scheme base)` definition reaches (`void`,
+`list->bytevector`) and the wind stack behind `unwind-all!` are defined in the substrate and
+re-exported. `with-parameters` is stateless, so `parameterize`'s template uses a private copy in
+`(scheme base)`. The surface probe fails when any `(scheme ...)` library exports a name R7RS
+does not assign to it.
 
 `filter`, `fold-right`, and `iota` are provided by `(emit list)`, not `(scheme base)`.
 Import `(emit list)` explicitly when using Emit's versions. This separation lets unchanged
@@ -825,7 +844,9 @@ published fails the default suite, so adding a helper forces a visibility decisi
 | `(emit filesystem)` | hand-written | `(import (emit filesystem))` | installed root / exact manifest |
 | `(emit process)` | hand-written | `(import (emit process))` | installed root / exact manifest |
 | `(emit pkg)` | hand-written | the `emit pkg` command; not API | installed root / exact manifest |
-| `(scheme base)` | generated from `src/prelude.scm` | auto-imported everywhere | **baked** + manifest |
+| `(scheme base)` | generated from `src/prelude.scm` | the implicit view, or an explicit import | **baked** + manifest |
+| `(emit base)` | generated from `src/prelude.scm` | the implicit view, or an explicit import | **baked** + manifest |
+| `(emit char)` | hand-written over the `(scheme char)` Unicode tables | `(import (emit char))` | installed root / exact manifest |
 | `(scheme cxr)` | generated from `src/prelude.scm` | `(import (scheme cxr))` | installed root / exact manifest |
 | `(scheme read)` | generated from `src/prelude.scm` | `(import (scheme read))` | installed root / exact manifest |
 | `(scheme file)` | generated from `src/prelude.scm` | `(import (scheme file))` | installed root / exact manifest |
@@ -837,13 +858,12 @@ published fails the default suite, so adding a helper forces a visibility decisi
 
 ### Character library extension
 
-In addition to the R7RS-small `(scheme char)` surface, Emit deliberately exports
-`char-general-category` from that library for Unicode-aware readers. It returns
+`(emit char)` exports `char-general-category` for Unicode-aware readers. It returns
 the two-letter Unicode 17.0.0 `General_Category` symbol for a character — for
 example `Lu`, `Ll`, or `Zs` — and returns `Cn` for a scalar unassigned in that
 version. The name is an Emit extension, not an R7RS-small procedure or an R6RS
-library alias, and remains unavailable until `(scheme char)` is explicitly
-imported.
+library alias. It was exported by `(scheme char)` before 0.18.0, and is unavailable
+until `(emit char)` is imported.
 
 The prelude partition members are generated because `src/prelude.scm` is their single source of
 truth for what those procedures *are* — relocating a name must not fork its definition. The
@@ -1018,7 +1038,7 @@ executable half:
 |---|---:|---:|---|
 | `(scheme base)` | 234 | 234 | |
 | `(scheme case-lambda)` | 1 | 1 | |
-| `(scheme char)` | 22 | 22 | plus the extension `char-general-category` |
+| `(scheme char)` | 22 | 22 | |
 | `(scheme complex)` | 6 | 0 | deliberate (#27) |
 | `(scheme cxr)` | 24 | 24 | |
 | `(scheme eval)` | 2 | 2 | `emit run` and `emit repl` only |
@@ -1047,7 +1067,8 @@ current answer; this table is updated with each change that moves it.
 | The exponent markers `s`, `f`, `d`, and `l` are rejected | not part of R7RS-small |
 | `eval`, `environment`, `interaction-environment`, `scheme-report-environment`, and `null-environment` are unavailable in standalone executables: `emit build` refuses a program that references one after tree-shaking, naming it and `emit run` | `runtime-evaluation`, "Standalone executables refuse runtime evaluation at build time" |
 | Every environment shares one interaction scope: a definition or import made through `eval` in one environment is visible through every other, and `environment` merges its import sets into that scope. Under `emit repl` that scope is the session's top level | design D9 of `r7rs-small-alignment`; per-environment top levels would need a host scope per environment |
-| A program with no import declaration sees `(scheme base)` implicitly | `module-system`, "Implicit import of (scheme base)" |
+| A program with no import declaration sees `(scheme base)` and `(emit base)` implicitly | `module-system`, "The implicit default view includes (emit base)" |
+| `(scheme base)` also exports `display` and `write`, which R7RS places only in `(scheme write)`, so a program importing only `(scheme base)` can print | `module-system`, "Standard libraries export exactly their R7RS-small names" |
 
 ### Resolved mismatches
 
@@ -1071,6 +1092,7 @@ carried by the change.
 | B14 | The three forms #228 fixed are no longer excluded |
 | binary I/O | Binary ports, bytevector ports, the byte procedures, `char-ready?`, `u8-ready?`, `string->utf8`, `utf8->string`, and the binary file openers ([PRIMITIVES.md](PRIMITIVES.md#binary-ports-change-r7rs-small-alignment)) |
 | missing libraries | `(scheme lazy)` (the R7RS reference implementation: `delay-force` iterates in constant stack), `(scheme eval)` and `(scheme repl)` (through the in-process compiler, so `emit run` and `emit repl` only), and `(scheme r5rs)` (a re-export aggregate, so importing it beside `(scheme base)` causes no conflict) |
+| surface | `(scheme base)` and `(scheme char)` export only their R7RS names; the 28 base extensions moved to `(emit base)` and `char-general-category` to `(emit char)`. `features` and `cond-expand` advertise `full-unicode`, `posix`, the operating system, and the architecture |
 
 ### Known limitation, not a deviation
 

@@ -27,7 +27,7 @@ CASES = [
     ("raw-builtin", "(set! *base-primitive-names* (cons '%guard-raw *base-primitive-names*))", "raw primitive names cannot be exported", "%guard-raw"),
     ("malformed-builtin", """(define guard-original-surface library-builtin-surface)
 (set! library-builtin-surface (lambda (lib) (if (equal? lib '(scheme base)) (cons '(guard-row primitive (builtin core guard-row) guard-row) (guard-original-surface lib)) (guard-original-surface lib))))""", "malformed builtin surface row", "guard-row"),
-    ("invalid-extension", "(set! *base-primitive-extension-names* (cons 'guard-extension *base-primitive-extension-names*))", "primitive extension is not a declared base primitive", "guard-extension"),
+    ("invalid-extension", "(set! *base-primitive-names* (cons 'flonum? *base-primitive-names*))", "(emit base) primitive extension is also a (scheme base) primitive", "flonum?"),
     ("invalid-write-owner", "(set! *write-primitive-names* (cons 'guard-write *write-primitive-names*))", "(scheme write) primitive must alias a base builtin", "guard-write"),
     ("duplicate-write-owner", "(set! *write-primitive-names* (cons 'display *write-primitive-names*))", "duplicate (scheme write) primitive owner", "display"),
     ("write-identity", """(define guard-original-surface library-builtin-surface)
@@ -150,9 +150,9 @@ def main():
     (let loop ((out '()))
       (let ((form (read p)))
         (if (eof-object? form) (reverse out) (loop (cons form out)))))))
-(unless (equal? (map cadr guard-forms) '((emit internal) (scheme base) (guard baked)))
+(unless (equal? (map cadr guard-forms) '((emit internal) (scheme base) (emit base) (guard baked)))
   (error 'baker "wrong baked library names or dependency order"))
-(unless (equal? (assoc 'import (cddr (caddr guard-forms))) '(import (scheme base)))
+(unless (equal? (assoc 'import (cddr (list-ref guard-forms 3))) '(import (scheme base)))
   (error 'baker "extra baked member lost its imports"))
 (display "baker selection passed")
 (newline)

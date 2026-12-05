@@ -502,7 +502,7 @@
     (%write-char-port "rt_port_write_char") (%write-string-port "rt_port_write_string")
     (%write-string-from "rt_port_write_string_from")
     (%write-string-range "rt_port_write_string_range") (%no-prelude? "rt_no_prelude_p")
-    (%command-line "rt_command_line")
+    (%command-line "rt_command_line") (%platform-features "rt_platform_features")
     (%get-environment-variable "rt_get_environment_variable")
     (%get-environment-variables "rt_get_environment_variables")
     (%current-jiffy "rt_current_jiffy") (%current-second "rt_current_second")
@@ -1520,6 +1520,7 @@
     "declare i64 @rt_port_write_char(i64, i64)\n"
     "declare i64 @rt_port_write_string(i64, i64)\n"
     "declare i64 @rt_command_line()\n"
+    "declare i64 @rt_platform_features()\n"
     "declare i64 @rt_get_environment_variable(i64)\n"
     "declare i64 @rt_get_environment_variables()\n"
     "declare i64 @rt_current_jiffy()\n"

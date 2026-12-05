@@ -129,7 +129,7 @@ EMBED_REPL_LL  := bootstrap/embed-repl.ll
 # In DEPENDENCY ORDER, matching *prelude-libraries* in src/prelude-surface.scm: the
 # substrate before (scheme base), which imports it.  tools/regen.sh has the same list (it
 # splits its --emit stream by it) and fails loudly if the two disagree with the partition.
-BAKED_LL := bootstrap/emit.internal.ll bootstrap/scheme.base.ll
+BAKED_LL := bootstrap/emit.internal.ll bootstrap/scheme.base.ll bootstrap/emit.base.ll
 
 # ===========================================================================
 # Default build: link binaries from the committed IR with LLVM only (no Chez).

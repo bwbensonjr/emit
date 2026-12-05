@@ -712,7 +712,10 @@
 ;;; *advertised-features* in src/core.ss, so the procedure and `cond-expand` cannot
 ;;; disagree.  It is captured when (scheme base) is compiled, which for the baked set is
 ;;; when the compiler is built -- the same moment its own cond-expands are resolved.
-(define (features) (list-copy (%advertised-features)))
+;;; The platform identifiers (`posix`, the OS, the architecture) come from the runtime
+;;; this executable runs on (change: r7rs-small-alignment, design D12); the compiler's
+;;; cond-expand reads the same primitive at startup (set-platform-features!).
+(define (features) (append (%advertised-features) (%platform-features)))
 
 ;;; R7RS error-object accessors over the runtime error-object representation.
 (define (error-object? x) (%error-object? x))

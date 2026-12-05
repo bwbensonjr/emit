@@ -49,5 +49,25 @@ else
   cat "$TMP/stale.err" >&2; fail "a deviation row for a bound name is reported stale"
 fi
 
+# Fixture 3: a (scheme ...) library that exports a name section 7.3 does not assign to it
+# fails the export check, naming the library and the name (change: r7rs-small-alignment).
+mkdir -p "$TMP/lib/scheme"
+cp lib/scheme/*.sld "$TMP/lib/scheme/"
+sed -i.bak 's/(export char-alphabetic?/(export stray-extension char-alphabetic?/; s/^  (export$/  (export stray-extension/' \
+  "$TMP/lib/scheme/char.sld"
+if EMIT_VERBOSITY=quiet python3 tools/r7rs-surface-probe.py --exports-only \
+     --lib-root "$TMP/lib" > /dev/null 2> "$TMP/stray.err"; then
+  fail "a stray (scheme ...) export fails the export check"
+elif grep -q '(scheme char) exports stray-extension' "$TMP/stray.err"; then
+  pass "a stray (scheme ...) export fails the export check"
+else
+  cat "$TMP/stray.err" >&2; fail "a stray (scheme ...) export fails the export check"
+fi
+if python3 tools/r7rs-surface-probe.py --exports-only > /dev/null 2> "$TMP/exports.err"; then
+  pass "every shipped (scheme ...) library exports only its R7RS names"
+else
+  cat "$TMP/exports.err" >&2; fail "every shipped (scheme ...) library exports only its R7RS names"
+fi
+
 if [ "$FAILS" -ne 0 ]; then say "r7rs-surface: $FAILS failure(s)"; exit 1; fi
-say "r7rs-surface: 3/3 passed"
+say "r7rs-surface: 5/5 passed"

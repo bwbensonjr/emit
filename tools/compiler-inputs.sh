@@ -7,7 +7,7 @@ src/passes/convert-assignments.ss src/passes/simplify.ss \
 src/passes/convert-closures.ss src/passes/lower.ss src/emit.ss \
 src/prelude-surface.scm src/core.ss src/dump.ss src/include-reader.ss \
 src/import-substrate.scm"
-BAKED_LL="bootstrap/emit.internal.ll bootstrap/scheme.base.ll"
+BAKED_LL="bootstrap/emit.internal.ll bootstrap/scheme.base.ll bootstrap/emit.base.ll"
 COMPILER_INPUTS="$CORE_FLAT src/prelude.scm src/repl-core.ss \
 src/entry-schemec.scm src/entry-embed.scm src/entry-repl.scm \
 tools/compiler-inputs.sh tools/regen.sh tools/gen-scheme-base.ss"

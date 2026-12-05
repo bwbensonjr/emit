@@ -107,6 +107,15 @@ if [ "$#" -eq 0 ]; then
   else
     check_extra "syntax-error (lib)" "$TMP/lib.out" "lib says no"
   fi
+  # A library body receives no implicit view: importing only (scheme base), an
+  # extension is unbound (change: r7rs-small-alignment, design D11).
+  printf '(define-library (t ext) (export g) (import (scheme base))\n (begin (define (g s) (read-from-string s))))\n' \
+    > "$TMP/lib/t/ext.sld"
+  if ( cd "$TMP" && "$EMIT" lib "$TMP/lib/t/ext.sld" -o "$TMP/lib-ext" ) > "$TMP/lib-ext.out" 2>&1; then
+    failn=$((failn + 1)); say "  [FAIL] extension in a library body: the library compiled"
+  else
+    check_extra "extension unbound in a library body (lib)" "$TMP/lib-ext.out" "read-from-string"
+  fi
   # Runtime evaluation at the REPL: eval in the interaction environment defines a name
   # the next prompt form sees (design D9).
   printf '%s\n' '(import (scheme eval) (scheme repl))' \

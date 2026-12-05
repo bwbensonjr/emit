@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+### BREAKING
+
+- `(scheme base)` and `(scheme char)` now export exactly their R7RS-small names. Emit's 28
+  base extensions move to a new `(emit base)` library: `fold-left`, `andmap`, `memp`,
+  `list-head`, `void`, `unwind-all!`, `with-parameters`, `list->bytevector`,
+  `make-hash-table`, `make-eq-hash-table`, `hash-table?`, `hash-table-ref`,
+  `hash-table-ref/default`, `hash-table-contains?`, `hash-table-set!`, `hash-table-delete!`,
+  `hash-table-size`, `hash-table->alist`, `hash-table-keys`, `hash-table-values`,
+  `read-from-string`, `read-all-from-string`, `read-all-from-string-ci`, `port-closed?`,
+  `flonum?`, `exact->inexact`, `inexact->exact`, and `read-all-stdin`. `char-general-category`
+  moves to a new `(emit char)` library.
+- A program with no import declaration is unaffected: its implicit view is now `(scheme base)`
+  plus `(emit base)`. A program or library that imports `(scheme base)` explicitly and uses
+  one of these names adds `(import (emit base))`, or `(import (emit char))` for
+  `char-general-category`. `display` and `write` stay in `(scheme base)` as a documented
+  deviation.
+
+### Changes
+
 - A program may end in a definition, as R7RS 5.1 allows. Its result is the unspecified value,
   so `emit run` and a built executable print nothing for it and exit 0. Before this change a
   program ending in `define` or `define-record-type` was rejected with "program must end in an
@@ -60,6 +79,9 @@
 - Flonums in exponent form print canonically: a fraction digit always, no `+`, and no leading
   exponent zeros. `1e-323` is now `1.0e-323`, `1.5e-07` is `1.5e-7`, and `1e+300` is
   `1.0e300`. Every value still reads back exactly, and the emitted IR is unchanged.
+- `features` and `cond-expand` advertise `full-unicode` and the R7RS platform identifiers:
+  `posix`, the operating system (`darwin` or `linux`), and the architecture (`x86-64` or
+  `aarch64`). A built executable reports the platform it runs on.
 
 ## 0.17.0
 

@@ -2992,7 +2992,8 @@ static int emit_run(int argc, char **argv) {
   size_t baked_count = 0;
   while (baked_count < module_keys.size() &&
          (module_keys[baked_count] == "emit.internal:" ||
-          module_keys[baked_count] == "scheme.base:")) ++baked_count;
+          module_keys[baked_count] == "scheme.base:" ||
+          module_keys[baked_count] == "emit.base:")) ++baked_count;
   if (baked_count) {
     std::vector<std::string> baked_modules(modules.begin(), modules.begin() + baked_count);
     std::vector<std::string> baked_keys(module_keys.begin(), module_keys.begin() + baked_count);

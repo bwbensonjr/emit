@@ -265,6 +265,13 @@
 ;; A named library that is NOT a baked member cannot be resolved on this path -- it has no
 ;; manifest and no filesystem -- so it is dropped here and its names fail as unbound
 ;; variables, which is what this path did with every import before.
+;; The baked imports above, plus (emit base) when the program takes the implicit view.
+(define (with-implicit-extensions user-forms baked)
+  (if (or (member '(scheme base) (car (collect-imports user-forms)))
+          (member '(emit base) baked))
+      baked
+      (cons '(emit base) baked)))
+
 (define (baked-imports-of user-forms)
   (filter (lambda (l)
             (let ([e (assoc l *prelude-libraries*)])
@@ -323,7 +330,9 @@
                [baked (compile-baked-set library-forms base-dump)]
                ;; What is in SCOPE for the program: the auto-imported (scheme base), plus
                ;; whichever other baked members the program names itself.
-               [direct (cons '(scheme base) (baked-imports-of user-forms))]
+               [direct (cons '(scheme base)
+                             (with-implicit-extensions user-forms
+                                                       (baked-imports-of user-forms)))]
                [prog-ir (compile-program-with-imports
                           '()
                           user-forms
@@ -713,6 +722,7 @@
 ;; never consult this fallback, so hiding a public builtin remains effective.
 (define (compiler-builtin-bindings)
   (append (builtin-library-bindings '(scheme base))
+          (builtin-library-bindings '(emit base))
           (list (list '%advertised-features
                       'core
                       '(builtin core %advertised-features)
@@ -725,7 +735,7 @@
           ;; Baked implementation units define the builtins rather than importing
           ;; themselves. Other libraries receive only public imports and raw backend
           ;; operators, which are never added to their public interface.
-          (if (or (equal? name '(scheme base)) (equal? name '(emit internal)))
+          (if (member name '((scheme base) (emit internal) (emit base)))
               (compiler-builtin-bindings)
               (map (lambda (n) (list n 'primitive (list 'builtin 'primitive n) n))
                    *prims*))))
@@ -866,6 +876,7 @@
 (define *advertised-features*
   (quote (r7rs emit
                ieee-float
+               full-unicode
                srfi-0
                srfi-6
                srfi-9
@@ -875,6 +886,15 @@
                srfi-39
                srfi-62
                srfi-87)))
+
+;; The R7RS Appendix B platform identifiers -- `posix`, the operating system, and the
+;; architecture (change: r7rs-small-alignment, design D12).  They describe the machine,
+;; so the core cannot know them: each host sets them once at startup, the native
+;; entries from the runtime (`%platform-features`) and the Chez driver from Chez's
+;; `machine-type`.  A standalone executable's `features` asks its own runtime the same
+;; question, and Emit has no cross-compilation, so the two answers agree.
+(define *platform-features* '())
+(define (set-platform-features! names) (set! *platform-features* names))
 
 ;; --- (library NAME) requirements (change: portable-library-surface, design D6) ------
 ;; `(library NAME)` holds exactly when importing NAME in this compilation would resolve
@@ -953,7 +973,7 @@
 ;; the other clause; the answer now comes from the resolver `import` itself uses.
 (define (feature-requirement-met? req)
   (cond
-    [(symbol? req) (mem? req *advertised-features*)]
+    [(symbol? req) (or (mem? req *advertised-features*) (mem? req *platform-features*))]
     [(and (pair? req) (eq? (car req) 'and)) (features-all-met? (cdr req))]
     [(and (pair? req) (eq? (car req) 'or)) (features-any-met? (cdr req))]
     [(and (pair? req) (eq? (car req) 'not))
@@ -1740,15 +1760,28 @@
           (import-tables-without-names older
                                        (map car (import-tables->bindings newer)))))
 
+;; The implicit default view (change: r7rs-small-alignment, design D11): a program that
+;; does not import (scheme base) sees it AND (emit base), the Emit extensions (scheme
+;; base) stopped exporting.  An explicit (scheme base) import replaces both, so a program
+;; written to the standard sees only R7RS names unless it imports (emit base) too.
+(define *implicit-libraries* '((scheme base) (emit base)))
+
+;; IMPORTS plus whichever implicit libraries apply, in the order the hosts append them.
+(define (with-implicit-libraries imports)
+  (if (member '(scheme base) imports)
+      imports
+      (append imports
+              (filter (lambda (l) (not (member l imports))) *implicit-libraries*))))
+
 ;; Only a program receives implicit defaults. A library's tables are always
 ;; explicit, and any explicit base view replaces the implicit view as a whole.
 (define (program-import-tables specs tables)
   (let ([views (apply-import-specs specs tables)])
     (if (member '(scheme base) (import-specs->libraries specs))
         (validate-import-tables views)
-        (overlay-import-tables
-          (filter (lambda (table) (not (equal? (car table) '(scheme base)))) views)
-          (filter (lambda (table) (equal? (car table) '(scheme base))) views)))))
+        (let ([implicit? (lambda (table) (member (car table) *implicit-libraries*))])
+          (overlay-import-tables (filter (lambda (table) (not (implicit? table))) views)
+                                 (filter implicit? views))))))
 
 ;; Every imported library's exported transformers, ready to cons onto a macro-env.
 (define (import-tables->macro-env import-tables)
