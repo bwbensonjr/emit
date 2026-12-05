@@ -153,6 +153,7 @@
     input-port?
     output-port?
     textual-port?
+    binary-port?
     port-closed?
     input-port-open?
     output-port-open?
@@ -167,6 +168,19 @@
     close-port
     close-input-port
     close-output-port
+    char-ready?
+    u8-ready?
+    open-input-bytevector
+    open-output-bytevector
+    get-output-bytevector
+    read-u8
+    peek-u8
+    read-bytevector
+    read-bytevector!
+    write-u8
+    write-bytevector
+    string->utf8
+    utf8->string
     current-output-port
     current-error-port
     current-input-port
@@ -474,11 +488,12 @@
     (define (port? p) (%record-of-type? p (%port-rtd)))
     (define (input-port? p) (and (port? p) (%record-ref p 1)))
     (define (output-port? p) (and (port? p) (not (%record-ref p 1))))
-    (define (textual-port? p) (port? p))
+    (define (textual-port? p) (and (port? p) (not (%record-ref p 7))))
+    (define (binary-port? p) (and (port? p) (%record-ref p 7)))
     (define (port-closed? p) (%record-ref p 5))
     (define (input-port-open? p) (and (input-port? p) (not (%record-ref p 5))))
     (define (output-port-open? p) (and (output-port? p) (not (%record-ref p 5))))
-    (define (%check-input-port p who) (if (not (input-port? p)) (error who "not an input port" p) (if (%record-ref p 5) (error who "port is closed" p) p)))
+    (define (%check-input-port p who) (if (not (input-port? p)) (error who "not an input port" p) (if (%record-ref p 5) (error who "port is closed" p) (if (%record-ref p 7) (error who "binary port where a textual port is required" p) p))))
     (define (%input-port-arg rest who) (cond ((null? rest) (%check-input-port (current-input-port) who)) ((null? (cdr rest)) (%check-input-port (car rest) who)) (else (error who "too many arguments" rest))))
     (define (%check-output-port p who) (if (not (output-port? p)) (error who "not an output port" p) (if (%record-ref p 5) (error who "port is closed" p) p)))
     (define (open-input-string s) (%make-port #f #t s 0 #t #f))
@@ -489,10 +504,30 @@
     (define (read-string k . port) (let ((p (%input-port-arg port (quote read-string)))) (if (%port-at-eof? p) (eof-object) (let* ((s (%port-buf p)) (n (string-length s)) (start (%record-ref p 3)) (end (if (> (+ start k) n) n (+ start k)))) (%record-set! p 3 end) (substring s start end)))))
     (define (open-output-string) (let ((h (%port-open-output-string))) (if h (%make-port h #f #f 0 #t #f) (error (quote open-output-string) "cannot open an output string port"))))
     (define (get-output-string p) (if (not (output-port? p)) (error (quote get-output-string) "not an output port" p) (if (not (%record-ref p 4)) (error (quote get-output-string) "not a string port" p) (%port-get-output-string (%record-ref p 0)))))
-    (define (flush-output-port p) (%check-output-port p (quote flush-output-port)) (%port-flush (%record-ref p 0)))
-    (define (close-port p) (if (not (port? p)) (error (quote close-port) "not a port" p) (if (%record-ref p 5) (if #f #f) (begin (if (not (%record-ref p 1)) (%port-close (%record-ref p 0))) (%record-set! p 5 #t) (if #f #f)))))
+    (define (flush-output-port . port) (let ((p (%check-output-port (if (null? port) (current-output-port) (car port)) (quote flush-output-port)))) (if (%record-ref p 7) (%flush-binary-file p) (%port-flush (%record-ref p 0)))))
+    (define (close-port p) (if (not (port? p)) (error (quote close-port) "not a port" p) (if (%record-ref p 5) (if #f #f) (begin (if (not (%record-ref p 1)) (if (%record-ref p 7) (%flush-binary-file p) (%port-close (%record-ref p 0)))) (%record-set! p 5 #t) (if #f #f)))))
     (define (close-input-port p) (if (input-port? p) (close-port p) (error (quote close-input-port) "not an input port" p)))
     (define (close-output-port p) (if (output-port? p) (close-port p) (error (quote close-output-port) "not an output port" p)))
+    (define (char-ready? . port) (%input-port-arg port (quote char-ready?)) #t)
+    (define (u8-ready? . port) (%binary-input-arg port (quote u8-ready?)) #t)
+    (define (%check-binary-port p input? who) (if (not (if input? (input-port? p) (output-port? p))) (error who (if input? "not an input port" "not an output port") p) (if (%record-ref p 5) (error who "port is closed" p) (if (%record-ref p 7) p (error who "textual port where a binary port is required" p)))))
+    (define (%binary-input-arg rest who) (%check-binary-port (if (null? rest) (current-input-port) (car rest)) #t who))
+    (define (%binary-output-arg rest who) (%check-binary-port (if (null? rest) (current-output-port) (car rest)) #f who))
+    (define (%byte-range who bv rest) (let* ((n (bytevector-length bv)) (start (if (and (pair? rest) (pair? (cdr rest))) (cadr rest) 0)) (end (if (and (pair? rest) (pair? (cdr rest)) (pair? (cddr rest))) (caddr rest) n))) (if (and (exact-integer? start) (exact-integer? end) (<= 0 start end n)) (cons start end) (error who "range out of bounds" start end n))))
+    (define (open-input-bytevector bv) (if (bytevector? bv) (%make-binary-port #t (bytevector-copy bv) 0 #t) (error (quote open-input-bytevector) "not a bytevector" bv)))
+    (define (open-output-bytevector) (%make-binary-port #f (make-bytevector 16 0) 0 #t))
+    (define (get-output-bytevector p) (if (and (output-port? p) (%record-ref p 7) (eq? (%record-ref p 4) #t)) (bytevector-copy (%record-ref p 2) 0 (%record-ref p 3)) (error (quote get-output-bytevector) "not an output bytevector port" p)))
+    (define (%byte-at-eof? p) (>= (%record-ref p 3) (bytevector-length (%record-ref p 2))))
+    (define (read-u8 . port) (let ((p (%binary-input-arg port (quote read-u8)))) (if (%byte-at-eof? p) (eof-object) (let ((i (%record-ref p 3))) (%record-set! p 3 (+ i 1)) (bytevector-u8-ref (%record-ref p 2) i)))))
+    (define (peek-u8 . port) (let ((p (%binary-input-arg port (quote peek-u8)))) (if (%byte-at-eof? p) (eof-object) (bytevector-u8-ref (%record-ref p 2) (%record-ref p 3)))))
+    (define (read-bytevector k . port) (let ((p (%binary-input-arg port (quote read-bytevector)))) (if (%byte-at-eof? p) (eof-object) (let* ((buf (%record-ref p 2)) (start (%record-ref p 3)) (end (min (+ start k) (bytevector-length buf)))) (%record-set! p 3 end) (bytevector-copy buf start end)))))
+    (define (read-bytevector! bv . rest) (let* ((p (%binary-input-arg (if (pair? rest) (list (car rest)) (quote ())) (quote read-bytevector!))) (range (%byte-range (quote read-bytevector!) bv rest))) (if (and (%byte-at-eof? p) (< (car range) (cdr range))) (eof-object) (let* ((buf (%record-ref p 2)) (pos (%record-ref p 3)) (count (min (- (cdr range) (car range)) (- (bytevector-length buf) pos)))) (bytevector-copy! bv (car range) buf pos (+ pos count)) (%record-set! p 3 (+ pos count)) count))))
+    (define (%byte-reserve! p n) (let* ((buf (%record-ref p 2)) (fill (%record-ref p 3)) (need (+ fill n))) (if (> need (bytevector-length buf)) (let ((new (make-bytevector (max need (* 2 (bytevector-length buf))) 0))) (bytevector-copy! new 0 buf 0 fill) (%record-set! p 2 new)))))
+    (define (write-u8 b . port) (let ((p (%binary-output-arg port (quote write-u8)))) (if (not (and (exact-integer? b) (<= 0 b 255))) (error (quote write-u8) "not a byte" b)) (%byte-reserve! p 1) (bytevector-u8-set! (%record-ref p 2) (%record-ref p 3) b) (%record-set! p 3 (+ (%record-ref p 3) 1))))
+    (define (write-bytevector bv . rest) (let* ((p (%binary-output-arg (if (pair? rest) (list (car rest)) (quote ())) (quote write-bytevector))) (range (%byte-range (quote write-bytevector) bv rest)) (count (- (cdr range) (car range)))) (%byte-reserve! p count) (bytevector-copy! (%record-ref p 2) (%record-ref p 3) bv (car range) (cdr range)) (%record-set! p 3 (+ (%record-ref p 3) count))))
+    (define (%flush-binary-file p) (let ((path (%record-ref p 4))) (if (string? path) (if (not (%write-file-bytes path (%record-ref p 2) (%record-ref p 3))) (error (quote flush-output-port) "cannot write file" path)))))
+    (define (string->utf8 s . range) (%string->utf8 (if (null? range) s (substring s (car range) (if (pair? (cdr range)) (cadr range) (string-length s))))))
+    (define (utf8->string bv . range) (%utf8->string (if (null? range) bv (apply bytevector-copy bv range))))
     (define %stdout-port #f)
     (define %stderr-port #f)
     (define %stdin-port #f)

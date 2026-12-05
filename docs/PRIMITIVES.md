@@ -483,15 +483,28 @@ explicit-port call allocates a one-pair rest list. That's about 16 ns per call, 
 The output side avoids that cost because `write-char` and friends are integrable primitives with
 two arities.
 
+### Binary ports (change: `r7rs-small-alignment`)
+
+A binary port is the same port record with slot 7 set and a bytevector in slot 2 in place of
+a string, so `binary-port?` and `textual-port?` test one field, and every byte procedure is
+Scheme in the prelude. Slot 0 stays `#f` on a binary port, so a textual port-directed write to
+one is refused by the runtime. Four `%`-ops supply what Scheme cannot:
+
+| op | does | failure |
+|---|---|---|
+| `%read-file-bytes` | a file's bytes as a bytevector, with no decoding | `#f`, raised as a file error by `open-binary-input-file` |
+| `%write-file-bytes` | replaces a file's contents with a bytevector prefix | `#f`, raised as a file error by `open-binary-output-file` |
+| `%string->utf8` | a copy of a string's bytes (Emit strings are UTF-8) | the wrong-type trap |
+| `%utf8->string` | a string from well-formed UTF-8 | a catchable error naming the first malformed byte |
+
+`open-binary-input-file` slurps at open, as `open-input-file` does. A binary output file port
+accumulates in memory and writes the whole buffer to the file on every `flush-output-port` and on
+close; the file is created at open, so an unwritable path fails there. `char-ready?` and
+`u8-ready?` answer `#t`: every input port holds its whole input in memory, so no read blocks. A
+streaming port would make them need `poll(2)`.
+
 ### Deliberate R7RS gaps
 
-- **`char-ready?` is omitted.** Under slurp-on-open it would be `#t` for any port with input
-  remaining: conformant, but carrying no information, and a predicate that always says "yes"
-  invites programs to poll on it as though it distinguished something. It becomes meaningful
-  only if input ports ever stream, which is where it belongs.
-- **Binary ports are out of scope** (`read-u8`, `write-u8`, `open-input-bytevector`, …).
-  Bytevectors exist, so this is feasible; a second port flavour just doubles the surface with
-  no current payer. Textual only.
 - **Filesystem operations have separate library homes.** `(scheme file)` supplies
   standard file operations, including `file-exists?` and `delete-file`.
   Directory listing, path classification, atomic replacement, and directory creation and

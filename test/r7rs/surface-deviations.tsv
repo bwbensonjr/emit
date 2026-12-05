@@ -9,24 +9,10 @@
 #
 # The ledger these rows feed is the "R7RS-small conformance ledger" section of
 # docs/MODULES.md.
-base	binary-port?	scheduled:r7rs-small-alignment-phase4	binary I/O
-base	read-u8	scheduled:r7rs-small-alignment-phase4	binary I/O
-base	peek-u8	scheduled:r7rs-small-alignment-phase4	binary I/O
-base	u8-ready?	scheduled:r7rs-small-alignment-phase4	binary I/O
-base	write-u8	scheduled:r7rs-small-alignment-phase4	binary I/O
-base	read-bytevector	scheduled:r7rs-small-alignment-phase4	binary I/O
-base	read-bytevector!	scheduled:r7rs-small-alignment-phase4	binary I/O
-base	write-bytevector	scheduled:r7rs-small-alignment-phase4	binary I/O
-base	open-input-bytevector	scheduled:r7rs-small-alignment-phase4	binary I/O
-base	open-output-bytevector	scheduled:r7rs-small-alignment-phase4	binary I/O
-base	get-output-bytevector	scheduled:r7rs-small-alignment-phase4	binary I/O
-base	char-ready?	scheduled:r7rs-small-alignment-phase4	port readiness
-base	utf8->string	scheduled:r7rs-small-alignment-phase4	UTF-8 conversion
-base	string->utf8	scheduled:r7rs-small-alignment-phase4	UTF-8 conversion
-file	open-binary-input-file	scheduled:r7rs-small-alignment-phase4	binary file ports
-file	open-binary-output-file	scheduled:r7rs-small-alignment-phase4	binary file ports
 complex	*	deliberate:#27	Emit is real-only, which R7RS 6.2.3 permits
-eval	*	scheduled:r7rs-small-alignment-phase5	library not yet provided
-repl	*	scheduled:r7rs-small-alignment-phase5	library not yet provided
-lazy	*	scheduled:r7rs-small-alignment-phase5	library not yet provided
-r5rs	*	scheduled:r7rs-small-alignment-phase5	library not yet provided
+r5rs	angle	deliberate:#27	Emit is real-only, which R7RS 6.2.3 permits
+r5rs	imag-part	deliberate:#27	Emit is real-only, which R7RS 6.2.3 permits
+r5rs	magnitude	deliberate:#27	Emit is real-only, which R7RS 6.2.3 permits
+r5rs	make-polar	deliberate:#27	Emit is real-only, which R7RS 6.2.3 permits
+r5rs	make-rectangular	deliberate:#27	Emit is real-only, which R7RS 6.2.3 permits
+r5rs	real-part	deliberate:#27	Emit is real-only, which R7RS 6.2.3 permits

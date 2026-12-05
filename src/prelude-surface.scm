@@ -180,6 +180,9 @@
     ;; port representation
     %port-rtd-cell %port-rtd %make-port %check-input-port %input-port-arg
     %check-output-port %port-buf %port-at-eof? %stdout-port %stderr-port %stdin-port
+    ;; binary ports (change: r7rs-small-alignment, design D7)
+    %make-binary-port %check-binary-port %binary-input-arg %binary-output-arg
+    %byte-range %byte-at-eof? %byte-reserve! %flush-binary-file
     ;; The two private TRANSFORMERS `guard` and `do` are written on top of (change:
     ;; library-body-macro-scope).  Macros can be exported now, so a transformer's
     ;; visibility is an ordinary question and this is where the answer goes -- the same
@@ -369,7 +372,7 @@
     ;; keeps out of the substrate.
     rd-fold-char rd-fold-token
     ;; the port representation
-    %port-rtd-cell %port-rtd %make-port %port-buf))
+    %port-rtd-cell %port-rtd %make-port %make-binary-port %port-buf))
 
 ;;; 2. Defined in BOTH the substrate and (scheme cxr), exported by both, and NOT by
 ;;;    (scheme base) -- the depth-3 compositional accessors plus `cadddr`.  R7RS-small puts
@@ -420,7 +423,8 @@
 (define *scheme-read-procs* '(read))
 (define *scheme-file-procs*
   '(open-input-file open-output-file with-input-from-file with-output-to-file
-    call-with-input-file call-with-output-file file-exists? delete-file))
+    call-with-input-file call-with-output-file file-exists? delete-file
+    open-binary-input-file open-binary-output-file))
 
 ;;; `read` calls %check-input-port, the wrong-type/closed-port guard, which is PRIVATE.
 ;;; It does not live in the substrate and must not (design D10): it is the only reader/port
@@ -556,6 +560,8 @@
     ;; RELOCATED -> (scheme file)
     open-input-file open-output-file with-input-from-file with-output-to-file
     call-with-input-file call-with-output-file
+    ;; NEW in (scheme file) (change: r7rs-small-alignment, design D7)
+    open-binary-input-file open-binary-output-file
     ;; NEW in (scheme cxr) (design D9): the depth-4 forms, added so the library ships
     ;; complete.  Never exported by (scheme base), so not a break.
     caaaar caaadr caadar caaddr cadaar cadadr caddar cdaaar cdaadr cdadar cdaddr cddaar

@@ -36,6 +36,27 @@
 - A handler that returns from a `raise` now raises a secondary error in the handler's own dynamic
   environment, so an enclosing `guard` catches it. It used to abort the program. With no
   outer handler the program still aborts, reporting the original object.
+- Binary I/O: `binary-port?`, bytevector ports (`open-input-bytevector`,
+  `open-output-bytevector`, `get-output-bytevector`), `read-u8`, `peek-u8`, `u8-ready?`,
+  `write-u8`, `read-bytevector`, `read-bytevector!`, `write-bytevector`, `char-ready?`,
+  `string->utf8`, and `utf8->string` in `(scheme base)`, and `open-binary-input-file` and
+  `open-binary-output-file` in `(scheme file)`. A byte procedure on a textual port, or a
+  character procedure on a binary port, reports an error naming the port kind.
+  `flush-output-port` now takes its port as optional.
+- `(scheme lazy)`: `delay`, `delay-force`, `make-promise`, `force`, and `promise?`, from the
+  R7RS reference implementation. A `delay-force` chain runs in constant stack, so a
+  1,000,000-step lazy loop completes.
+- `(scheme eval)` and `(scheme repl)`: `eval`, `environment`, and `interaction-environment`,
+  through the in-process compiler, on `emit run` and `emit repl`. Definitions made through
+  `eval` persist, and compile and runtime errors inside `eval` can be caught with `guard`. At
+  the REPL, `(interaction-environment)` is the session's own top level. Every environment
+  shares one interaction scope, so a definition made through one is visible through another.
+  `emit build` refuses a program that references one of these bindings, or the two R5RS
+  environment procedures, naming the binding and `emit run`. Importing the library without
+  referencing them still builds.
+- `(scheme r5rs)`: the R5RS names as a re-export aggregate, plus `null-environment` and
+  `scheme-report-environment` (version 5). It can be imported beside `(scheme base)` without
+  a conflict. The six complex-number names are absent, as in `(scheme complex)`.
 - Flonums in exponent form print canonically: a fraction digit always, no `+`, and no leading
   exponent zeros. `1e-323` is now `1.0e-323`, `1.5e-07` is `1.5e-7`, and `1e+300` is
   `1.0e300`. Every value still reads back exactly, and the emitted IR is unchanged.

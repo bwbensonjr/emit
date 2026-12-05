@@ -28,7 +28,7 @@
 
 (import (scheme base) (scheme inexact) (scheme file) (scheme read) (scheme cxr)
         (scheme case-lambda) (scheme char) (scheme process-context) (scheme time)
-        (scheme write))
+        (scheme write) (scheme lazy) (scheme eval) (scheme repl) (scheme r5rs))
 
 (define hx-pass 0)
 (define hx-fail 0)

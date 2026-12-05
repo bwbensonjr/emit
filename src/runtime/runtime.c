@@ -2366,6 +2366,85 @@ val rt_make_bytevector(val k, val fill) {
   p[0] = (val)HDR_BYTEVECTOR; p[1] = (val)n; p[2] = (val)bytes;
   return tag_ptr(p, TAG_EXT);
 }
+/* --- binary I/O edges (change: r7rs-small-alignment, design D7) ------------------
+ * A binary port is a prelude record over a bytevector, exactly as a textual one is a
+ * record over a string, so the runtime supplies only the four edges Scheme cannot:
+ * whole-file reads and writes of raw bytes, and the UTF-8 conversions.  The file edges
+ * report failure as a VALUE (#f), like rt_read_file, so the prelude raises a catchable
+ * file error naming the path. */
+static val make_bytevector_from(const unsigned char *src, intptr_t n) {
+  unsigned char *bytes = (unsigned char *)GC_MALLOC_ATOMIC((size_t)(n > 0 ? n : 1));
+  if (n > 0) memcpy(bytes, src, (size_t)n);
+  val *p = (val *)GC_MALLOC(3 * sizeof(val));
+  p[0] = (val)HDR_BYTEVECTOR; p[1] = (val)n; p[2] = (val)bytes;
+  return tag_ptr(p, TAG_EXT);
+}
+/* The file's bytes, unmodified -- no UTF-8 decoding -- or #f when it cannot be opened. */
+val rt_read_file_bytes(val path) {
+  if (tag_of(path) != TAG_EXT || ext_hdr(path) != HDR_STRING) return FALSE_V;
+  FILE *f = fopen(str_bytes(path), "rb");
+  if (!f) return FALSE_V;
+  size_t cap = 4096, len = 0, n;
+  unsigned char *buf = (unsigned char *)GC_MALLOC_ATOMIC(cap);
+  while ((n = fread(buf + len, 1, cap - len, f)) > 0) {
+    len += n;
+    if (len == cap) {
+      cap *= 2;
+      unsigned char *nb = (unsigned char *)GC_MALLOC_ATOMIC(cap);
+      memcpy(nb, buf, len);
+      buf = nb;
+    }
+  }
+  fclose(f);
+  return make_bytevector_from(buf, (intptr_t)len);
+}
+/* Replace the file's contents with the first COUNT bytes of BV: #t, or #f when the file
+ * cannot be written.  A binary output file port calls this at open (creating the file,
+ * so an unwritable path fails there) and again on each flush and close. */
+val rt_write_file_bytes(val path, val bv, val count) {
+  if (tag_of(path) != TAG_EXT || ext_hdr(path) != HDR_STRING) return FALSE_V;
+  CHECK_TAG("write-bytevector", bv, is_bytevector, "a bytevector");
+  CHECK_FIXNUM("write-bytevector", count);
+  intptr_t n = UNFIX(count);
+  if (n < 0 || n > bv_len(bv)) rt_fatalf("write-bytevector: count out of range: %ld", (long)n);
+  FILE *f = fopen(str_bytes(path), "wb");
+  if (!f) return FALSE_V;
+  size_t wrote = n > 0 ? fwrite(bv_bytes(bv), 1, (size_t)n, f) : 0;
+  int closed = fclose(f);
+  return truthy(wrote == (size_t)n && closed == 0);
+}
+/* string->utf8: Emit strings ARE UTF-8, so this is a copy of the string's bytes. */
+val rt_string_to_utf8(val s) {
+  CHECK_TAG("string->utf8", s, is_string, "a string");
+  return make_bytevector_from((const unsigned char *)str_bytes(s), str_len(s));
+}
+/* utf8->string: the bytes must be well-formed UTF-8 -- no stray continuation byte,
+ * truncated sequence, overlong form, surrogate, or code point above U+10FFFF -- or the
+ * call traps through the catchable error path, so a malformed range is an error rather
+ * than a string the rest of the runtime would misindex. */
+val rt_utf8_to_string(val bv) {
+  CHECK_TAG("utf8->string", bv, is_bytevector, "a bytevector");
+  const unsigned char *b = bv_bytes(bv);
+  intptr_t n = bv_len(bv), i = 0;
+  while (i < n) {
+    unsigned char c = b[i];
+    int len = c < 0x80 ? 1 : (c & 0xE0) == 0xC0 ? 2 : (c & 0xF0) == 0xE0 ? 3
+            : (c & 0xF8) == 0xF0 ? 4 : 0;
+    if (len == 0 || i + len > n) rt_fatalf("utf8->string: malformed UTF-8 at byte %ld", (long)i);
+    unsigned long cp = len == 1 ? c : len == 2 ? (c & 0x1F) : len == 3 ? (c & 0x0F) : (c & 0x07);
+    for (int k = 1; k < len; k++) {
+      if ((b[i + k] & 0xC0) != 0x80)
+        rt_fatalf("utf8->string: malformed UTF-8 at byte %ld", (long)i);
+      cp = (cp << 6) | (b[i + k] & 0x3F);
+    }
+    if ((len == 2 && cp < 0x80) || (len == 3 && cp < 0x800) || (len == 4 && cp < 0x10000) ||
+        cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF))
+      rt_fatalf("utf8->string: malformed UTF-8 at byte %ld", (long)i);
+    i += len;
+  }
+  return rt_make_string((const char *)b, n);
+}
+
 val rt_bytevector_u8_ref(val v, val i) {
   CHECK_TAG("bytevector-u8-ref", v, is_bytevector, "a bytevector");
   CHECK_FIXNUM("bytevector-u8-ref", i);

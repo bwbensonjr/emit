@@ -837,6 +837,20 @@
 #     the macros and expander forms emit nothing for a demo that does not use them.
 #     scheme.base 741,610 -> 742,355 bytes (+745) per demo; aggregate capture
 #     97,976,052 -> 98,037,142 bytes.
+#   r7rs-small-alignment, phases 4 and 5 -- binary ports (bytevector and file), u8 and
+#     bytevector I/O, char-ready?, utf8 conversion, an eighth port field marking a binary
+#     port, and the hand-written (scheme lazy/eval/repl/r5rs) libraries, which no demo
+#     imports.  A capture from a build/emit made in a detached worktree of c0fc100
+#     reproduces all 82 committed hashes.  Against the regenerated tree, with the four new
+#     runtime declares (rt_read_file_bytes, rt_write_file_bytes, rt_string_to_utf8,
+#     rt_utf8_to_string; 1,000 lines) and 1,315 new `= external global` import lines
+#     removed, 84 units are byte-identical, every program module among them.  The rest:
+#     emit.internal adds %make-binary-port; scheme.file adds open-binary-input-file and
+#     open-binary-output-file; scheme.base adds the binary procedures and their minimum
+#     entries and rewrites only port bodies (%check-input-port, close-port,
+#     flush-output-port, textual-port?); scheme.read's copy of %check-input-port follows
+#     (3 demos).  scheme.base 742,355 -> 847,684 bytes per demo, emit.internal 433,280 ->
+#     435,023, scheme.file 29,352 -> 33,450; aggregate capture 98,037,142 -> 106,894,259.
 #
 # Needs an LLVM discoverable via llvm-config + libgc (to link build/emit); no Chez.  Run from anywhere.
 set -u

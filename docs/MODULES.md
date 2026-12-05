@@ -221,7 +221,7 @@ before upstream `(exit 0)`; a successful process alone is not sufficient. This
 is evidence for those versions, not a blanket SRFI conformance claim. SRFI 64's
 port removes evaluator/complex dependencies, provides real absolute-error
 approximate comparison, and explicitly diagnoses `test-read-eval-string` as
-unsupported because `(scheme eval)` is absent. It adds no evaluator or fake
+unsupported because `(scheme eval)` was absent when the port was made. It adds no evaluator or fake
 implementation feature. See `test/snow/README.md` for provenance, the reproducible
 port patch, exact coverage, and the two expected-failure self-tests.
 
@@ -972,9 +972,9 @@ R7RS-small puts them, so `(cadr xs)` still needs no import.
 `(scheme file)` has since gained `file-exists?` and `delete-file` (change:
 `catchable-errors-with-kinds`). Those two are **additions**, not relocations: `(scheme base)` never
 exported them, so they widen the library rather than breaking anything. The count above therefore
-separates the two — eight exports, of which six moved out of `(scheme base)`. Still absent are
-`open-binary-input-file` / `open-binary-output-file`, which need a binary-port representation Emit
-does not have.
+separates the two — eight exports, of which six moved out of `(scheme base)`.
+`open-binary-input-file` and `open-binary-output-file` complete the R7RS list (change:
+`r7rs-small-alignment`), now that binary ports exist; they bring it to ten.
 
 ## `(scheme inexact)` — the first ordinary library
 
@@ -1016,22 +1016,22 @@ executable half:
 
 | library | names | bound | notes |
 |---|---:|---:|---|
-| `(scheme base)` | 234 | 220 | 14 scheduled: binary I/O, `char-ready?`, UTF-8 |
+| `(scheme base)` | 234 | 234 | |
 | `(scheme case-lambda)` | 1 | 1 | |
 | `(scheme char)` | 22 | 22 | plus the extension `char-general-category` |
 | `(scheme complex)` | 6 | 0 | deliberate (#27) |
 | `(scheme cxr)` | 24 | 24 | |
-| `(scheme eval)` | 2 | 0 | scheduled |
-| `(scheme file)` | 10 | 8 | binary openers scheduled |
+| `(scheme eval)` | 2 | 2 | `emit run` and `emit repl` only |
+| `(scheme file)` | 10 | 10 | |
 | `(scheme inexact)` | 12 | 12 | |
-| `(scheme lazy)` | 5 | 0 | scheduled |
+| `(scheme lazy)` | 5 | 5 | |
 | `(scheme load)` | 1 | 1 | |
 | `(scheme process-context)` | 5 | 5 | |
 | `(scheme read)` | 1 | 1 | |
-| `(scheme repl)` | 1 | 0 | scheduled |
+| `(scheme repl)` | 1 | 1 | `emit run` and `emit repl` only |
 | `(scheme time)` | 3 | 3 | |
 | `(scheme write)` | 4 | 4 | |
-| `(scheme r5rs)` | 218 | 0 | scheduled |
+| `(scheme r5rs)` | 218 | 212 | the six complex-number names are absent (#27) |
 
 The counts exclude the auxiliary syntax `...`, `_`, `=>`, and `else`. The probe's report is the
 current answer; this table is updated with each change that moves it.
@@ -1045,7 +1045,8 @@ current answer; this table is updated with each change that moves it.
 | Escape-only continuations: re-entering a continuation outside its extent traps | `openspec/explorations/continuations-and-control.md` |
 | The value of a program's final expression is printed by `emit run` and by standalone executables | `core-language`, "The final expression's value is printed as a documented deviation" |
 | The exponent markers `s`, `f`, `d`, and `l` are rejected | not part of R7RS-small |
-| `eval`, `environment`, and `interaction-environment` are unavailable in standalone executables, refused when `emit build` sees a reference | `runtime-evaluation` (scheduled with the eval library) |
+| `eval`, `environment`, `interaction-environment`, `scheme-report-environment`, and `null-environment` are unavailable in standalone executables: `emit build` refuses a program that references one after tree-shaking, naming it and `emit run` | `runtime-evaluation`, "Standalone executables refuse runtime evaluation at build time" |
+| Every environment shares one interaction scope: a definition or import made through `eval` in one environment is visible through every other, and `environment` merges its import sets into that scope. Under `emit repl` that scope is the session's top level | design D9 of `r7rs-small-alignment`; per-environment top levels would need a host scope per environment |
 | A program with no import declaration sees `(scheme base)` implicitly | `module-system`, "Implicit import of (scheme base)" |
 
 ### Resolved mismatches
@@ -1068,6 +1069,8 @@ carried by the change.
 | B9 | `syntax-rules` takes a custom ellipsis identifier, matched by identity, so a macro-introduced one works |
 | B10 | A handler that returns from `raise` raises a secondary error in its own dynamic environment, catchable by an outer `guard` |
 | B14 | The three forms #228 fixed are no longer excluded |
+| binary I/O | Binary ports, bytevector ports, the byte procedures, `char-ready?`, `u8-ready?`, `string->utf8`, `utf8->string`, and the binary file openers ([PRIMITIVES.md](PRIMITIVES.md#binary-ports-change-r7rs-small-alignment)) |
+| missing libraries | `(scheme lazy)` (the R7RS reference implementation: `delay-force` iterates in constant stack), `(scheme eval)` and `(scheme repl)` (through the in-process compiler, so `emit run` and `emit repl` only), and `(scheme r5rs)` (a re-export aggregate, so importing it beside `(scheme base)` causes no conflict) |
 
 ### Known limitation, not a deviation
 

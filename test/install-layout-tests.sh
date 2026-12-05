@@ -141,6 +141,8 @@ for f in bin/emit share/emit/emit-libs.scm share/emit/lib/scheme/base.sld \
          share/emit/lib/scheme/inexact.sld \
          share/emit/lib/scheme/case-lambda.sld share/emit/lib/scheme/char.sld \
          share/emit/lib/scheme/char-data.scm \
+         share/emit/lib/scheme/lazy.sld share/emit/lib/scheme/eval.sld \
+         share/emit/lib/scheme/repl.sld share/emit/lib/scheme/r5rs.sld \
          share/emit/lib/scheme/process-context.sld share/emit/lib/scheme/write.sld \
          share/emit/tools/llvm-env.sh share/emit/tools/log.sh \
          share/emit/src/runtime/runtime.c; do

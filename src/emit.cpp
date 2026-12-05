@@ -2753,6 +2753,65 @@ static void shake_units(std::vector<std::string> &modules,
 // IR, in-process -- the shared front half of emit run, `emit run --emit`, and
 // emit build (spec: no second compilation path).  Seed, then compile: the same mode
 // sequence in the same order as before it was split, so the emitted IR does not move.
+// An importing unit declares EVERY imported name (`@"lib:x" = external global i64`, or a
+// `declare` for a direct-call target) whether or not its code uses it, so only an
+// occurrence on any other line is a reference.
+static bool references_operand(const std::string &text, const std::string &operand) {
+  for (size_t at = text.find(operand); at != std::string::npos;
+       at = text.find(operand, at + operand.size())) {
+    size_t bol = text.rfind('\n', at);
+    bol = (bol == std::string::npos) ? 0 : bol + 1;
+    size_t eol = text.find('\n', at);
+    std::string line = text.substr(bol, eol == std::string::npos ? std::string::npos : eol - bol);
+    if (line.compare(0, 8, "declare ") == 0) continue;
+    if (line.compare(0, operand.size(), operand) == 0 &&
+        line.find(" = external global ") != std::string::npos) continue;
+    return true;
+  }
+  return false;
+}
+
+// Runtime evaluation is an emit run / emit repl feature: the compiler it needs is never
+// linked into an executable (change: r7rs-small-alignment, design D9).  The check keys on
+// REFERENCES left after tree-shaking, not on imports, so a program that imports
+// (scheme r5rs) for car and display still builds.  The eval-family libraries' own units
+// are skipped: their definitions reference one another, and a unit nobody reaches has
+// already been pruned to nothing.  Returns true when the build must stop.
+static bool refuse_runtime_evaluation(const std::vector<std::string> &modules,
+                                      const std::vector<std::string> &module_keys,
+                                      const std::string &prog_ir) {
+  static const char *const kFamily[][2] = {
+    {"scheme.eval:", "eval"},
+    {"scheme.eval:", "environment"},
+    {"scheme.repl:", "interaction-environment"},
+    {"scheme.r5rs:", "scheme-report-environment"},
+    {"scheme.r5rs:", "null-environment"},
+  };
+  auto is_family_unit = [](const std::string &key) {
+    return key == "scheme.eval:" || key == "scheme.repl:" || key == "scheme.r5rs:";
+  };
+  auto library_of = [](const std::string &key) {
+    std::string name = key.substr(0, key.size() - 1);
+    for (char &c : name) if (c == '.') c = ' ';
+    return "(" + name + ")";
+  };
+  std::vector<const std::string *> texts;
+  texts.push_back(&prog_ir);
+  for (size_t i = 0; i < modules.size() && i < module_keys.size(); ++i)
+    if (!is_family_unit(module_keys[i])) texts.push_back(&modules[i]);
+  for (const std::string *text : texts) {
+    for (const auto &binding : kFamily) {
+      std::string operand = std::string("@\"") + binding[0] + binding[1] + "\"";
+      if (!references_operand(*text, operand)) continue;
+      std::cerr << "emit build: `" << binding[1] << "` from " << library_of(binding[0])
+                << " needs the in-process compiler, which an executable does not link;"
+                << " run the program with `emit run` (or use it from `emit repl`)\n";
+      return true;
+    }
+  }
+  return false;
+}
+
 static bool compile_program(const std::string &src_text, LibraryResolver &resolver,
                             bool no_prelude, std::vector<std::string> &modules,
                             std::vector<std::string> &module_keys,
@@ -4486,6 +4545,7 @@ static int emit_build(int argc, char **argv) {
   // import-dag-tree-shaking; docs/PERFORMANCE.md P8 and P10).  This is the ship path, so the
   // world is closed; emit run and the REPL keep whole units and are untouched.
   shake_units(modules, module_keys, prog_ir, resolver.selected_paths());
+  if (refuse_runtime_evaluation(modules, module_keys, prog_ir)) return 1;
 
   // Write each unit + the program to temp .ll files (clang infers IR from .ll).  The
   // program is just the last unit for linking -- no need to distinguish it.

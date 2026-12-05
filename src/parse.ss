@@ -41,7 +41,8 @@
     ;; change: scheme-io-library -- the eof object, the file/handle
     ;; edge primitives the prelude's ports are built over, and the
     ;; port-directed (2-argument) forms of the output procedures.
-    %eof-object %eof-object? %read-file %port-open-output-file %port-open-output-string
+    %eof-object %eof-object? %read-file %read-file-bytes %write-file-bytes %string->utf8
+    %utf8->string %port-open-output-file %port-open-output-string
     %port-get-output-string %port-flush %port-close %set-current-output! %write-string
     %display-port %write-port %write-simple-port %write-shared-port %newline-port
     %write-char-port %write-string-port %write-string-from %write-string-range %hash

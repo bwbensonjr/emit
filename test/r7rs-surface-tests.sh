@@ -25,9 +25,10 @@ else
   fail "every R7RS-small name is bound or covered by a deviation row"
 fi
 
-# Fixture 1: drop the (scheme file) rows -- the two binary openers become uncovered.
-grep -v '^file	' test/r7rs/surface-deviations.tsv > "$TMP/missing-row.tsv"
-if EMIT_VERBOSITY=quiet bash tools/r7rs-surface-probe.sh --library file \
+# Fixture 1: drop the (scheme complex) row -- its six names, which Emit deliberately does
+# not provide, become uncovered.
+grep -v '^complex	' test/r7rs/surface-deviations.tsv > "$TMP/missing-row.tsv"
+if EMIT_VERBOSITY=quiet bash tools/r7rs-surface-probe.sh --library complex \
      --deviations "$TMP/missing-row.tsv" > /dev/null 2> "$TMP/missing.err"; then
   fail "a missing name with no deviation row fails the probe"
 elif grep -q 'no deviation row covers it' "$TMP/missing.err"; then

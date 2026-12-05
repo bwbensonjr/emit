@@ -24,31 +24,20 @@
 04e990ad1bb062fe	deliberate:#27	(scheme complex) stays absent
 079201f6ee84035e	deliberate:not-R7RS-small	exponent markers s/f/d/l are not in R7RS-small
 089056c7fdb4715b	deliberate:continuations-and-control	re-entrant continuation; Emit has escape-only continuations (B16)
-0aded7f016b9fe0d	unimplemented	char-ready? missing -- r7rs-small-alignment phase 4
 0b5f216e99ef8473	deliberate:#27	no exact rationals / bignums
 0c02f56eb5e26f44	deliberate:#27	no exact rationals / bignums
+0cba45a143537b7f	deliberate:#27	exact-integer-sqrt beyond the fixnum range needs bignums
 0cd5da79c36fadf5	deliberate:#27	complex or rational literal read as a variable
 0d029abf4bc2cc22	deliberate:#27	complex or rational literal read as a variable
-0db86ac873e26150	unimplemented	(scheme eval) missing -- r7rs-small-alignment phase 5
 0dec81b0afe3ca55	deliberate:#27	(scheme complex) stays absent
-0e9b0706f1fcb320	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
-1080553002d33c63	unimplemented	(scheme lazy) missing -- r7rs-small-alignment phase 5
 1091e4ef18443bfb	deliberate:#27	complex or rational literal read as a variable
 12da3a51c74995d3	deliberate:#27	(scheme complex) stays absent
 12e5cf81ec05cf03	deliberate:#27	(scheme complex) stays absent
-160d476c3ef5a946	unimplemented	(scheme lazy) missing -- r7rs-small-alignment phase 5
-1713ba4f63ace598	unimplemented	(scheme lazy) missing -- r7rs-small-alignment phase 5
-1769b6259bd5fb8d	unimplemented	(scheme lazy) missing -- r7rs-small-alignment phase 5
 195612e525684b47	deliberate:#27	complex or rational literal read as a variable
-1b8d6ca7263ccbce	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
-1b9376c26b439988	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
-1c60800d6649e2f0	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 1e2592c5322b7759	deliberate:#27	(scheme complex) stays absent
 1f56e5384d37da78	deliberate:#27	no exact rationals / bignums
-22d2d8f4d780cfd6	unimplemented	(scheme lazy) missing -- r7rs-small-alignment phase 5
 24c7d868598348d7	deliberate:#27	no exact rationals / bignums
 2577a8c62e814ef9	deliberate:#27	(scheme complex) stays absent
-257f734d0de6a1c7	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 26100631dccc741c	deliberate:#27	no exact rationals / bignums
 2767d6348524de8f	deliberate:#27	(scheme complex) stays absent
 2954f7f922a8ea3a	deliberate:#27	(scheme complex) stays absent
@@ -57,47 +46,33 @@
 2f214f6a901e2b33	deliberate:#27	no exact rationals / bignums
 35fa323833e5dabf	deliberate:#27	no exact rationals / bignums
 3a74937c08c0a33e	deliberate:not-R7RS-small	exponent markers s/f/d/l are not in R7RS-small
-3b232582e53a6b24	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 3d19dffcb4fb2dd8	deliberate:#27	no exact rationals / bignums
-3f551ec76a77902b	unimplemented	(scheme lazy) missing -- r7rs-small-alignment phase 5
-495a1c2a6c3276cf	unimplemented	(scheme eval) missing -- r7rs-small-alignment phase 5
 4df3e3dd01ca3535	deliberate:#27	(scheme complex) stays absent
-4f70e6cd2216bc8b	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 521c9032545a3079	deliberate:#27	(scheme complex) stays absent
 52dce5de8ca09bdf	deliberate:#27	no exact rationals / bignums
-545e5e663874b618	unimplemented	(scheme lazy) missing -- r7rs-small-alignment phase 5
-557c88730039961d	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
-559be4d28d524041	blocked-by:68ae45abb9b0e161	needs head
 59535760144b75f2	deliberate:#27	no exact rationals / bignums
 5bbbdeeeb475ed71	deliberate:#27	no exact rationals / bignums
+60b7611cc99aa6d6	deliberate:r7rs-small-alignment-D4a	suite accepts only e+308; Emit prints the canonical 1.7976931348623157e308, which round-trips
 632775cdf7dece4a	deliberate:#27	(scheme complex) stays absent
+65dc99799085a457	deliberate:r7rs-small-alignment-D4a	suite accepts only e+308; Emit prints the canonical 1.7976931348623157e308, which round-trips
 66913ef67d1d6351	deliberate:#27	no exact rationals / bignums
-68ae45abb9b0e161	unimplemented	(scheme lazy) missing -- r7rs-small-alignment phase 5
 6990ea423eb709b0	deliberate:#27	(scheme complex) stays absent
 6b23279a255d7185	deliberate:#27	(scheme complex) stays absent
-6c2781cd8df36abe	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 6cd2d7d0121ccbac	deliberate:#27	no exact rationals / bignums
-6f850489ba2493bd	unimplemented	(scheme eval) missing -- r7rs-small-alignment phase 5
-7801bb74921536b4	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 78225a304c5f3a86	deliberate:not-R7RS-small	exponent markers s/f/d/l are not in R7RS-small
 79a12b7e8e5f54fe	deliberate:#27	complex or rational literal read as a variable
 7bcb51ccd99e4aa4	deliberate:#27	(scheme complex) stays absent
 819b04dc6921b5df	deliberate:#27	(scheme complex) stays absent
+839d48c31261461e	deliberate:#27	exact-integer-sqrt beyond the fixnum range needs bignums
 84457163cdcb4bd6	deliberate:#27	no exact rationals / bignums
 85140155019fdb88	deliberate:#27	complex or rational literal read as a variable
-86a87464fe38bd9a	unimplemented	(scheme eval) missing -- r7rs-small-alignment phase 5
 878a9edcc2e76bdc	deliberate:#27	needs exact rationals
 88ad836fd43473de	deliberate:#27	no exact rationals / bignums
-8a0179a9260950a4	unimplemented	(scheme lazy) missing -- r7rs-small-alignment phase 5
-8b30aedf92c1827d	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
-8b4cd83b3b58ecc9	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 8bc0afc685edbdc8	deliberate:#27	needs exact rationals
 8d387702b1bfdb97	deliberate:#27	no exact rationals / bignums
 9056b20a015f824d	deliberate:#27	no exact rationals / bignums
-905a3fc5d0170266	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 91e785880ada3be8	deliberate:#27	complex or rational literal read as a variable
 925cfc58f5cb68a6	deliberate:#27	complex or rational literal read as a variable
-92696197b189b8de	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 93e7815ba679f702	deliberate:#27	no exact rationals / bignums
 93f1cc60b0db6d1c	deliberate:#27	no exact rationals / bignums
 9d18f39fe0cdaf2a	deliberate:#27	no exact rationals / bignums
@@ -106,38 +81,29 @@ a23ad862614c3090	deliberate:#27	(scheme complex) stays absent
 a3d641ac5f94b3ee	deliberate:#27	no exact rationals / bignums
 a4832407438d126a	deliberate:#27	no exact rationals / bignums
 a4c2cdc82dc57e58	deliberate:#27	(scheme complex) stays absent
-a569feddfe8514e9	unimplemented	(scheme lazy) missing -- r7rs-small-alignment phase 5
-a8ae272f19b6c077	unimplemented	(scheme lazy) missing -- r7rs-small-alignment phase 5
+a50fb0cac5320e49	deliberate:#27	exact-integer-sqrt beyond the fixnum range needs bignums
 a9b7fe2f84bedd4d	deliberate:#27	no exact rationals / bignums
 ab7afd3c2dd3d97c	deliberate:#27	complex or rational literal read as a variable
-ad20a5558f53ad2c	unimplemented	the suite's import form names (scheme lazy) and (scheme eval) -- r7rs-small-alignment phase 5
+ad20a5558f53ad2c	deliberate:#27	the suite import form names (scheme complex), absent because Emit is real-only; its (chibi test) is supplied by harness.scm
 aeded30821ea29c7	deliberate:#27	no exact rationals / bignums
-af1154117f2b94aa	blocked-by:68ae45abb9b0e161	needs head
 afd57a6b6daa7faa	deliberate:#27	no exact rationals / bignums
 b02bee6f8d221661	deliberate:#27	(scheme complex) stays absent
-b120dee99e4aa532	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
-b41ebe667c03de0b	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
+b27aac4d254f346b	deliberate:#27	exact-integer-sqrt beyond the fixnum range needs bignums
 b546246e2e5056da	deliberate:#27	no exact rationals / bignums
 b6d8665df81a14cf	deliberate:#27	(scheme complex) stays absent
 b7ce01d4ad066540	deliberate:#27	(scheme complex) stays absent
-bae6f23791da773f	unimplemented	(scheme lazy) missing -- r7rs-small-alignment phase 5
-bbd0d1c938af2a24	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 bc550775c0975c84	deliberate:#27	no exact rationals / bignums
 bcbafbf9ba17c3f8	deliberate:not-R7RS-small	exponent markers s/f/d/l are not in R7RS-small
 bd39ddbbb31e9f99	deliberate:#27	needs exact rationals
 beb2b08c8c5bd97c	deliberate:#27	no exact rationals / bignums
-c1ce722a6e5aa158	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 c6a57bfb99972ea3	deliberate:#27	complex or rational literal read as a variable
 c8ca1f37d8d20757	deliberate:#27	needs exact rationals
 cb87ef0e166b625b	deliberate:#27	no exact rationals / bignums
-cc03b4df8fc8568c	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 cc3840a696450e17	deliberate:#27	(scheme complex) stays absent
 cd17c31df8c405fe	deliberate:#27	(scheme complex) stays absent
 d374c47fef965ceb	deliberate:#27	(scheme complex) stays absent
-d3bdc51943326054	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 d4281adf50229c8b	deliberate:not-R7RS-small	exponent markers s/f/d/l are not in R7RS-small
 d50d294773c5e0ed	deliberate:#27	(scheme complex) stays absent
-d7974aaf3cba3d60	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 d7a103cf90848deb	deliberate:not-R7RS-small	exponent markers s/f/d/l are not in R7RS-small
 d837f160ec582c3c	deliberate:#27	(scheme complex) stays absent
 da15d1d84616affe	deliberate:#27	(scheme complex) stays absent
@@ -145,26 +111,13 @@ da1d95b7996501b2	deliberate:#27	(scheme complex) stays absent
 dda6669f6490d986	deliberate:#27	no exact rationals / bignums
 de9db050c2271674	deliberate:#27	(scheme complex) stays absent
 dfa1769859476f78	deliberate:#27	complex or rational literal read as a variable
-e1c2612da6b06d1d	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 e46c7cf8502ee0b1	deliberate:#27	needs exact rationals
 e482e04168fcc00f	deliberate:#27	(scheme complex) stays absent
-e97059c9d04aa3b3	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
-e976191094696a1f	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 ec60a9208318818a	deliberate:#27	(scheme complex) stays absent
 ecb9eedd8d71d821	deliberate:#27	needs exact rationals
-ef4d898493198167	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 ef85b641eb15f825	deliberate:#27	complex or rational literal read as a variable
-f1f219d0e3284f04	unimplemented	(scheme lazy) missing -- r7rs-small-alignment phase 5
 f5e4bffdcdaafcc6	deliberate:#27	(scheme complex) stays absent
 f6d9784e21c5b6e7	deliberate:#27	complex or rational literal read as a variable
 f76377adbe8f54d5	deliberate:#27	no exact rationals / bignums
-f891f1aae6a75f46	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
-fa8f6c6fecb10021	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 fc47f0917a89ba66	deliberate:not-R7RS-small	exponent markers s/f/d/l are not in R7RS-small
 fc71028eb74e4a0d	deliberate:#27	complex or rational literal read as a variable
-65dc99799085a457	deliberate:r7rs-small-alignment-D4a	suite accepts only e+308; Emit prints the canonical 1.7976931348623157e308, which round-trips
-60b7611cc99aa6d6	deliberate:r7rs-small-alignment-D4a	suite accepts only e+308; Emit prints the canonical 1.7976931348623157e308, which round-trips
-839d48c31261461e	deliberate:#27	exact-integer-sqrt beyond the fixnum range needs bignums
-0cba45a143537b7f	deliberate:#27	exact-integer-sqrt beyond the fixnum range needs bignums
-a50fb0cac5320e49	deliberate:#27	exact-integer-sqrt beyond the fixnum range needs bignums
-b27aac4d254f346b	deliberate:#27	exact-integer-sqrt beyond the fixnum range needs bignums

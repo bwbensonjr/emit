@@ -4,11 +4,10 @@
 
 ### Requirement: Standard libraries export exactly their R7RS-small names
 
-Every shipped library whose name begins with `scheme` SHALL export only names that R7RS-small §7.3
-assigns to it. An Emit extension SHALL NOT be exported by a `(scheme ...)` library. Extensions that
-were previously exported by `(scheme base)` SHALL be exported by `(emit base)`. Extensions that were
-previously exported by `(scheme char)` SHALL be exported by `(emit char)`. Their behavior SHALL NOT
-change.
+Every shipped `(scheme ...)` library SHALL export only names that R7RS-small §7.3 assigns to it,
+except that `(scheme base)` SHALL keep `display` and `write` as a ledgered deviation. Extensions
+previously exported by `(scheme base)` SHALL be exported by `(emit base)`, and those previously
+exported by `(scheme char)` by `(emit char)`, with unchanged behavior.
 
 #### Scenario: An extension is unbound under an explicit standard import
 
@@ -24,6 +23,11 @@ change.
 
 - **WHEN** a `(scheme ...)` library's generated or hand-written export list contains a name that §7.3 does not assign to it
 - **THEN** the default (Chez-free) suite fails, naming the library and the name
+
+#### Scenario: display and write stay in (scheme base)
+
+- **WHEN** a program declares only `(import (scheme base))` and calls `display`
+- **THEN** it compiles and runs, and `(scheme write)` re-exports the same binding
 
 ### Requirement: The implicit default view includes (emit base)
 

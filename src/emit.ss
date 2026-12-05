@@ -489,7 +489,10 @@
     ;; port-directed forms of the output procedures (the same printer, with `out`
     ;; taken from the port instead of hardwired to stdout).
     (%eof-object "rt_eof_object") (%eof-object? "rt_eof_object_p")
-    (%read-file "rt_read_file") (%port-open-output-file "rt_port_open_output_file")
+    (%read-file "rt_read_file") (%read-file-bytes "rt_read_file_bytes")
+    (%write-file-bytes "rt_write_file_bytes") (%string->utf8 "rt_string_to_utf8")
+    (%utf8->string "rt_utf8_to_string")
+    (%port-open-output-file "rt_port_open_output_file")
     (%port-open-output-string "rt_port_open_output_string")
     (%port-get-output-string "rt_port_get_output_string") (%port-flush "rt_port_flush")
     (%port-close "rt_port_close") (%set-current-output! "rt_set_current_output")
@@ -1498,6 +1501,10 @@
     "declare i64 @rt_eof_object()\n"
     "declare i64 @rt_eof_object_p(i64)\n"
     "declare i64 @rt_read_file(i64)\n"
+    "declare i64 @rt_read_file_bytes(i64)\n"
+    "declare i64 @rt_write_file_bytes(i64, i64, i64)\n"
+    "declare i64 @rt_string_to_utf8(i64)\n"
+    "declare i64 @rt_utf8_to_string(i64)\n"
     "declare i64 @rt_port_open_output_file(i64)\n"
     "declare i64 @rt_port_open_output_string()\n"
     "declare i64 @rt_port_get_output_string(i64)\n"

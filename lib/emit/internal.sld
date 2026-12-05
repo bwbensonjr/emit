@@ -109,6 +109,7 @@
     %port-rtd-cell
     %port-rtd
     %make-port
+    %make-binary-port
     %port-buf
     )
   (begin
@@ -219,6 +220,7 @@
     (define (rd-datum s n i st) (if (and (<= 0 i) (< i n)) (let ((k (char->integer (string-ref s i)))) (cond ((= k 40) (rd-list s n (+ i 1) (quote ()) st i)) ((= k 91) (rd-list s n (+ i 1) (quote ()) st i)) ((= k 39) (rd-quote s n (+ i 1) st)) ((= k 96) (rd-quasi s n (+ i 1) st)) ((= k 44) (rd-unquote s n (+ i 1) st)) ((= k 34) (rd-string s n (+ i 1) i)) ((= k 35) (rd-hash s n (+ i 1) st)) ((= k 124) (rd-bar s n (+ i 1) i)) ((or (= k 41) (= k 93)) (rd-fail (quote rd-unexpected) i)) ((rd-dot? s n i) (rd-fail (quote rd-unexpected) i)) (else (rd-atom s n i st)))) (if (< i 0) (cons (quote rd-block-comment) i) (rd-fail (quote rd-eof) i))))
     (define %port-rtd-cell #f)
     (define (%port-rtd) (if %port-rtd-cell %port-rtd-cell (begin (set! %port-rtd-cell (%make-record-type "port")) %port-rtd-cell)))
-    (define (%make-port handle input? buf pos string? closed?) (%make-record (%port-rtd) (list handle input? buf pos string? closed? (list->vector (list #f)))))
+    (define (%make-port handle input? buf pos string? closed?) (%make-record (%port-rtd) (list handle input? buf pos string? closed? (list->vector (list #f)) #f)))
+    (define (%make-binary-port input? buf pos where) (%make-record (%port-rtd) (list #f input? buf pos where #f #f #t)))
     (define (%port-buf p) (let ((b (%record-ref p 2))) (if b b (let ((s (%read-all-stdin))) (%record-set! p 2 s) s))))
     ))

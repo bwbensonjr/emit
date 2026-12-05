@@ -224,17 +224,23 @@ works. It is not baked: it resolves through the manifest like `(scheme inexact)`
 
 ### D9. Runtime evaluation through a host hook, refused at build time
 
-- **The hook.** `(scheme eval)` defines `eval` over a primitive `%host-eval`, which calls a
-  function pointer in the runtime. `emit run` and `emit repl` (`src/emit.cpp`) install it on
-  startup, pointing at the in-process compiler core's per-form compile-and-load path, the
-  same one the REPL uses for each prompt form. A standalone runtime leaves it null.
-- **Environments.** An environment value is a record holding an import-set list and a
-  per-environment mutable top-level table. `eval` compiles the datum as a REPL form whose
-  view is that import set plus that table. This reuses the REPL's persistent-environment
-  machinery, so definitions through `eval` persist within that environment.
-- **The REPL's environment.** `interaction-environment` returns the session's own environment
-  under `emit repl`. Under `emit run` it returns a fresh environment over the implicit
-  default view.
+- **The hook.** `(scheme eval)` reuses the host request channel `(scheme load)` already
+  has: `%load-request`, a runtime function pointer that `emit run` and `emit repl`
+  (`src/emit.cpp`, `source_load_request`) install on startup and a standalone runtime
+  leaves null. `eval` renders its datum, asks the host to compile it as one form through the
+  same per-form compile-and-load path the REPL uses, and invokes the returned entry in
+  Scheme, so values, raises, and escapes behave as an ordinary call's. A separate
+  `%host-eval` primitive was not needed.
+- **Environments.** An environment value is a record holding its import sets.
+  `environment` resolves those sets eagerly, exactly as an `import` declaration does, into
+  the host's interaction scope; `eval` compiles in that scope, so definitions through `eval`
+  persist. *As built, every environment shares the one interaction scope* (the one `load`
+  evaluates into), so a definition made through one environment is visible through another.
+  This satisfies the runtime-evaluation scenarios; per-environment top levels would need a
+  host scope per environment, and are recorded as a ledger deviation in `docs/MODULES.md`.
+- **The REPL's environment.** `interaction-environment` returns an environment over the
+  interaction scope: under `emit repl` that is the session's own top level; under
+  `emit run` it is the run's scope over the implicit default view.
 - **The build refusal.** It is a link-time check in `emit build`: if the program's resolved
   references (after tree-shaking) include a binding owned by `(scheme eval)` or
   `(scheme repl)`, or one of the eval-family bindings of `(scheme r5rs)`, the build stops
@@ -267,6 +273,10 @@ because the compiler's own build reaches these names through the implicit view.
 - **Why not dual assignment.** The partition can emit a definition into two libraries, but
   that would duplicate the hash-table record type: a table made through one copy would fail
   `hash-table?` from the other. A single definition plus re-export keeps one binding.
+- **`display` and `write` stay in `(scheme base)`.** R7RS places them only in
+  `(scheme write)`, but `(scheme base)` keeps exporting them as a ledgered deviation (decided
+  with the user during phase 6), so a program that imports only `(scheme base)` can still print.
+  `(scheme write)` re-exports the same bindings. The surface check allow-lists exactly these two.
 - **`(emit char)`** is a hand-written library over the same character-data tables
   `(scheme char)` uses. It exports `char-general-category`.
 - **The implicit view.** It becomes `(scheme base)` + `(emit base)`. Any explicit

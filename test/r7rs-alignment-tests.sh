@@ -107,6 +107,25 @@ if [ "$#" -eq 0 ]; then
   else
     check_extra "syntax-error (lib)" "$TMP/lib.out" "lib says no"
   fi
+  # Runtime evaluation at the REPL: eval in the interaction environment defines a name
+  # the next prompt form sees (design D9).
+  printf '%s\n' '(import (scheme eval) (scheme repl))' \
+    "(eval '(define w 9) (interaction-environment))" 'w' \
+    | ( cd "$TMP" && "$EMIT" repl ) > "$TMP/repl-eval.out" 2>&1 || true
+  check_extra "eval defines a prompt-visible name (repl)" "$TMP/repl-eval.out" "9"
+  # A standalone executable never carries the compiler: build the r5rs aggregate case
+  # (which builds because it references no eval-family binding) and look for the host's
+  # compile hook and for a message only the compiler core contains.
+  exe="$TMP/r5rs-aggregate.build.exe"
+  if [ -x "$exe" ]; then
+    if nm "$exe" 2>/dev/null | grep -q 'source_load_request\|compiler_entry'; then
+      failn=$((failn + 1)); say "  [FAIL] standalone executable references the compiler host"
+    elif strings "$exe" | grep -qF 'define-values: malformed formals'; then
+      failn=$((failn + 1)); say "  [FAIL] standalone executable contains the compiler core"
+    else pass=$((pass + 1)); vsay "  [PASS] standalone executable carries no compiler"; fi
+  else
+    failn=$((failn + 1)); say "  [FAIL] no r5rs-aggregate executable to inspect"
+  fi
 fi
 say "r7rs-alignment: $pass passed, $failn failed  [${#names[@]} cases]"
 [ "$failn" -eq 0 ]
