@@ -21,189 +21,182 @@
 01fed9ade0df6bff	deliberate:#27	no exact rationals / bignums
 033ed0d2cb4b7661	deliberate:#27	complex or rational literal read as a variable
 0468baef37b75223	deliberate:#27	no exact rationals / bignums
-04e29cd148615b74	unimplemented	derived syntax / non-top-level define-syntax
+04e29cd148615b74	unimplemented	let-values / let*-values / define-values (B6) -- r7rs-small-alignment phase 3
 04e990ad1bb062fe	deliberate:#27	(scheme complex) stays absent
 079201f6ee84035e	deliberate:not-R7RS-small	exponent markers s/f/d/l are not in R7RS-small
-089056c7fdb4715b	unimplemented	emit run: trap: call/cc: continuation invoked outside its ex
-0aded7f016b9fe0d	unimplemented	char-ready? remains out of scope (binary/streaming I/O follow-on)
+089056c7fdb4715b	deliberate:continuations-and-control	re-entrant continuation; Emit has escape-only continuations (B16)
+0aded7f016b9fe0d	unimplemented	char-ready? missing -- r7rs-small-alignment phase 4
 0b5f216e99ef8473	deliberate:#27	no exact rationals / bignums
-0b80c7c118fdd3da	unimplemented	(scheme time)
 0c02f56eb5e26f44	deliberate:#27	no exact rationals / bignums
-0cba45a143537b7f	unimplemented	derived syntax / non-top-level define-syntax
+0cba45a143537b7f	unimplemented	let-values / let*-values / define-values (B6) -- r7rs-small-alignment phase 3
 0cd5da79c36fadf5	deliberate:#27	complex or rational literal read as a variable
 0d029abf4bc2cc22	deliberate:#27	complex or rational literal read as a variable
-0db86ac873e26150	unimplemented	(scheme eval)
+0db86ac873e26150	unimplemented	(scheme eval) missing -- r7rs-small-alignment phase 5
 0dec81b0afe3ca55	deliberate:#27	(scheme complex) stays absent
-0e9b0706f1fcb320	unimplemented	binary ports and bytevector I/O
-1080553002d33c63	unimplemented	(scheme lazy) -- prelude macros once #79 is fixed
+0e9b0706f1fcb320	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
+1080553002d33c63	unimplemented	(scheme lazy) missing -- r7rs-small-alignment phase 5
 1091e4ef18443bfb	deliberate:#27	complex or rational literal read as a variable
-121e005eae93085c	unimplemented	derived syntax / non-top-level define-syntax
-12b0451f5073052a	unimplemented	arity: optional or n-ary form
+121e005eae93085c	unimplemented	let-values / let*-values / define-values (B6) -- r7rs-small-alignment phase 3
+12b0451f5073052a	unimplemented	write-string optional port and range (B5) -- r7rs-small-alignment phase 2
 12da3a51c74995d3	deliberate:#27	(scheme complex) stays absent
 12e5cf81ec05cf03	deliberate:#27	(scheme complex) stays absent
-160d476c3ef5a946	unimplemented	(scheme lazy) -- prelude macros once #79 is fixed
-1713ba4f63ace598	unimplemented	(scheme lazy) -- prelude macros once #79 is fixed
-1769b6259bd5fb8d	unimplemented	(scheme lazy) -- prelude macros once #79 is fixed
-187c6166cd972014	unimplemented	(scheme time)
+160d476c3ef5a946	unimplemented	(scheme lazy) missing -- r7rs-small-alignment phase 5
+1713ba4f63ace598	unimplemented	(scheme lazy) missing -- r7rs-small-alignment phase 5
+1769b6259bd5fb8d	unimplemented	(scheme lazy) missing -- r7rs-small-alignment phase 5
 195612e525684b47	deliberate:#27	complex or rational literal read as a variable
-1b8d6ca7263ccbce	unimplemented	binary ports and bytevector I/O
-1b9376c26b439988	unimplemented	binary ports and bytevector I/O
-1c60800d6649e2f0	unimplemented	binary ports and bytevector I/O
+1b8d6ca7263ccbce	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
+1b9376c26b439988	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
+1c60800d6649e2f0	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 1e2592c5322b7759	deliberate:#27	(scheme complex) stays absent
 1f56e5384d37da78	deliberate:#27	no exact rationals / bignums
-22d2d8f4d780cfd6	unimplemented	(scheme lazy) -- prelude macros once #79 is fixed
+22d2d8f4d780cfd6	unimplemented	(scheme lazy) missing -- r7rs-small-alignment phase 5
 24c7d868598348d7	deliberate:#27	no exact rationals / bignums
-24fb0a49e3aeddb2	unimplemented	wrong answer: FAIL (guard (exn (else #t)) (read (open-input-string str)) #f) #t #f
+24fb0a49e3aeddb2	unimplemented	datum comment around the dot reads instead of failing (B11) -- r7rs-small-alignment phase 2
 2577a8c62e814ef9	deliberate:#27	(scheme complex) stays absent
-257f734d0de6a1c7	unimplemented	binary ports and bytevector I/O
+257f734d0de6a1c7	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 26100631dccc741c	deliberate:#27	no exact rationals / bignums
 2767d6348524de8f	deliberate:#27	(scheme complex) stays absent
-2874199613df0087	unimplemented	(scheme time)
 2954f7f922a8ea3a	deliberate:#27	(scheme complex) stays absent
-29a575b414f0a588	unimplemented	custom syntax-rules ellipsis identifier
+29a575b414f0a588	unimplemented	custom syntax-rules ellipsis identifier (B9) -- r7rs-small-alignment phase 3
 2b47e4fb1e526bd0	deliberate:#27	no exact rationals / bignums
 2d90b95af1139533	deliberate:#27	no exact rationals / bignums
 2f214f6a901e2b33	deliberate:#27	no exact rationals / bignums
 357bdf7440b38f21	deliberate:r7rs-lexical-conformance	write spells |+NaN.0abc| bare; R7RS 7.1.1 makes it a peculiar identifier (+ . N . aN.0abc) so the bare form is legal AND round-trips -- chibi is stricter than the report
 35fa323833e5dabf	deliberate:#27	no exact rationals / bignums
-3925ea4056ca28e0	unimplemented	(scheme time)
 3a74937c08c0a33e	deliberate:not-R7RS-small	exponent markers s/f/d/l are not in R7RS-small
-3b232582e53a6b24	unimplemented	binary ports and bytevector I/O
+3b232582e53a6b24	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 3d19dffcb4fb2dd8	deliberate:#27	no exact rationals / bignums
-3f551ec76a77902b	unimplemented	(scheme lazy) -- prelude macros once #79 is fixed
-426dc7aed3a511b2	unimplemented	wrong answer: FAIL something-went-wrong #t #f
-48b9074faa396610	unimplemented	derived syntax / non-top-level define-syntax
-495a1c2a6c3276cf	unimplemented	(scheme eval)
+3f551ec76a77902b	unimplemented	(scheme lazy) missing -- r7rs-small-alignment phase 5
+426dc7aed3a511b2	unimplemented	handler return from raise traps instead of raising a secondary exception (B10) -- r7rs-small-alignment phase 3
+48b9074faa396610	unimplemented	let-values / let*-values / define-values (B6) -- r7rs-small-alignment phase 3
+495a1c2a6c3276cf	unimplemented	(scheme eval) missing -- r7rs-small-alignment phase 5
 4df3e3dd01ca3535	deliberate:#27	(scheme complex) stays absent
-4f70e6cd2216bc8b	unimplemented	binary ports and bytevector I/O
+4f70e6cd2216bc8b	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 521c9032545a3079	deliberate:#27	(scheme complex) stays absent
 52dce5de8ca09bdf	deliberate:#27	no exact rationals / bignums
-545e5e663874b618	unimplemented	(scheme lazy) -- prelude macros once #79 is fixed
-553429e3d8f637f9	unimplemented	wrong answer: FAIL (guard (exn (else #t)) (read (open-input-string str)) #f) #t #f
-557c88730039961d	unimplemented	binary ports and bytevector I/O
+545e5e663874b618	unimplemented	(scheme lazy) missing -- r7rs-small-alignment phase 5
+553429e3d8f637f9	unimplemented	datum comment around the dot reads instead of failing (B11) -- r7rs-small-alignment phase 2
+557c88730039961d	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 559be4d28d524041	blocked-by:68ae45abb9b0e161	needs head
-564ef6f18925e0a1	unimplemented	wrong answer: FAIL (quasiquote #(10 5 (unquote (square 2)) (unquote-splicing (map sq
-56ef4fbd11189aa4	unimplemented	derived syntax / non-top-level define-syntax
-5749f95d4bd233bc	unimplemented	wrong answer: FAIL (pair? ls.162) #t #f
-57b623b3e0c3de3f	unimplemented	arity: optional or n-ary form
+564ef6f18925e0a1	unimplemented	vector quasiquote does not unquote (B8) -- r7rs-small-alignment phase 3
+56ef4fbd11189aa4	unimplemented	let-values / let*-values / define-values (B6) -- r7rs-small-alignment phase 3
+5749f95d4bd233bc	unimplemented	exponent-form flonum spelled 1e-323, suite expects 1.0e-323 (B13) -- r7rs-small-alignment phase 2
+57b623b3e0c3de3f	unimplemented	write-string optional port and range (B5) -- r7rs-small-alignment phase 2
 59535760144b75f2	deliberate:#27	no exact rationals / bignums
 5bbbdeeeb475ed71	deliberate:#27	no exact rationals / bignums
-5d671f24d82bbc9f	unimplemented	wrong answer: FAIL (pair? ls.155) #t #f
-623067338b090c60	unimplemented	derived syntax / non-top-level define-syntax
+5d671f24d82bbc9f	unimplemented	exponent-form flonum spelled 1e-323, suite expects 1.0e-323 (B13) -- r7rs-small-alignment phase 2
+623067338b090c60	unimplemented	let-values / let*-values / define-values (B6) -- r7rs-small-alignment phase 3
 632775cdf7dece4a	deliberate:#27	(scheme complex) stays absent
-63a659d6ac855ca1	unimplemented	non-top-level define
-63f5d9d3a1fa70ef	unimplemented	non-top-level define
+63f5d9d3a1fa70ef	unimplemented	let*-values missing (B6) -- r7rs-small-alignment phase 3
 66913ef67d1d6351	deliberate:#27	no exact rationals / bignums
-66c7a72e01506c60	unimplemented	arity: optional or n-ary form
-68ae45abb9b0e161	unimplemented	(scheme lazy) -- prelude macros once #79 is fixed
+66c7a72e01506c60	unimplemented	make-bytevector requires the fill argument (B4) -- r7rs-small-alignment phase 2
+68ae45abb9b0e161	unimplemented	(scheme lazy) missing -- r7rs-small-alignment phase 5
 6990ea423eb709b0	deliberate:#27	(scheme complex) stays absent
 6b23279a255d7185	deliberate:#27	(scheme complex) stays absent
-6c2781cd8df36abe	unimplemented	binary ports and bytevector I/O
+6c2781cd8df36abe	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 6cd2d7d0121ccbac	deliberate:#27	no exact rationals / bignums
-6f850489ba2493bd	unimplemented	(scheme eval)
-7801bb74921536b4	unimplemented	binary ports and bytevector I/O
+6f850489ba2493bd	unimplemented	(scheme eval) missing -- r7rs-small-alignment phase 5
+7801bb74921536b4	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 78225a304c5f3a86	deliberate:not-R7RS-small	exponent markers s/f/d/l are not in R7RS-small
 79a12b7e8e5f54fe	deliberate:#27	complex or rational literal read as a variable
 7bcb51ccd99e4aa4	deliberate:#27	(scheme complex) stays absent
 819b04dc6921b5df	deliberate:#27	(scheme complex) stays absent
-839d48c31261461e	unimplemented	derived syntax / non-top-level define-syntax
+839d48c31261461e	unimplemented	let-values / let*-values / define-values (B6) -- r7rs-small-alignment phase 3
 84457163cdcb4bd6	deliberate:#27	no exact rationals / bignums
 85140155019fdb88	deliberate:#27	complex or rational literal read as a variable
-86a87464fe38bd9a	unimplemented	(scheme eval)
+86a87464fe38bd9a	unimplemented	(scheme eval) missing -- r7rs-small-alignment phase 5
 878a9edcc2e76bdc	deliberate:#27	needs exact rationals
 88ad836fd43473de	deliberate:#27	no exact rationals / bignums
-8a0179a9260950a4	unimplemented	(scheme lazy) -- prelude macros once #79 is fixed
-8b30aedf92c1827d	unimplemented	binary ports and bytevector I/O
-8b4cd83b3b58ecc9	unimplemented	binary ports and bytevector I/O
+8a0179a9260950a4	unimplemented	(scheme lazy) missing -- r7rs-small-alignment phase 5
+8b30aedf92c1827d	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
+8b4cd83b3b58ecc9	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 8bc0afc685edbdc8	deliberate:#27	needs exact rationals
 8d387702b1bfdb97	deliberate:#27	no exact rationals / bignums
-8ed993224fc4e0bc	unimplemented	unbound sequence3
-8f281afd5736ae66	unimplemented	wrong answer: FAIL (guard (exn (else #t)) (read (open-input-string str)) #f) #t #f
-8f9db0e8df7a38fa	unimplemented	custom syntax-rules ellipsis identifier
+8ed993224fc4e0bc	unimplemented	unbound sequence3, defined by the custom-ellipsis form (B9) -- r7rs-small-alignment phase 3
+8f281afd5736ae66	unimplemented	datum comment around the dot reads instead of failing (B11) -- r7rs-small-alignment phase 2
+8f9db0e8df7a38fa	unimplemented	custom syntax-rules ellipsis identifier (B9) -- r7rs-small-alignment phase 3
 9056b20a015f824d	deliberate:#27	no exact rationals / bignums
-905a3fc5d0170266	unimplemented	binary ports and bytevector I/O
+905a3fc5d0170266	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 91e785880ada3be8	deliberate:#27	complex or rational literal read as a variable
 925cfc58f5cb68a6	deliberate:#27	complex or rational literal read as a variable
-92696197b189b8de	unimplemented	binary ports and bytevector I/O
+92696197b189b8de	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 93e7815ba679f702	deliberate:#27	no exact rationals / bignums
 93f1cc60b0db6d1c	deliberate:#27	no exact rationals / bignums
 9d18f39fe0cdaf2a	deliberate:#27	no exact rationals / bignums
-a1d42d573e7a34ec	unimplemented	wrong answer: FAIL (guard (exn (else #t)) (read (open-input-string str)) #f) #t #f
+a1d42d573e7a34ec	unimplemented	datum comment around the dot reads instead of failing (B11) -- r7rs-small-alignment phase 2
 a20cbd23ab440998	deliberate:not-R7RS-small	exponent markers s/f/d/l are not in R7RS-small
 a23ad862614c3090	deliberate:#27	(scheme complex) stays absent
 a3d641ac5f94b3ee	deliberate:#27	no exact rationals / bignums
 a4832407438d126a	deliberate:#27	no exact rationals / bignums
 a4c2cdc82dc57e58	deliberate:#27	(scheme complex) stays absent
-a50fb0cac5320e49	unimplemented	derived syntax / non-top-level define-syntax
-a569feddfe8514e9	unimplemented	(scheme lazy) -- prelude macros once #79 is fixed
-a70fd75ca39fbd7f	unimplemented	derived syntax / non-top-level define-syntax
-a8ae272f19b6c077	unimplemented	(scheme lazy) -- prelude macros once #79 is fixed
-a96b8be48ba96f24	issue-33	make-list requires the fill argument (optional-arity gap)
+a50fb0cac5320e49	unimplemented	let-values / let*-values / define-values (B6) -- r7rs-small-alignment phase 3
+a569feddfe8514e9	unimplemented	(scheme lazy) missing -- r7rs-small-alignment phase 5
+a70fd75ca39fbd7f	unimplemented	let-values / let*-values / define-values (B6) -- r7rs-small-alignment phase 3
+a8ae272f19b6c077	unimplemented	(scheme lazy) missing -- r7rs-small-alignment phase 5
+a96b8be48ba96f24	unimplemented	make-list requires the fill argument (B4) -- r7rs-small-alignment phase 2
 a9b7fe2f84bedd4d	deliberate:#27	no exact rationals / bignums
-aa946d3f693e3c7c	unimplemented	wrong answer: FAIL (guard (exn (else #t)) (read (open-input-string str)) #f) #t #f
+aa946d3f693e3c7c	unimplemented	datum comment around the dot reads instead of failing (B11) -- r7rs-small-alignment phase 2
 ab7afd3c2dd3d97c	deliberate:#27	complex or rational literal read as a variable
-ad20a5558f53ad2c	unimplemented	emit: unresolved import (not baked, not in the manifest): (s
+ad20a5558f53ad2c	unimplemented	the suite's import form names (scheme lazy) and (scheme eval) -- r7rs-small-alignment phase 5
 aeded30821ea29c7	deliberate:#27	no exact rationals / bignums
 af1154117f2b94aa	blocked-by:68ae45abb9b0e161	needs head
 afd57a6b6daa7faa	deliberate:#27	no exact rationals / bignums
 b02bee6f8d221661	deliberate:#27	(scheme complex) stays absent
-b120dee99e4aa532	unimplemented	binary ports and bytevector I/O
-b26cb54e4323cb17	unimplemented	wrong answer: FAIL (get-output-string out.27) "|+i|" "+i"
-b27aac4d254f346b	unimplemented	derived syntax / non-top-level define-syntax
-b2dd8c46599cdf11	unimplemented	non-top-level define
-b41a2f9297785fb4	unimplemented	derived syntax / non-top-level define-syntax
-b41ebe667c03de0b	unimplemented	binary ports and bytevector I/O
+b120dee99e4aa532	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
+b26cb54e4323cb17	unimplemented	write prints a number-like symbol without bars (B12) -- r7rs-small-alignment phase 2
+b27aac4d254f346b	unimplemented	let-values / let*-values / define-values (B6) -- r7rs-small-alignment phase 3
+b41a2f9297785fb4	unimplemented	let-values / let*-values / define-values (B6) -- r7rs-small-alignment phase 3
+b41ebe667c03de0b	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 b546246e2e5056da	deliberate:#27	no exact rationals / bignums
-b6943f59d4a03fe5	unimplemented	unsupported define-values dotted-formals shape
+b6943f59d4a03fe5	unimplemented	define-values rejects dotted formals (B6) -- r7rs-small-alignment phase 3
 b6d8665df81a14cf	deliberate:#27	(scheme complex) stays absent
 b7ce01d4ad066540	deliberate:#27	(scheme complex) stays absent
-bae6f23791da773f	unimplemented	(scheme lazy) -- prelude macros once #79 is fixed
-bbd0d1c938af2a24	unimplemented	binary ports and bytevector I/O
+bae6f23791da773f	unimplemented	(scheme lazy) missing -- r7rs-small-alignment phase 5
+bbd0d1c938af2a24	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 bc550775c0975c84	deliberate:#27	no exact rationals / bignums
 bcbafbf9ba17c3f8	deliberate:not-R7RS-small	exponent markers s/f/d/l are not in R7RS-small
 bd39ddbbb31e9f99	deliberate:#27	needs exact rationals
-bd8929c571beab7f	unimplemented	non-top-level define
 beb2b08c8c5bd97c	deliberate:#27	no exact rationals / bignums
-c192106a835b6042	unimplemented	arity: optional or n-ary form
-c1ce722a6e5aa158	unimplemented	binary ports and bytevector I/O
+c192106a835b6042	unimplemented	make-bytevector requires the fill argument (B4) -- r7rs-small-alignment phase 2
+c1ce722a6e5aa158	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 c6a57bfb99972ea3	deliberate:#27	complex or rational literal read as a variable
 c8ca1f37d8d20757	deliberate:#27	needs exact rationals
 cb87ef0e166b625b	deliberate:#27	no exact rationals / bignums
-cc03b4df8fc8568c	unimplemented	binary ports and bytevector I/O
+cc03b4df8fc8568c	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 cc3840a696450e17	deliberate:#27	(scheme complex) stays absent
 cd17c31df8c405fe	deliberate:#27	(scheme complex) stays absent
-cd527de2bfc254e4	unimplemented	derived syntax / non-top-level define-syntax
-d0bc7a810c918c1d	unimplemented	arity: optional or n-ary form
-d35640868f9f0991	unimplemented	wrong answer: FAIL (pair? ls.155) #t #f
+cd527de2bfc254e4	unimplemented	let-values / let*-values / define-values (B6) -- r7rs-small-alignment phase 3
+d0bc7a810c918c1d	unimplemented	make-bytevector requires the fill argument (B4) -- r7rs-small-alignment phase 2
+d35640868f9f0991	unimplemented	exponent-form flonum spelled 1e-323, suite expects 1.0e-323 (B13) -- r7rs-small-alignment phase 2
 d374c47fef965ceb	deliberate:#27	(scheme complex) stays absent
-d3bdc51943326054	unimplemented	binary ports and bytevector I/O
+d3bdc51943326054	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 d4281adf50229c8b	deliberate:not-R7RS-small	exponent markers s/f/d/l are not in R7RS-small
 d50d294773c5e0ed	deliberate:#27	(scheme complex) stays absent
-d78394cea494af83	unimplemented	wrong answer: FAIL (get-output-string out.27) "|-i|" "-i"
-d7974aaf3cba3d60	unimplemented	binary ports and bytevector I/O
+d78394cea494af83	unimplemented	write prints a number-like symbol without bars (B12) -- r7rs-small-alignment phase 2
+d7974aaf3cba3d60	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 d7a103cf90848deb	deliberate:not-R7RS-small	exponent markers s/f/d/l are not in R7RS-small
 d837f160ec582c3c	deliberate:#27	(scheme complex) stays absent
-d93c0e24a7b46432	unimplemented	emit run: trap: an-error
+d93c0e24a7b46432	unimplemented	handler return from raise traps instead of raising a secondary exception (B10) -- r7rs-small-alignment phase 3
 da15d1d84616affe	deliberate:#27	(scheme complex) stays absent
 da1d95b7996501b2	deliberate:#27	(scheme complex) stays absent
 dda6669f6490d986	deliberate:#27	no exact rationals / bignums
 de9db050c2271674	deliberate:#27	(scheme complex) stays absent
 dfa1769859476f78	deliberate:#27	complex or rational literal read as a variable
-e1c2612da6b06d1d	unimplemented	binary ports and bytevector I/O
+e1c2612da6b06d1d	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 e46c7cf8502ee0b1	deliberate:#27	needs exact rationals
 e482e04168fcc00f	deliberate:#27	(scheme complex) stays absent
-e97059c9d04aa3b3	unimplemented	binary ports and bytevector I/O
-e976191094696a1f	unimplemented	binary ports and bytevector I/O
+e97059c9d04aa3b3	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
+e976191094696a1f	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 ec60a9208318818a	deliberate:#27	(scheme complex) stays absent
 ecb9eedd8d71d821	deliberate:#27	needs exact rationals
-ef4d898493198167	unimplemented	binary ports and bytevector I/O
+ef4d898493198167	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 ef85b641eb15f825	deliberate:#27	complex or rational literal read as a variable
-f006fa5de025f1eb	unimplemented	missing (scheme base) name
-f1f219d0e3284f04	unimplemented	(scheme lazy) -- prelude macros once #79 is fixed
+f006fa5de025f1eb	unimplemented	apply is syntax, not a procedure (B3) -- r7rs-small-alignment phase 2
+f1f219d0e3284f04	unimplemented	(scheme lazy) missing -- r7rs-small-alignment phase 5
 f5e4bffdcdaafcc6	deliberate:#27	(scheme complex) stays absent
 f6d9784e21c5b6e7	deliberate:#27	complex or rational literal read as a variable
 f76377adbe8f54d5	deliberate:#27	no exact rationals / bignums
-f891f1aae6a75f46	unimplemented	binary ports and bytevector I/O
-fa8f6c6fecb10021	unimplemented	binary ports and bytevector I/O
+f891f1aae6a75f46	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
+fa8f6c6fecb10021	unimplemented	binary ports and bytevector I/O missing -- r7rs-small-alignment phase 4
 fc47f0917a89ba66	deliberate:not-R7RS-small	exponent markers s/f/d/l are not in R7RS-small
 fc71028eb74e4a0d	deliberate:#27	complex or rational literal read as a variable

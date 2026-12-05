@@ -1,0 +1,35 @@
+# surface-deviations.tsv -- every R7RS-small section 7.3 name that Emit does not bind
+# in the library R7RS assigns it to, with the reason.  Hand-maintained; checked in BOTH
+# directions by tools/r7rs-surface-probe.sh (a row whose name is now bound is STALE).
+#
+# Columns: library <TAB> name (or * for the whole library) <TAB> status <TAB> note
+#   library   the part after `scheme`: base, char, file, r5rs, ...
+#   status    deliberate:<ref>  Emit will not provide it; <ref> decided so
+#             scheduled:<ref>   a change is carrying it; <ref> names the change and phase
+#
+# The ledger these rows feed is the "R7RS-small conformance ledger" section of
+# docs/MODULES.md.
+base	let-values	scheduled:r7rs-small-alignment-phase3	derived syntax
+base	let*-values	scheduled:r7rs-small-alignment-phase3	derived syntax
+base	syntax-error	scheduled:r7rs-small-alignment-phase3	derived syntax
+base	binary-port?	scheduled:r7rs-small-alignment-phase4	binary I/O
+base	read-u8	scheduled:r7rs-small-alignment-phase4	binary I/O
+base	peek-u8	scheduled:r7rs-small-alignment-phase4	binary I/O
+base	u8-ready?	scheduled:r7rs-small-alignment-phase4	binary I/O
+base	write-u8	scheduled:r7rs-small-alignment-phase4	binary I/O
+base	read-bytevector	scheduled:r7rs-small-alignment-phase4	binary I/O
+base	read-bytevector!	scheduled:r7rs-small-alignment-phase4	binary I/O
+base	write-bytevector	scheduled:r7rs-small-alignment-phase4	binary I/O
+base	open-input-bytevector	scheduled:r7rs-small-alignment-phase4	binary I/O
+base	open-output-bytevector	scheduled:r7rs-small-alignment-phase4	binary I/O
+base	get-output-bytevector	scheduled:r7rs-small-alignment-phase4	binary I/O
+base	char-ready?	scheduled:r7rs-small-alignment-phase4	port readiness
+base	utf8->string	scheduled:r7rs-small-alignment-phase4	UTF-8 conversion
+base	string->utf8	scheduled:r7rs-small-alignment-phase4	UTF-8 conversion
+file	open-binary-input-file	scheduled:r7rs-small-alignment-phase4	binary file ports
+file	open-binary-output-file	scheduled:r7rs-small-alignment-phase4	binary file ports
+complex	*	deliberate:#27	Emit is real-only, which R7RS 6.2.3 permits
+eval	*	scheduled:r7rs-small-alignment-phase5	library not yet provided
+repl	*	scheduled:r7rs-small-alignment-phase5	library not yet provided
+lazy	*	scheduled:r7rs-small-alignment-phase5	library not yet provided
+r5rs	*	scheduled:r7rs-small-alignment-phase5	library not yet provided

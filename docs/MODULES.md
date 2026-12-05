@@ -994,6 +994,66 @@ module system works* rather than a second special case, and it keeps `sqrt`/`sin
 the universal namespace — without the import those names are unbound and a program may define
 its own.
 
+## R7RS-small conformance ledger
+
+This section is the durable record of where Emit stands against R7RS-small section 7.3, the
+standard libraries' export lists (change: `r7rs-small-alignment`; the measured audit behind it
+is `openspec/changes/r7rs-small-alignment/audit.md`, archived with the change). It has an
+executable half:
+
+- **`tools/r7rs-surface-probe.sh`** probes every section 7.3 name through `emit run`, in a
+  program that imports `(scheme base)` and the library under test, and reports per library.
+  It runs in the full profile as suite `r7rs-surface`.
+- **`test/r7rs/surface-deviations.tsv`** is the single list of names that are not bound in the
+  library R7RS assigns them to. Every row is `deliberate:<ref>` (Emit will not provide it) or
+  `scheduled:<ref>` (a change is carrying it). The probe fails on an unbound name with no row,
+  and on a row whose name has become bound, so the file cannot drift from the compiler.
+- **`test/r7rs/exclusions.tsv`** is the same contract for the forms of the vendored R7RS
+  suite (`test/r7rs/README.md`).
+
+### Library coverage
+
+| library | names | bound | notes |
+|---|---:|---:|---|
+| `(scheme base)` | 234 | 217 | 17 scheduled: values forms, `syntax-error`, binary I/O, `char-ready?`, UTF-8 |
+| `(scheme case-lambda)` | 1 | 1 | |
+| `(scheme char)` | 22 | 22 | plus the extension `char-general-category` |
+| `(scheme complex)` | 6 | 0 | deliberate (#27) |
+| `(scheme cxr)` | 24 | 24 | |
+| `(scheme eval)` | 2 | 0 | scheduled |
+| `(scheme file)` | 10 | 8 | binary openers scheduled |
+| `(scheme inexact)` | 12 | 12 | |
+| `(scheme lazy)` | 5 | 0 | scheduled |
+| `(scheme load)` | 1 | 1 | |
+| `(scheme process-context)` | 5 | 5 | |
+| `(scheme read)` | 1 | 1 | |
+| `(scheme repl)` | 1 | 0 | scheduled |
+| `(scheme time)` | 3 | 3 | |
+| `(scheme write)` | 4 | 4 | |
+| `(scheme r5rs)` | 218 | 0 | scheduled |
+
+The counts exclude the auxiliary syntax `...`, `_`, `=>`, and `else`. The probe's report is the
+current answer; this table is updated with each change that moves it.
+
+### Deliberate deviations
+
+| deviation | reference |
+|---|---|
+| No exact rationals or bignums: `1/2` is a read error naming the restriction, and exact integer overflow traps | #27; R7RS 6.2.3 permits both |
+| No `(scheme complex)` | #27; R7RS 6.2.3 permits a real-only tower |
+| Escape-only continuations: re-entering a continuation outside its extent traps | `openspec/explorations/continuations-and-control.md` |
+| The value of a program's final expression is printed by `emit run` and by standalone executables | `core-language`, "The final expression's value is printed as a documented deviation" |
+| The exponent markers `s`, `f`, `d`, and `l` are rejected | not part of R7RS-small |
+| `eval`, `environment`, and `interaction-environment` are unavailable in standalone executables, refused when `emit build` sees a reference | `runtime-evaluation` (scheduled with the eval library) |
+| A program with no import declaration sees `(scheme base)` implicitly | `module-system`, "Implicit import of (scheme base)" |
+
+### Known limitation, not a deviation
+
+An integrable procedure widened to an optional argument (`make-vector`, `make-string`,
+`string-copy`, and the others in `*integrable*`) accepts the optional form in a direct call
+but not through a value reference: `(map make-string ks)` passes two arguments. R7RS does not
+observe the difference for any call it defines.
+
 ## Closure loading and REPL registration
 
 The run and `emit build` commands load only the libraries the program **needs**. They ask the resolver for

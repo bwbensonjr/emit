@@ -10,10 +10,10 @@ and the classified reference suites. B-numbers refer to `audit.md`.
 
 ## 1. Ledger and stale exclusions (no compiler inputs)
 
-- [ ] 1.1 Commit the audit probe as `tools/r7rs-surface-probe.sh`. It parses the §7.3 export lists from `docs/r7rs/09-standard-libraries.md`, probes each name through `build/emit run`, and narrates per `docs/OUTPUT.md`. Wire it into the Chez-free default suite. Verify it reproduces the ledger's counts (`(scheme base)` 217/234) on the current tree.
-- [ ] 1.2 Add a ledger section to `docs/MODULES.md`: the library coverage table, the deliberate-deviation table with citations (B2, B16, #27, exponent markers), and the eval-in-AOT and implicit-view rows. Make the probe read its allowed-deviation list from one data file the doc cites. Verify the probe fails when a deviation row is deleted.
-- [ ] 1.3 Delete the three stale rows from `test/r7rs/exclusions.tsv` (`63a659d6…`, `b2dd8c46…`, `bd8929c5…`, #228). Find which change made them pass using `git log -S` on `src/passes/expand.ss`. Verify `bash test/r7rs-suite-tests.sh` exits 0, and reference #228 in the commit (`Fixes #228`).
-- [ ] 1.4 Retag the stale reasons:
+- [x] 1.1 Commit the audit probe as `tools/r7rs-surface-probe.sh`. It parses the §7.3 export lists from `docs/r7rs/09-standard-libraries.md`, probes each name through `build/emit run`, and narrates per `docs/OUTPUT.md`. Wire it into the Chez-free default suite. Verify it reproduces the ledger's counts (`(scheme base)` 217/234) on the current tree.
+- [x] 1.2 Add a ledger section to `docs/MODULES.md`: the library coverage table, the deliberate-deviation table with citations (B2, B16, #27, exponent markers), and the eval-in-AOT and implicit-view rows. Make the probe read its allowed-deviation list from one data file the doc cites. Verify the probe fails when a deviation row is deleted.
+- [x] 1.3 Delete the three stale rows from `test/r7rs/exclusions.tsv` (`63a659d6…`, `b2dd8c46…`, `bd8929c5…`, #228). Find which change made them pass using `git log -S` on `src/passes/expand.ss`. Verify `bash test/r7rs-suite-tests.sh` exits 0, and reference #228 in the commit (`Fixes #228`).
+- [x] 1.4 Retag the stale reasons:
   - The `(scheme lazy)` rows: #79 is closed.
   - The `(scheme time)` rows: re-run each and record its real failure.
   - `f006fa5d…`: it depends on B3.
@@ -22,8 +22,8 @@ and the classified reference suites. B-numbers refer to `audit.md`.
   Keep the closed-set tag `unimplemented` on rows this change schedules. Rewrite only their
   free-text reason column to name `r7rs-small-alignment` and the phase. Verify the suite passes
   and the reasons match `audit.md`.
-- [ ] 1.5 Extend the exclusion validator to reject `unimplemented`. Allow it to reject an `issue-NN` row whose number appears in a committed closed-issue list (refreshed by hand, so no network access in the default suite). Gate the `unimplemented` rejection behind a flag until task 7.2 turns it on. Verify with a fixture manifest that each rule fires.
-- [ ] 1.6 Update #27 to say `rationalize` has landed and only the tower remains. Comment on #33 that this change carries the rest of its audit, phrased without a closing keyword. Verify both with `gh issue view`.
+- [x] 1.5 Extend the exclusion validator to reject `unimplemented`. Allow it to reject an `issue-NN` row whose number appears in a committed closed-issue list (refreshed by hand, so no network access in the default suite). Gate the `unimplemented` rejection behind a flag until task 7.2 turns it on. Verify with a fixture manifest that each rule fires.
+- [x] 1.6 Update #27 to say `rationalize` has landed and only the tower remains. Comment on #33 that this change carries the rest of its audit, phrased without a closing keyword. Verify both with `gh issue view`.
 
 ## 2. Program shape, apply, arities, reader and writer (regen barrier)
 
