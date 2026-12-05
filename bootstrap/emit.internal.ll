@@ -49,6 +49,9 @@ declare i64 @rt_pair_p(i64)
 declare i64 @rt_procedure_p(i64)
 declare i64 @rt_make_string_1(i64)
 declare i64 @rt_make_vector_1(i64)
+declare i64 @rt_make_bytevector_1(i64)
+declare i64 @rt_port_write_string_from(i64, i64, i64)
+declare i64 @rt_port_write_string_range(i64, i64, i64, i64)
 declare i64 @rt_string_copy_from(i64, i64)
 declare i64 @rt_eq_p(i64, i64)
 declare i64 @rt_eqv_p(i64, i64)
@@ -322,6 +325,7 @@ declare {i64, i1} @llvm.smul.with.overflow.i64(i64, i64)
 @"emit.internal:rd-append-reverse" = global i64 0
 @"emit.internal:rd-datum-comment?" = global i64 0
 @"emit.internal:rd-list" = global i64 0
+@"emit.internal:rd-list-close" = global i64 0
 @"emit.internal:rd-datum" = global i64 0
 @"emit.internal:%port-rtd-cell" = global i64 0
 @"emit.internal:%port-rtd" = global i64 0
@@ -565,7 +569,7 @@ argok26:
   ret i64 %t135
 }
 
-define fastcc i64 @"emit.internal:code_469"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
+define fastcc i64 @"emit.internal:code_473"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
   %t140 = icmp eq i64 %argc, 2
   br i1 %t140, label %argok28, label %arityerr27
@@ -594,7 +598,7 @@ fixslow32:
   br label %fixmerge33
 fixmerge33:
   %t151 = phi i64 [ %t148, %fixfast31 ], [ %t150, %fixslow32 ]
-  %t152 = musttail call fastcc i64 @"emit.internal:code_469"(i64 %self, i64 2, i64 %t143, i64 %t151, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t152 = musttail call fastcc i64 @"emit.internal:code_473"(i64 %self, i64 2, i64 %t143, i64 %t151, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t152
 }
 
@@ -608,15 +612,15 @@ arityerr34:
 argok35:
   %t154 = call ptr @rt_alloc_words(i64 2)
   %t155 = ptrtoint ptr %t154 to i64
-  store i64 ptrtoint (ptr @"emit.internal:code_469" to i64), ptr %t154
+  store i64 ptrtoint (ptr @"emit.internal:code_473" to i64), ptr %t154
   %t156 = or i64 %t155, 4
   %t157 = getelementptr i64, ptr %t154, i64 1
   store i64 %t156, ptr %t157
-  %t158 = musttail call fastcc i64 @"emit.internal:code_469"(i64 %t156, i64 2, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t158 = musttail call fastcc i64 @"emit.internal:code_473"(i64 %t156, i64 2, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t158
 }
 
-define fastcc i64 @"emit.internal:code_476"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
+define fastcc i64 @"emit.internal:code_480"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
   %t163 = icmp eq i64 %argc, 2
   br i1 %t163, label %argok37, label %arityerr36
@@ -633,7 +637,7 @@ else39:
   %t166 = call i64 @rt_cdr(i64 %a0)
   %t167 = call i64 @rt_car(i64 %a0)
   %t168 = call i64 @rt_cons(i64 %t167, i64 %a1)
-  %t169 = musttail call fastcc i64 @"emit.internal:code_476"(i64 %self, i64 2, i64 %t166, i64 %t168, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t169 = musttail call fastcc i64 @"emit.internal:code_480"(i64 %self, i64 2, i64 %t166, i64 %t168, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t169
 }
 
@@ -647,11 +651,11 @@ arityerr40:
 argok41:
   %t171 = call ptr @rt_alloc_words(i64 2)
   %t172 = ptrtoint ptr %t171 to i64
-  store i64 ptrtoint (ptr @"emit.internal:code_476" to i64), ptr %t171
+  store i64 ptrtoint (ptr @"emit.internal:code_480" to i64), ptr %t171
   %t173 = or i64 %t172, 4
   %t174 = getelementptr i64, ptr %t171, i64 1
   store i64 %t173, ptr %t174
-  %t175 = musttail call fastcc i64 @"emit.internal:code_476"(i64 %t173, i64 2, i64 %a0, i64 2, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t175 = musttail call fastcc i64 @"emit.internal:code_480"(i64 %t173, i64 2, i64 %a0, i64 2, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t175
 }
 
@@ -753,7 +757,7 @@ argok53:
   ret i64 %t237
 }
 
-define fastcc i64 @"emit.internal:code_494"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
+define fastcc i64 @"emit.internal:code_498"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
   %t242 = icmp eq i64 %argc, 2
   br i1 %t242, label %argok55, label %arityerr54
@@ -805,7 +809,7 @@ fixslow62:
 fixmerge63:
   %t268 = phi i64 [ %t265, %fixfast61 ], [ %t267, %fixslow62 ]
   %t269 = call i64 @rt_cons(i64 %a0, i64 %a1)
-  %t270 = musttail call fastcc i64 @"emit.internal:code_494"(i64 %self, i64 2, i64 %t268, i64 %t269, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t270 = musttail call fastcc i64 @"emit.internal:code_498"(i64 %self, i64 2, i64 %t268, i64 %t269, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t270
 }
 
@@ -819,13 +823,13 @@ arityerr64:
 argok65:
   %t272 = call ptr @rt_alloc_words(i64 3)
   %t273 = ptrtoint ptr %t272 to i64
-  store i64 ptrtoint (ptr @"emit.internal:code_494" to i64), ptr %t272
+  store i64 ptrtoint (ptr @"emit.internal:code_498" to i64), ptr %t272
   %t274 = or i64 %t273, 4
   %t275 = getelementptr i64, ptr %t272, i64 1
   store i64 %a0, ptr %t275
   %t276 = getelementptr i64, ptr %t272, i64 2
   store i64 %t274, ptr %t276
-  %t277 = musttail call fastcc i64 @"emit.internal:code_494"(i64 %t274, i64 2, i64 0, i64 2, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t277 = musttail call fastcc i64 @"emit.internal:code_498"(i64 %t274, i64 2, i64 0, i64 2, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t277
 }
 
@@ -1259,7 +1263,7 @@ else163:
   ret i64 1
 }
 
-define fastcc i64 @"emit.internal:code_547"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
+define fastcc i64 @"emit.internal:code_551"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
   %t496 = icmp eq i64 %argc, 2
   br i1 %t496, label %argok170, label %arityerr169
@@ -1298,7 +1302,7 @@ fixslow174:
   br label %fixmerge175
 fixmerge175:
   %t517 = phi i64 [ %t514, %fixfast173 ], [ %t516, %fixslow174 ]
-  %t518 = musttail call fastcc i64 @"emit.internal:code_547"(i64 %self, i64 2, i64 %t509, i64 %t517, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t518 = musttail call fastcc i64 @"emit.internal:code_551"(i64 %self, i64 2, i64 %t509, i64 %t517, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t518
 }
 
@@ -1320,17 +1324,17 @@ argok177:
   %t526 = call i64 @rt_make_vector(i64 %t525, i64 0)
   %t527 = call ptr @rt_alloc_words(i64 3)
   %t528 = ptrtoint ptr %t527 to i64
-  store i64 ptrtoint (ptr @"emit.internal:code_547" to i64), ptr %t527
+  store i64 ptrtoint (ptr @"emit.internal:code_551" to i64), ptr %t527
   %t529 = or i64 %t528, 4
   %t530 = getelementptr i64, ptr %t527, i64 1
   store i64 %t526, ptr %t530
   %t531 = getelementptr i64, ptr %t527, i64 2
   store i64 %t529, ptr %t531
-  %t532 = musttail call fastcc i64 @"emit.internal:code_547"(i64 %t529, i64 2, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t532 = musttail call fastcc i64 @"emit.internal:code_551"(i64 %t529, i64 2, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t532
 }
 
-define fastcc i64 @"emit.internal:code_555"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
+define fastcc i64 @"emit.internal:code_559"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
   %t537 = icmp eq i64 %argc, 2
   br i1 %t537, label %argok179, label %arityerr178
@@ -1369,7 +1373,7 @@ fixslow183:
   br label %fixmerge184
 fixmerge184:
   %t558 = phi i64 [ %t555, %fixfast182 ], [ %t557, %fixslow183 ]
-  %t559 = musttail call fastcc i64 @"emit.internal:code_555"(i64 %self, i64 2, i64 %t550, i64 %t558, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t559 = musttail call fastcc i64 @"emit.internal:code_559"(i64 %self, i64 2, i64 %t550, i64 %t558, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t559
 }
 
@@ -1391,13 +1395,13 @@ argok186:
   %t567 = call i64 @rt_make_bytevector(i64 %t566, i64 0)
   %t568 = call ptr @rt_alloc_words(i64 3)
   %t569 = ptrtoint ptr %t568 to i64
-  store i64 ptrtoint (ptr @"emit.internal:code_555" to i64), ptr %t568
+  store i64 ptrtoint (ptr @"emit.internal:code_559" to i64), ptr %t568
   %t570 = or i64 %t569, 4
   %t571 = getelementptr i64, ptr %t568, i64 1
   store i64 %t567, ptr %t571
   %t572 = getelementptr i64, ptr %t568, i64 2
   store i64 %t570, ptr %t572
-  %t573 = musttail call fastcc i64 @"emit.internal:code_555"(i64 %t570, i64 2, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t573 = musttail call fastcc i64 @"emit.internal:code_559"(i64 %t570, i64 2, i64 %a0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t573
 }
 
@@ -1930,7 +1934,7 @@ argok288:
   ret i64 %t861
 }
 
-define fastcc i64 @"emit.internal:code_641"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
+define fastcc i64 @"emit.internal:code_645"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
   %t866 = icmp eq i64 %argc, 1
   br i1 %t866, label %argok290, label %arityerr289
@@ -2020,7 +2024,7 @@ fixslow305:
   br label %fixmerge306
 fixmerge306:
   %t918 = phi i64 [ %t915, %fixfast304 ], [ %t917, %fixslow305 ]
-  %t919 = musttail call fastcc i64 @"emit.internal:code_641"(i64 %self, i64 1, i64 %t918, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t919 = musttail call fastcc i64 @"emit.internal:code_645"(i64 %self, i64 1, i64 %t918, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t919
 else303:
   ret i64 1
@@ -2088,7 +2092,7 @@ merge317:
 then321:
   %t947 = call ptr @rt_alloc_words(i64 6)
   %t948 = ptrtoint ptr %t947 to i64
-  store i64 ptrtoint (ptr @"emit.internal:code_641" to i64), ptr %t947
+  store i64 ptrtoint (ptr @"emit.internal:code_645" to i64), ptr %t947
   %t949 = or i64 %t948, 4
   %t950 = getelementptr i64, ptr %t947, i64 1
   store i64 %t921, ptr %t950
@@ -2100,7 +2104,7 @@ then321:
   store i64 %a3, ptr %t953
   %t954 = getelementptr i64, ptr %t947, i64 5
   store i64 %t949, ptr %t954
-  %t955 = musttail call fastcc i64 @"emit.internal:code_641"(i64 %t949, i64 1, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t955 = musttail call fastcc i64 @"emit.internal:code_645"(i64 %t949, i64 1, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t955
 else322:
   ret i64 1
@@ -3936,7 +3940,7 @@ else621:
   ret i64 1
 }
 
-define fastcc i64 @"emit.internal:code_827"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
+define fastcc i64 @"emit.internal:code_831"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
   %t1958 = icmp eq i64 %argc, 1
   br i1 %t1958, label %argok703, label %arityerr702
@@ -4013,7 +4017,7 @@ fixslow715:
   br label %fixmerge716
 fixmerge716:
   %t2004 = phi i64 [ %t2001, %fixfast714 ], [ %t2003, %fixslow715 ]
-  %t2005 = musttail call fastcc i64 @"emit.internal:code_827"(i64 %self, i64 1, i64 %t2004, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t2005 = musttail call fastcc i64 @"emit.internal:code_831"(i64 %self, i64 1, i64 %t2004, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t2005
 else713:
   ret i64 1
@@ -4049,7 +4053,7 @@ fixmerge721:
 then722:
   %t2017 = call ptr @rt_alloc_words(i64 5)
   %t2018 = ptrtoint ptr %t2017 to i64
-  store i64 ptrtoint (ptr @"emit.internal:code_827" to i64), ptr %t2017
+  store i64 ptrtoint (ptr @"emit.internal:code_831" to i64), ptr %t2017
   %t2019 = or i64 %t2018, 4
   %t2020 = getelementptr i64, ptr %t2017, i64 1
   store i64 %t2007, ptr %t2020
@@ -4059,7 +4063,7 @@ then722:
   store i64 %a1, ptr %t2022
   %t2023 = getelementptr i64, ptr %t2017, i64 4
   store i64 %t2019, ptr %t2023
-  %t2024 = musttail call fastcc i64 @"emit.internal:code_827"(i64 %t2019, i64 1, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t2024 = musttail call fastcc i64 @"emit.internal:code_831"(i64 %t2019, i64 1, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t2024
 else723:
   ret i64 1
@@ -5267,7 +5271,7 @@ else980:
   ret i64 %a0
 }
 
-define fastcc i64 @"emit.internal:code_965"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
+define fastcc i64 @"emit.internal:code_969"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
   %t2661 = icmp eq i64 %argc, 2
   br i1 %t2661, label %argok985, label %arityerr984
@@ -5332,7 +5336,7 @@ fixmerge993:
   %t2698 = inttoptr i64 %t2697 to ptr
   %t2699 = call fastcc i64%t2698(i64 %t2694, i64 1, i64 %t2693, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   %t2700 = call i64 @rt_cons(i64 %t2699, i64 %a1)
-  %t2701 = musttail call fastcc i64 @"emit.internal:code_965"(i64 %self, i64 2, i64 %t2688, i64 %t2700, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t2701 = musttail call fastcc i64 @"emit.internal:code_969"(i64 %self, i64 2, i64 %t2688, i64 %t2700, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t2701
 }
 
@@ -5347,7 +5351,7 @@ argok995:
   %t2703 = call i64 @rt_string_length(i64 %a0)
   %t2704 = call ptr @rt_alloc_words(i64 4)
   %t2705 = ptrtoint ptr %t2704 to i64
-  store i64 ptrtoint (ptr @"emit.internal:code_965" to i64), ptr %t2704
+  store i64 ptrtoint (ptr @"emit.internal:code_969" to i64), ptr %t2704
   %t2706 = or i64 %t2705, 4
   %t2707 = getelementptr i64, ptr %t2704, i64 1
   store i64 %t2703, ptr %t2707
@@ -5355,7 +5359,7 @@ argok995:
   store i64 %t2706, ptr %t2708
   %t2709 = getelementptr i64, ptr %t2704, i64 3
   store i64 %a0, ptr %t2709
-  %t2710 = musttail call fastcc i64 @"emit.internal:code_965"(i64 %t2706, i64 2, i64 0, i64 2, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t2710 = musttail call fastcc i64 @"emit.internal:code_969"(i64 %t2706, i64 2, i64 0, i64 2, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t2710
 }
 
@@ -6393,7 +6397,7 @@ else1189:
   ret i64 1
 }
 
-define fastcc i64 @"emit.internal:code_1089"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
+define fastcc i64 @"emit.internal:code_1093"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
   %t3251 = icmp eq i64 %argc, 2
   br i1 %t3251, label %argok1231, label %arityerr1230
@@ -6604,7 +6608,7 @@ fixmerge1269:
   %t3377 = icmp ne i64 %t3376, 1
   br i1 %t3377, label %then1270, label %else1271
 then1270:
-  %t3378 = musttail call fastcc i64 @"emit.internal:code_1089"(i64 %self, i64 2, i64 %t3376, i64 %a1, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t3378 = musttail call fastcc i64 @"emit.internal:code_1093"(i64 %self, i64 2, i64 %t3376, i64 %a1, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t3378
 else1271:
   %t3379 = call i64 @rt_char_to_integer(i64 %t3354)
@@ -6657,7 +6661,7 @@ fixmerge1279:
   %t3411 = call i64 @rt_car(i64 %t3409)
   %t3412 = call i64 @rt_integer_to_char(i64 %t3411)
   %t3413 = call i64 @rt_cons(i64 %t3412, i64 %a1)
-  %t3414 = musttail call fastcc i64 @"emit.internal:code_1089"(i64 %self, i64 2, i64 %t3410, i64 %t3413, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t3414 = musttail call fastcc i64 @"emit.internal:code_1093"(i64 %self, i64 2, i64 %t3410, i64 %t3413, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t3414
 else1276:
   %t3415 = or i64 %a0, 16
@@ -6682,7 +6686,7 @@ fixmerge1282:
   %t3427 = inttoptr i64 %t3426 to ptr
   %t3428 = call fastcc i64%t3427(i64 %t3423, i64 1, i64 %t3354, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   %t3429 = call i64 @rt_cons(i64 %t3428, i64 %a1)
-  %t3430 = musttail call fastcc i64 @"emit.internal:code_1089"(i64 %self, i64 2, i64 %t3422, i64 %t3429, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t3430 = musttail call fastcc i64 @"emit.internal:code_1093"(i64 %self, i64 2, i64 %t3422, i64 %t3429, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t3430
 else1249:
   %t3431 = or i64 %a0, 8
@@ -6700,7 +6704,7 @@ fixslow1284:
 fixmerge1285:
   %t3438 = phi i64 [ %t3435, %fixfast1283 ], [ %t3437, %fixslow1284 ]
   %t3439 = call i64 @rt_cons(i64 %t3268, i64 %a1)
-  %t3440 = musttail call fastcc i64 @"emit.internal:code_1089"(i64 %self, i64 2, i64 %t3438, i64 %t3439, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t3440 = musttail call fastcc i64 @"emit.internal:code_1093"(i64 %self, i64 2, i64 %t3438, i64 %t3439, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t3440
 else1236:
   %t3441 = call i64 @rt_intern(ptr @.str.sym.13)
@@ -6728,7 +6732,7 @@ arityerr1286:
 argok1287:
   %t3453 = call ptr @rt_alloc_words(i64 5)
   %t3454 = ptrtoint ptr %t3453 to i64
-  store i64 ptrtoint (ptr @"emit.internal:code_1089" to i64), ptr %t3453
+  store i64 ptrtoint (ptr @"emit.internal:code_1093" to i64), ptr %t3453
   %t3455 = or i64 %t3454, 4
   %t3456 = getelementptr i64, ptr %t3453, i64 1
   store i64 %a1, ptr %t3456
@@ -6738,11 +6742,11 @@ argok1287:
   store i64 %a3, ptr %t3458
   %t3459 = getelementptr i64, ptr %t3453, i64 4
   store i64 %t3455, ptr %t3459
-  %t3460 = musttail call fastcc i64 @"emit.internal:code_1089"(i64 %t3455, i64 2, i64 %a2, i64 2, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t3460 = musttail call fastcc i64 @"emit.internal:code_1093"(i64 %t3455, i64 2, i64 %a2, i64 2, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t3460
 }
 
-define fastcc i64 @"emit.internal:code_1098"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
+define fastcc i64 @"emit.internal:code_1102"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
   %t3465 = icmp eq i64 %argc, 1
   br i1 %t3465, label %argok1289, label %arityerr1288
@@ -6782,7 +6786,7 @@ then1295:
   ret i64 %t3482
 else1296:
   %t3483 = call i64 @rt_cdr(i64 %a0)
-  %t3484 = musttail call fastcc i64 @"emit.internal:code_1098"(i64 %self, i64 1, i64 %t3483, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t3484 = musttail call fastcc i64 @"emit.internal:code_1102"(i64 %self, i64 1, i64 %t3483, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t3484
 }
 
@@ -6796,14 +6800,14 @@ arityerr1297:
 argok1298:
   %t3486 = call ptr @rt_alloc_words(i64 3)
   %t3487 = ptrtoint ptr %t3486 to i64
-  store i64 ptrtoint (ptr @"emit.internal:code_1098" to i64), ptr %t3486
+  store i64 ptrtoint (ptr @"emit.internal:code_1102" to i64), ptr %t3486
   %t3488 = or i64 %t3487, 4
   %t3489 = getelementptr i64, ptr %t3486, i64 1
   store i64 %a1, ptr %t3489
   %t3490 = getelementptr i64, ptr %t3486, i64 2
   store i64 %t3488, ptr %t3490
   %t3491 = call i64 @rt_vector_ref(i64 %a0, i64 8)
-  %t3492 = musttail call fastcc i64 @"emit.internal:code_1098"(i64 %t3488, i64 1, i64 %t3491, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t3492 = musttail call fastcc i64 @"emit.internal:code_1102"(i64 %t3488, i64 1, i64 %t3491, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t3492
 }
 
@@ -7012,7 +7016,7 @@ else1329:
   ret i64 %a2
 }
 
-define fastcc i64 @"emit.internal:code_1139"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
+define fastcc i64 @"emit.internal:code_1143"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
   %t3615 = icmp eq i64 %argc, 1
   br i1 %t3615, label %argok1334, label %arityerr1333
@@ -7079,7 +7083,7 @@ fixslow1341:
   br label %fixmerge1342
 fixmerge1342:
   %t3659 = phi i64 [ %t3656, %fixfast1340 ], [ %t3658, %fixslow1341 ]
-  %t3660 = musttail call fastcc i64 @"emit.internal:code_1139"(i64 %self, i64 1, i64 %t3659, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t3660 = musttail call fastcc i64 @"emit.internal:code_1143"(i64 %self, i64 1, i64 %t3659, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t3660
 else1339:
   %t3661 = and i64 %self, -8
@@ -7182,7 +7186,7 @@ else1354:
   %t3723 = call i64 @rt_vector_length(i64 %a1)
   %t3724 = call ptr @rt_alloc_words(i64 6)
   %t3725 = ptrtoint ptr %t3724 to i64
-  store i64 ptrtoint (ptr @"emit.internal:code_1139" to i64), ptr %t3724
+  store i64 ptrtoint (ptr @"emit.internal:code_1143" to i64), ptr %t3724
   %t3726 = or i64 %t3725, 4
   %t3727 = getelementptr i64, ptr %t3724, i64 1
   store i64 %t3723, ptr %t3727
@@ -7194,7 +7198,7 @@ else1354:
   store i64 %t3722, ptr %t3730
   %t3731 = getelementptr i64, ptr %t3724, i64 5
   store i64 %t3726, ptr %t3731
-  %t3732 = musttail call fastcc i64 @"emit.internal:code_1139"(i64 %t3726, i64 1, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t3732 = musttail call fastcc i64 @"emit.internal:code_1143"(i64 %t3726, i64 1, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t3732
 else1352:
   ret i64 %a1
@@ -8479,7 +8483,7 @@ else1591:
   ret i64 1
 }
 
-define fastcc i64 @"emit.internal:code_1251"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
+define fastcc i64 @"emit.internal:code_1255"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
   %t4492 = icmp eq i64 %argc, 2
   br i1 %t4492, label %argok1593, label %arityerr1592
@@ -8572,7 +8576,7 @@ fixslow1608:
   br label %fixmerge1609
 fixmerge1609:
   %t4547 = phi i64 [ %t4544, %fixfast1607 ], [ %t4546, %fixslow1608 ]
-  %t4548 = musttail call fastcc i64 @"emit.internal:code_1251"(i64 %self, i64 2, i64 %t4524, i64 %t4547, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t4548 = musttail call fastcc i64 @"emit.internal:code_1255"(i64 %self, i64 2, i64 %t4524, i64 %t4547, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t4548
 else1600:
   ret i64 1
@@ -8609,7 +8613,7 @@ then1615:
   %t4560 = call i64 @rt_string_length(i64 %a0)
   %t4561 = call ptr @rt_alloc_words(i64 4)
   %t4562 = ptrtoint ptr %t4561 to i64
-  store i64 ptrtoint (ptr @"emit.internal:code_1251" to i64), ptr %t4561
+  store i64 ptrtoint (ptr @"emit.internal:code_1255" to i64), ptr %t4561
   %t4563 = or i64 %t4562, 4
   %t4564 = getelementptr i64, ptr %t4561, i64 1
   store i64 %t4560, ptr %t4564
@@ -8617,7 +8621,7 @@ then1615:
   store i64 %a0, ptr %t4565
   %t4566 = getelementptr i64, ptr %t4561, i64 3
   store i64 %t4563, ptr %t4566
-  %t4567 = musttail call fastcc i64 @"emit.internal:code_1251"(i64 %t4563, i64 2, i64 8, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t4567 = musttail call fastcc i64 @"emit.internal:code_1255"(i64 %t4563, i64 2, i64 8, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t4567
 else1616:
   ret i64 1
@@ -8762,7 +8766,7 @@ fixmerge1639:
   ret i64 %t4652
 }
 
-define fastcc i64 @"emit.internal:code_1288"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
+define fastcc i64 @"emit.internal:code_1292"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
   %t4657 = icmp eq i64 %argc, 2
   br i1 %t4657, label %argok1641, label %arityerr1640
@@ -8962,7 +8966,7 @@ fixmerge1679:
   %t4775 = call i64 @rt_car(i64 %t4773)
   %t4776 = call i64 @rt_integer_to_char(i64 %t4775)
   %t4777 = call i64 @rt_cons(i64 %t4776, i64 %a1)
-  %t4778 = musttail call fastcc i64 @"emit.internal:code_1288"(i64 %self, i64 2, i64 %t4774, i64 %t4777, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t4778 = musttail call fastcc i64 @"emit.internal:code_1292"(i64 %self, i64 2, i64 %t4774, i64 %t4777, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t4778
 else1676:
   %t4779 = or i64 %a0, 16
@@ -8987,7 +8991,7 @@ fixmerge1682:
   %t4791 = inttoptr i64 %t4790 to ptr
   %t4792 = call fastcc i64%t4791(i64 %t4787, i64 1, i64 %t4742, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   %t4793 = call i64 @rt_cons(i64 %t4792, i64 %a1)
-  %t4794 = musttail call fastcc i64 @"emit.internal:code_1288"(i64 %self, i64 2, i64 %t4786, i64 %t4793, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t4794 = musttail call fastcc i64 @"emit.internal:code_1292"(i64 %self, i64 2, i64 %t4786, i64 %t4793, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t4794
 else1668:
   %t4795 = or i64 %a0, 8
@@ -9005,7 +9009,7 @@ fixslow1684:
 fixmerge1685:
   %t4802 = phi i64 [ %t4799, %fixfast1683 ], [ %t4801, %fixslow1684 ]
   %t4803 = call i64 @rt_cons(i64 %t4674, i64 %a1)
-  %t4804 = musttail call fastcc i64 @"emit.internal:code_1288"(i64 %self, i64 2, i64 %t4802, i64 %t4803, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t4804 = musttail call fastcc i64 @"emit.internal:code_1292"(i64 %self, i64 2, i64 %t4802, i64 %t4803, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t4804
 else1646:
   %t4805 = call i64 @rt_intern(ptr @.str.sym.40)
@@ -9033,7 +9037,7 @@ arityerr1686:
 argok1687:
   %t4817 = call ptr @rt_alloc_words(i64 5)
   %t4818 = ptrtoint ptr %t4817 to i64
-  store i64 ptrtoint (ptr @"emit.internal:code_1288" to i64), ptr %t4817
+  store i64 ptrtoint (ptr @"emit.internal:code_1292" to i64), ptr %t4817
   %t4819 = or i64 %t4818, 4
   %t4820 = getelementptr i64, ptr %t4817, i64 1
   store i64 %a1, ptr %t4820
@@ -9043,7 +9047,7 @@ argok1687:
   store i64 %t4819, ptr %t4822
   %t4823 = getelementptr i64, ptr %t4817, i64 4
   store i64 %a3, ptr %t4823
-  %t4824 = musttail call fastcc i64 @"emit.internal:code_1288"(i64 %t4819, i64 2, i64 %a2, i64 2, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t4824 = musttail call fastcc i64 @"emit.internal:code_1292"(i64 %t4819, i64 2, i64 %a2, i64 2, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t4824
 }
 
@@ -9678,731 +9682,907 @@ else1781:
   %t5217 = icmp ne i64 %t5216, 1
   br i1 %t5217, label %then1787, label %else1788
 then1787:
-  %t5218 = or i64 %t5105, 8
-  %t5219 = and i64 %t5218, 7
-  %t5220 = icmp eq i64 %t5219, 0
-  br i1 %t5220, label %fixfast1789, label %fixslow1790
-fixfast1789:
-  %t5221 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %t5105, i64 8)
-  %t5222 = extractvalue {i64, i1} %t5221, 0
-  %t5223 = extractvalue {i64, i1} %t5221, 1
-  br i1 %t5223, label %fixslow1790, label %fixmerge1791
-fixslow1790:
-  %t5224 = call i64 @rt_add(i64 %t5105, i64 8)
-  br label %fixmerge1791
-fixmerge1791:
-  %t5225 = phi i64 [ %t5222, %fixfast1789 ], [ %t5224, %fixslow1790 ]
-  %t5226 = load i64, ptr @"emit.internal:rd-skip-ws"
-  call void @rt_check_callable(i64 %t5226)
-  %t5227 = and i64 %t5226, -8
-  %t5228 = inttoptr i64 %t5227 to ptr
-  %t5229 = load i64, ptr %t5228
-  %t5230 = inttoptr i64 %t5229 to ptr
-  %t5231 = call fastcc i64%t5230(i64 %t5226, i64 4, i64 %a0, i64 %a1, i64 %t5225, i64 %a4, i64 0, i64 0, i64 0, i64 0, ptr null)
-  %t5232 = load i64, ptr @"emit.internal:rd-datum"
-  call void @rt_check_callable(i64 %t5232)
-  %t5233 = and i64 %t5232, -8
-  %t5234 = inttoptr i64 %t5233 to ptr
-  %t5235 = load i64, ptr %t5234
-  %t5236 = inttoptr i64 %t5235 to ptr
-  %t5237 = call fastcc i64%t5236(i64 %t5232, i64 4, i64 %a0, i64 %a1, i64 %t5231, i64 %a4, i64 0, i64 0, i64 0, i64 0, ptr null)
-  %t5238 = call i64 @rt_cdr(i64 %t5237)
-  %t5239 = load i64, ptr @"emit.internal:rd-fail?"
-  call void @rt_check_callable(i64 %t5239)
-  %t5240 = and i64 %t5239, -8
-  %t5241 = inttoptr i64 %t5240 to ptr
-  %t5242 = load i64, ptr %t5241
+  %t5218 = call i64 @rt_null_p(i64 %a3)
+  %t5219 = icmp ne i64 %t5218, 1
+  br i1 %t5219, label %then1789, label %else1790
+then1789:
+  %t5220 = call i64 @rt_intern(ptr @.str.sym.11)
+  %t5221 = load i64, ptr @"emit.internal:rd-fail"
+  call void @rt_check_callable(i64 %t5221)
+  %t5222 = and i64 %t5221, -8
+  %t5223 = inttoptr i64 %t5222 to ptr
+  %t5224 = load i64, ptr %t5223
+  %t5225 = inttoptr i64 %t5224 to ptr
+  %t5226 = musttail call fastcc i64 %t5225(i64 %t5221, i64 2, i64 %t5220, i64 %t5105, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  ret i64 %t5226
+else1790:
+  %t5227 = or i64 %t5105, 8
+  %t5228 = and i64 %t5227, 7
+  %t5229 = icmp eq i64 %t5228, 0
+  br i1 %t5229, label %fixfast1791, label %fixslow1792
+fixfast1791:
+  %t5230 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %t5105, i64 8)
+  %t5231 = extractvalue {i64, i1} %t5230, 0
+  %t5232 = extractvalue {i64, i1} %t5230, 1
+  br i1 %t5232, label %fixslow1792, label %fixmerge1793
+fixslow1792:
+  %t5233 = call i64 @rt_add(i64 %t5105, i64 8)
+  br label %fixmerge1793
+fixmerge1793:
+  %t5234 = phi i64 [ %t5231, %fixfast1791 ], [ %t5233, %fixslow1792 ]
+  %t5235 = load i64, ptr @"emit.internal:rd-skip-ws"
+  call void @rt_check_callable(i64 %t5235)
+  %t5236 = and i64 %t5235, -8
+  %t5237 = inttoptr i64 %t5236 to ptr
+  %t5238 = load i64, ptr %t5237
+  %t5239 = inttoptr i64 %t5238 to ptr
+  %t5240 = call fastcc i64%t5239(i64 %t5235, i64 4, i64 %a0, i64 %a1, i64 %t5234, i64 %a4, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t5241 = load i64, ptr @"emit.internal:rd-datum"
+  call void @rt_check_callable(i64 %t5241)
+  %t5242 = and i64 %t5241, -8
   %t5243 = inttoptr i64 %t5242 to ptr
-  %t5244 = call fastcc i64%t5243(i64 %t5239, i64 1, i64 %t5238, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  %t5245 = icmp ne i64 %t5244, 1
-  br i1 %t5245, label %then1792, label %else1793
-then1792:
-  ret i64 %t5237
-else1793:
-  %t5246 = call i64 @rt_cdr(i64 %t5237)
-  %t5247 = load i64, ptr @"emit.internal:rd-skip-ws"
-  call void @rt_check_callable(i64 %t5247)
-  %t5248 = and i64 %t5247, -8
-  %t5249 = inttoptr i64 %t5248 to ptr
-  %t5250 = load i64, ptr %t5249
-  %t5251 = inttoptr i64 %t5250 to ptr
-  %t5252 = call fastcc i64%t5251(i64 %t5247, i64 4, i64 %a0, i64 %a1, i64 %t5246, i64 %a4, i64 0, i64 0, i64 0, i64 0, ptr null)
-  %t5253 = load i64, ptr @"emit.internal:rd-fail?"
-  call void @rt_check_callable(i64 %t5253)
-  %t5254 = and i64 %t5253, -8
-  %t5255 = inttoptr i64 %t5254 to ptr
-  %t5256 = load i64, ptr %t5255
-  %t5257 = inttoptr i64 %t5256 to ptr
-  %t5258 = call fastcc i64%t5257(i64 %t5253, i64 1, i64 %t5252, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  %t5259 = icmp ne i64 %t5258, 1
-  br i1 %t5259, label %then1794, label %else1795
+  %t5244 = load i64, ptr %t5243
+  %t5245 = inttoptr i64 %t5244 to ptr
+  %t5246 = call fastcc i64%t5245(i64 %t5241, i64 4, i64 %a0, i64 %a1, i64 %t5240, i64 %a4, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t5247 = call i64 @rt_cdr(i64 %t5246)
+  %t5248 = load i64, ptr @"emit.internal:rd-fail?"
+  call void @rt_check_callable(i64 %t5248)
+  %t5249 = and i64 %t5248, -8
+  %t5250 = inttoptr i64 %t5249 to ptr
+  %t5251 = load i64, ptr %t5250
+  %t5252 = inttoptr i64 %t5251 to ptr
+  %t5253 = call fastcc i64%t5252(i64 %t5248, i64 1, i64 %t5247, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t5254 = icmp ne i64 %t5253, 1
+  br i1 %t5254, label %then1794, label %else1795
 then1794:
-  %t5260 = call i64 @rt_intern(ptr @.str.sym.45)
-  %t5261 = call i64 @rt_cons(i64 %t5260, i64 %t5252)
-  ret i64 %t5261
+  ret i64 %t5246
 else1795:
-  %t5262 = or i64 %a1, %t5252
-  %t5263 = and i64 %t5262, 7
-  %t5264 = icmp eq i64 %t5263, 0
-  br i1 %t5264, label %fixfast1796, label %fixslow1797
-fixfast1796:
-  %t5265 = icmp slt i64 %a1, %t5252
-  %t5266 = select i1 %t5265, i64 257, i64 1
-  br label %fixmerge1798
-fixslow1797:
-  %t5267 = call i64 @rt_lt(i64 %a1, i64 %t5252)
-  br label %fixmerge1798
-fixmerge1798:
-  %t5268 = phi i64 [ %t5266, %fixfast1796 ], [ %t5267, %fixslow1797 ]
-  %t5269 = icmp ne i64 %t5268, 1
-  br i1 %t5269, label %then1799, label %else1800
-then1799:
-  br label %merge1801
-else1800:
-  %t5270 = or i64 %a1, %t5252
-  %t5271 = and i64 %t5270, 7
-  %t5272 = icmp eq i64 %t5271, 0
-  br i1 %t5272, label %fixfast1802, label %fixslow1803
+  %t5255 = call i64 @rt_cdr(i64 %t5246)
+  %t5256 = call i64 @rt_car(i64 %t5246)
+  %t5257 = load i64, ptr @"emit.internal:rd-append-reverse"
+  call void @rt_check_callable(i64 %t5257)
+  %t5258 = and i64 %t5257, -8
+  %t5259 = inttoptr i64 %t5258 to ptr
+  %t5260 = load i64, ptr %t5259
+  %t5261 = inttoptr i64 %t5260 to ptr
+  %t5262 = call fastcc i64%t5261(i64 %t5257, i64 2, i64 %a3, i64 %t5256, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t5263 = load i64, ptr @"emit.internal:rd-list-close"
+  call void @rt_check_callable(i64 %t5263)
+  %t5264 = and i64 %t5263, -8
+  %t5265 = inttoptr i64 %t5264 to ptr
+  %t5266 = load i64, ptr %t5265
+  %t5267 = inttoptr i64 %t5266 to ptr
+  %t5268 = musttail call fastcc i64 %t5267(i64 %t5263, i64 6, i64 %a0, i64 %a1, i64 %t5255, i64 %a4, i64 %a5, i64 %t5262, i64 0, i64 0, ptr null)
+  ret i64 %t5268
+else1788:
+  %t5269 = load i64, ptr @"emit.internal:rd-datum"
+  call void @rt_check_callable(i64 %t5269)
+  %t5270 = and i64 %t5269, -8
+  %t5271 = inttoptr i64 %t5270 to ptr
+  %t5272 = load i64, ptr %t5271
+  %t5273 = inttoptr i64 %t5272 to ptr
+  %t5274 = call fastcc i64%t5273(i64 %t5269, i64 4, i64 %a0, i64 %a1, i64 %t5105, i64 %a4, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t5275 = call i64 @rt_cdr(i64 %t5274)
+  %t5276 = load i64, ptr @"emit.internal:rd-fail?"
+  call void @rt_check_callable(i64 %t5276)
+  %t5277 = and i64 %t5276, -8
+  %t5278 = inttoptr i64 %t5277 to ptr
+  %t5279 = load i64, ptr %t5278
+  %t5280 = inttoptr i64 %t5279 to ptr
+  %t5281 = call fastcc i64%t5280(i64 %t5276, i64 1, i64 %t5275, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t5282 = icmp ne i64 %t5281, 1
+  br i1 %t5282, label %then1796, label %else1797
+then1796:
+  ret i64 %t5274
+else1797:
+  %t5283 = call i64 @rt_cdr(i64 %t5274)
+  %t5284 = call i64 @rt_car(i64 %t5274)
+  %t5285 = call i64 @rt_cons(i64 %t5284, i64 %a3)
+  %t5286 = load i64, ptr @"emit.internal:rd-list"
+  call void @rt_check_callable(i64 %t5286)
+  %t5287 = and i64 %t5286, -8
+  %t5288 = inttoptr i64 %t5287 to ptr
+  %t5289 = load i64, ptr %t5288
+  %t5290 = inttoptr i64 %t5289 to ptr
+  %t5291 = musttail call fastcc i64 %t5290(i64 %t5286, i64 6, i64 %a0, i64 %a1, i64 %t5283, i64 %t5285, i64 %a4, i64 %a5, i64 0, i64 0, ptr null)
+  ret i64 %t5291
+else1765:
+  %t5292 = call i64 @rt_intern(ptr @.str.sym.46)
+  %t5293 = load i64, ptr @"emit.internal:rd-fail"
+  call void @rt_check_callable(i64 %t5293)
+  %t5294 = and i64 %t5293, -8
+  %t5295 = inttoptr i64 %t5294 to ptr
+  %t5296 = load i64, ptr %t5295
+  %t5297 = inttoptr i64 %t5296 to ptr
+  %t5298 = musttail call fastcc i64 %t5297(i64 %t5293, i64 2, i64 %t5292, i64 %a5, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  ret i64 %t5298
+}
+
+define fastcc i64 @"emit.internal:code:rd-list-close"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
+entry:
+  %t5303 = icmp eq i64 %argc, 6
+  br i1 %t5303, label %argok1799, label %arityerr1798
+arityerr1798:
+  call void @rt_arity_error(i64 6, i64 %argc)
+  unreachable
+argok1799:
+  %t5304 = load i64, ptr @"emit.internal:rd-skip-ws"
+  call void @rt_check_callable(i64 %t5304)
+  %t5305 = and i64 %t5304, -8
+  %t5306 = inttoptr i64 %t5305 to ptr
+  %t5307 = load i64, ptr %t5306
+  %t5308 = inttoptr i64 %t5307 to ptr
+  %t5309 = call fastcc i64%t5308(i64 %t5304, i64 4, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t5310 = load i64, ptr @"emit.internal:rd-fail?"
+  call void @rt_check_callable(i64 %t5310)
+  %t5311 = and i64 %t5310, -8
+  %t5312 = inttoptr i64 %t5311 to ptr
+  %t5313 = load i64, ptr %t5312
+  %t5314 = inttoptr i64 %t5313 to ptr
+  %t5315 = call fastcc i64%t5314(i64 %t5310, i64 1, i64 %t5309, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t5316 = icmp ne i64 %t5315, 1
+  br i1 %t5316, label %then1800, label %else1801
+then1800:
+  %t5317 = call i64 @rt_intern(ptr @.str.sym.45)
+  %t5318 = call i64 @rt_cons(i64 %t5317, i64 %t5309)
+  ret i64 %t5318
+else1801:
+  %t5319 = or i64 %a1, %t5309
+  %t5320 = and i64 %t5319, 7
+  %t5321 = icmp eq i64 %t5320, 0
+  br i1 %t5321, label %fixfast1802, label %fixslow1803
 fixfast1802:
-  %t5273 = icmp eq i64 %a1, %t5252
-  %t5274 = select i1 %t5273, i64 257, i64 1
+  %t5322 = icmp slt i64 %a1, %t5309
+  %t5323 = select i1 %t5322, i64 257, i64 1
   br label %fixmerge1804
 fixslow1803:
-  %t5275 = call i64 @rt_num_eq(i64 %a1, i64 %t5252)
+  %t5324 = call i64 @rt_lt(i64 %a1, i64 %t5309)
   br label %fixmerge1804
 fixmerge1804:
-  %t5276 = phi i64 [ %t5274, %fixfast1802 ], [ %t5275, %fixslow1803 ]
-  br label %merge1801
-merge1801:
-  %t5277 = phi i64 [ 257, %then1799 ], [ %t5276, %fixmerge1804 ]
-  %t5278 = icmp ne i64 %t5277, 1
-  br i1 %t5278, label %then1805, label %else1806
+  %t5325 = phi i64 [ %t5323, %fixfast1802 ], [ %t5324, %fixslow1803 ]
+  %t5326 = icmp ne i64 %t5325, 1
+  br i1 %t5326, label %then1805, label %else1806
 then1805:
-  %t5279 = call i64 @rt_intern(ptr @.str.sym.46)
-  %t5280 = load i64, ptr @"emit.internal:rd-fail"
-  call void @rt_check_callable(i64 %t5280)
-  %t5281 = and i64 %t5280, -8
-  %t5282 = inttoptr i64 %t5281 to ptr
-  %t5283 = load i64, ptr %t5282
-  %t5284 = inttoptr i64 %t5283 to ptr
-  %t5285 = musttail call fastcc i64 %t5284(i64 %t5280, i64 2, i64 %t5279, i64 %a5, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  ret i64 %t5285
+  br label %merge1807
 else1806:
-  %t5286 = call i64 @rt_car(i64 %t5237)
-  %t5287 = load i64, ptr @"emit.internal:rd-append-reverse"
-  call void @rt_check_callable(i64 %t5287)
-  %t5288 = and i64 %t5287, -8
-  %t5289 = inttoptr i64 %t5288 to ptr
-  %t5290 = load i64, ptr %t5289
-  %t5291 = inttoptr i64 %t5290 to ptr
-  %t5292 = call fastcc i64%t5291(i64 %t5287, i64 2, i64 %a3, i64 %t5286, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  %t5293 = or i64 %t5252, 8
-  %t5294 = and i64 %t5293, 7
-  %t5295 = icmp eq i64 %t5294, 0
-  br i1 %t5295, label %fixfast1807, label %fixslow1808
-fixfast1807:
-  %t5296 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %t5252, i64 8)
-  %t5297 = extractvalue {i64, i1} %t5296, 0
-  %t5298 = extractvalue {i64, i1} %t5296, 1
-  br i1 %t5298, label %fixslow1808, label %fixmerge1809
-fixslow1808:
-  %t5299 = call i64 @rt_add(i64 %t5252, i64 8)
-  br label %fixmerge1809
-fixmerge1809:
-  %t5300 = phi i64 [ %t5297, %fixfast1807 ], [ %t5299, %fixslow1808 ]
-  %t5301 = call i64 @rt_cons(i64 %t5292, i64 %t5300)
-  ret i64 %t5301
-else1788:
-  %t5302 = load i64, ptr @"emit.internal:rd-datum"
-  call void @rt_check_callable(i64 %t5302)
-  %t5303 = and i64 %t5302, -8
-  %t5304 = inttoptr i64 %t5303 to ptr
-  %t5305 = load i64, ptr %t5304
-  %t5306 = inttoptr i64 %t5305 to ptr
-  %t5307 = call fastcc i64%t5306(i64 %t5302, i64 4, i64 %a0, i64 %a1, i64 %t5105, i64 %a4, i64 0, i64 0, i64 0, i64 0, ptr null)
-  %t5308 = call i64 @rt_cdr(i64 %t5307)
-  %t5309 = load i64, ptr @"emit.internal:rd-fail?"
-  call void @rt_check_callable(i64 %t5309)
-  %t5310 = and i64 %t5309, -8
-  %t5311 = inttoptr i64 %t5310 to ptr
-  %t5312 = load i64, ptr %t5311
-  %t5313 = inttoptr i64 %t5312 to ptr
-  %t5314 = call fastcc i64%t5313(i64 %t5309, i64 1, i64 %t5308, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  %t5315 = icmp ne i64 %t5314, 1
-  br i1 %t5315, label %then1810, label %else1811
-then1810:
-  ret i64 %t5307
-else1811:
-  %t5316 = call i64 @rt_cdr(i64 %t5307)
-  %t5317 = call i64 @rt_car(i64 %t5307)
-  %t5318 = call i64 @rt_cons(i64 %t5317, i64 %a3)
-  %t5319 = load i64, ptr @"emit.internal:rd-list"
-  call void @rt_check_callable(i64 %t5319)
-  %t5320 = and i64 %t5319, -8
-  %t5321 = inttoptr i64 %t5320 to ptr
-  %t5322 = load i64, ptr %t5321
-  %t5323 = inttoptr i64 %t5322 to ptr
-  %t5324 = musttail call fastcc i64 %t5323(i64 %t5319, i64 6, i64 %a0, i64 %a1, i64 %t5316, i64 %t5318, i64 %a4, i64 %a5, i64 0, i64 0, ptr null)
-  ret i64 %t5324
-else1765:
-  %t5325 = call i64 @rt_intern(ptr @.str.sym.46)
-  %t5326 = load i64, ptr @"emit.internal:rd-fail"
-  call void @rt_check_callable(i64 %t5326)
-  %t5327 = and i64 %t5326, -8
-  %t5328 = inttoptr i64 %t5327 to ptr
-  %t5329 = load i64, ptr %t5328
-  %t5330 = inttoptr i64 %t5329 to ptr
-  %t5331 = musttail call fastcc i64 %t5330(i64 %t5326, i64 2, i64 %t5325, i64 %a5, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  ret i64 %t5331
+  %t5327 = or i64 %a1, %t5309
+  %t5328 = and i64 %t5327, 7
+  %t5329 = icmp eq i64 %t5328, 0
+  br i1 %t5329, label %fixfast1808, label %fixslow1809
+fixfast1808:
+  %t5330 = icmp eq i64 %a1, %t5309
+  %t5331 = select i1 %t5330, i64 257, i64 1
+  br label %fixmerge1810
+fixslow1809:
+  %t5332 = call i64 @rt_num_eq(i64 %a1, i64 %t5309)
+  br label %fixmerge1810
+fixmerge1810:
+  %t5333 = phi i64 [ %t5331, %fixfast1808 ], [ %t5332, %fixslow1809 ]
+  br label %merge1807
+merge1807:
+  %t5334 = phi i64 [ 257, %then1805 ], [ %t5333, %fixmerge1810 ]
+  %t5335 = icmp ne i64 %t5334, 1
+  br i1 %t5335, label %then1811, label %else1812
+then1811:
+  %t5336 = call i64 @rt_intern(ptr @.str.sym.46)
+  %t5337 = load i64, ptr @"emit.internal:rd-fail"
+  call void @rt_check_callable(i64 %t5337)
+  %t5338 = and i64 %t5337, -8
+  %t5339 = inttoptr i64 %t5338 to ptr
+  %t5340 = load i64, ptr %t5339
+  %t5341 = inttoptr i64 %t5340 to ptr
+  %t5342 = musttail call fastcc i64 %t5341(i64 %t5337, i64 2, i64 %t5336, i64 %a4, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  ret i64 %t5342
+else1812:
+  %t5343 = call i64 @rt_string_ref(i64 %a0, i64 %t5309)
+  %t5344 = call i64 @rt_char_to_integer(i64 %t5343)
+  %t5345 = or i64 %t5344, 328
+  %t5346 = and i64 %t5345, 7
+  %t5347 = icmp eq i64 %t5346, 0
+  br i1 %t5347, label %fixfast1813, label %fixslow1814
+fixfast1813:
+  %t5348 = icmp eq i64 %t5344, 328
+  %t5349 = select i1 %t5348, i64 257, i64 1
+  br label %fixmerge1815
+fixslow1814:
+  %t5350 = call i64 @rt_num_eq(i64 %t5344, i64 328)
+  br label %fixmerge1815
+fixmerge1815:
+  %t5351 = phi i64 [ %t5349, %fixfast1813 ], [ %t5350, %fixslow1814 ]
+  %t5352 = icmp ne i64 %t5351, 1
+  br i1 %t5352, label %then1816, label %else1817
+then1816:
+  br label %merge1818
+else1817:
+  %t5353 = or i64 %t5344, 744
+  %t5354 = and i64 %t5353, 7
+  %t5355 = icmp eq i64 %t5354, 0
+  br i1 %t5355, label %fixfast1819, label %fixslow1820
+fixfast1819:
+  %t5356 = icmp eq i64 %t5344, 744
+  %t5357 = select i1 %t5356, i64 257, i64 1
+  br label %fixmerge1821
+fixslow1820:
+  %t5358 = call i64 @rt_num_eq(i64 %t5344, i64 744)
+  br label %fixmerge1821
+fixmerge1821:
+  %t5359 = phi i64 [ %t5357, %fixfast1819 ], [ %t5358, %fixslow1820 ]
+  br label %merge1818
+merge1818:
+  %t5360 = phi i64 [ %t5351, %then1816 ], [ %t5359, %fixmerge1821 ]
+  %t5361 = icmp ne i64 %t5360, 1
+  br i1 %t5361, label %then1822, label %else1823
+then1822:
+  %t5362 = or i64 %t5309, 8
+  %t5363 = and i64 %t5362, 7
+  %t5364 = icmp eq i64 %t5363, 0
+  br i1 %t5364, label %fixfast1824, label %fixslow1825
+fixfast1824:
+  %t5365 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %t5309, i64 8)
+  %t5366 = extractvalue {i64, i1} %t5365, 0
+  %t5367 = extractvalue {i64, i1} %t5365, 1
+  br i1 %t5367, label %fixslow1825, label %fixmerge1826
+fixslow1825:
+  %t5368 = call i64 @rt_add(i64 %t5309, i64 8)
+  br label %fixmerge1826
+fixmerge1826:
+  %t5369 = phi i64 [ %t5366, %fixfast1824 ], [ %t5368, %fixslow1825 ]
+  %t5370 = call i64 @rt_cons(i64 %a5, i64 %t5369)
+  ret i64 %t5370
+else1823:
+  %t5371 = load i64, ptr @"emit.internal:rd-datum-comment?"
+  call void @rt_check_callable(i64 %t5371)
+  %t5372 = and i64 %t5371, -8
+  %t5373 = inttoptr i64 %t5372 to ptr
+  %t5374 = load i64, ptr %t5373
+  %t5375 = inttoptr i64 %t5374 to ptr
+  %t5376 = call fastcc i64%t5375(i64 %t5371, i64 3, i64 %a0, i64 %a1, i64 %t5309, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t5377 = icmp ne i64 %t5376, 1
+  br i1 %t5377, label %then1827, label %else1828
+then1827:
+  %t5378 = load i64, ptr @"emit.internal:rd-state-child"
+  call void @rt_check_callable(i64 %t5378)
+  %t5379 = and i64 %t5378, -8
+  %t5380 = inttoptr i64 %t5379 to ptr
+  %t5381 = load i64, ptr %t5380
+  %t5382 = inttoptr i64 %t5381 to ptr
+  %t5383 = call fastcc i64%t5382(i64 %t5378, i64 1, i64 %a3, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t5384 = or i64 %t5309, 16
+  %t5385 = and i64 %t5384, 7
+  %t5386 = icmp eq i64 %t5385, 0
+  br i1 %t5386, label %fixfast1829, label %fixslow1830
+fixfast1829:
+  %t5387 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %t5309, i64 16)
+  %t5388 = extractvalue {i64, i1} %t5387, 0
+  %t5389 = extractvalue {i64, i1} %t5387, 1
+  br i1 %t5389, label %fixslow1830, label %fixmerge1831
+fixslow1830:
+  %t5390 = call i64 @rt_add(i64 %t5309, i64 16)
+  br label %fixmerge1831
+fixmerge1831:
+  %t5391 = phi i64 [ %t5388, %fixfast1829 ], [ %t5390, %fixslow1830 ]
+  %t5392 = load i64, ptr @"emit.internal:rd-skip-ws"
+  call void @rt_check_callable(i64 %t5392)
+  %t5393 = and i64 %t5392, -8
+  %t5394 = inttoptr i64 %t5393 to ptr
+  %t5395 = load i64, ptr %t5394
+  %t5396 = inttoptr i64 %t5395 to ptr
+  %t5397 = call fastcc i64%t5396(i64 %t5392, i64 4, i64 %a0, i64 %a1, i64 %t5391, i64 %t5383, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t5398 = load i64, ptr @"emit.internal:rd-datum"
+  call void @rt_check_callable(i64 %t5398)
+  %t5399 = and i64 %t5398, -8
+  %t5400 = inttoptr i64 %t5399 to ptr
+  %t5401 = load i64, ptr %t5400
+  %t5402 = inttoptr i64 %t5401 to ptr
+  %t5403 = call fastcc i64%t5402(i64 %t5398, i64 4, i64 %a0, i64 %a1, i64 %t5397, i64 %t5383, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t5404 = load i64, ptr @"emit.internal:rd-finish"
+  call void @rt_check_callable(i64 %t5404)
+  %t5405 = and i64 %t5404, -8
+  %t5406 = inttoptr i64 %t5405 to ptr
+  %t5407 = load i64, ptr %t5406
+  %t5408 = inttoptr i64 %t5407 to ptr
+  %t5409 = call fastcc i64%t5408(i64 %t5404, i64 2, i64 %t5383, i64 %t5403, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t5410 = call i64 @rt_cdr(i64 %t5409)
+  %t5411 = load i64, ptr @"emit.internal:rd-fail?"
+  call void @rt_check_callable(i64 %t5411)
+  %t5412 = and i64 %t5411, -8
+  %t5413 = inttoptr i64 %t5412 to ptr
+  %t5414 = load i64, ptr %t5413
+  %t5415 = inttoptr i64 %t5414 to ptr
+  %t5416 = call fastcc i64%t5415(i64 %t5411, i64 1, i64 %t5410, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t5417 = icmp ne i64 %t5416, 1
+  br i1 %t5417, label %then1832, label %else1833
+then1832:
+  ret i64 %t5409
+else1833:
+  %t5418 = call i64 @rt_cdr(i64 %t5409)
+  %t5419 = load i64, ptr @"emit.internal:rd-list-close"
+  call void @rt_check_callable(i64 %t5419)
+  %t5420 = and i64 %t5419, -8
+  %t5421 = inttoptr i64 %t5420 to ptr
+  %t5422 = load i64, ptr %t5421
+  %t5423 = inttoptr i64 %t5422 to ptr
+  %t5424 = musttail call fastcc i64 %t5423(i64 %t5419, i64 6, i64 %a0, i64 %a1, i64 %t5418, i64 %a3, i64 %a4, i64 %a5, i64 0, i64 0, ptr null)
+  ret i64 %t5424
+else1828:
+  %t5425 = call i64 @rt_intern(ptr @.str.sym.11)
+  %t5426 = load i64, ptr @"emit.internal:rd-fail"
+  call void @rt_check_callable(i64 %t5426)
+  %t5427 = and i64 %t5426, -8
+  %t5428 = inttoptr i64 %t5427 to ptr
+  %t5429 = load i64, ptr %t5428
+  %t5430 = inttoptr i64 %t5429 to ptr
+  %t5431 = musttail call fastcc i64 %t5430(i64 %t5426, i64 2, i64 %t5425, i64 %t5309, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  ret i64 %t5431
 }
 
 define fastcc i64 @"emit.internal:code:rd-datum"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
-  %t5336 = icmp eq i64 %argc, 4
-  br i1 %t5336, label %argok1813, label %arityerr1812
-arityerr1812:
+  %t5436 = icmp eq i64 %argc, 4
+  br i1 %t5436, label %argok1835, label %arityerr1834
+arityerr1834:
   call void @rt_arity_error(i64 4, i64 %argc)
   unreachable
-argok1813:
-  %t5337 = or i64 0, %a2
-  %t5338 = and i64 %t5337, 7
-  %t5339 = icmp eq i64 %t5338, 0
-  br i1 %t5339, label %fixfast1814, label %fixslow1815
-fixfast1814:
-  %t5340 = icmp slt i64 0, %a2
-  %t5341 = select i1 %t5340, i64 257, i64 1
-  br label %fixmerge1816
-fixslow1815:
-  %t5342 = call i64 @rt_lt(i64 0, i64 %a2)
-  br label %fixmerge1816
-fixmerge1816:
-  %t5343 = phi i64 [ %t5341, %fixfast1814 ], [ %t5342, %fixslow1815 ]
-  %t5344 = icmp ne i64 %t5343, 1
-  br i1 %t5344, label %then1817, label %else1818
-then1817:
-  br label %merge1819
-else1818:
-  %t5345 = or i64 0, %a2
-  %t5346 = and i64 %t5345, 7
-  %t5347 = icmp eq i64 %t5346, 0
-  br i1 %t5347, label %fixfast1820, label %fixslow1821
-fixfast1820:
-  %t5348 = icmp eq i64 0, %a2
-  %t5349 = select i1 %t5348, i64 257, i64 1
-  br label %fixmerge1822
-fixslow1821:
-  %t5350 = call i64 @rt_num_eq(i64 0, i64 %a2)
-  br label %fixmerge1822
-fixmerge1822:
-  %t5351 = phi i64 [ %t5349, %fixfast1820 ], [ %t5350, %fixslow1821 ]
-  br label %merge1819
-merge1819:
-  %t5352 = phi i64 [ 257, %then1817 ], [ %t5351, %fixmerge1822 ]
-  %t5353 = icmp ne i64 %t5352, 1
-  br i1 %t5353, label %then1823, label %else1824
-then1823:
-  %t5354 = or i64 %a2, %a1
-  %t5355 = and i64 %t5354, 7
-  %t5356 = icmp eq i64 %t5355, 0
-  br i1 %t5356, label %fixfast1826, label %fixslow1827
-fixfast1826:
-  %t5357 = icmp slt i64 %a2, %a1
-  %t5358 = select i1 %t5357, i64 257, i64 1
-  br label %fixmerge1828
-fixslow1827:
-  %t5359 = call i64 @rt_lt(i64 %a2, i64 %a1)
-  br label %fixmerge1828
-fixmerge1828:
-  %t5360 = phi i64 [ %t5358, %fixfast1826 ], [ %t5359, %fixslow1827 ]
-  br label %merge1825
-else1824:
-  br label %merge1825
-merge1825:
-  %t5361 = phi i64 [ %t5360, %fixmerge1828 ], [ 1, %else1824 ]
-  %t5362 = icmp ne i64 %t5361, 1
-  br i1 %t5362, label %then1829, label %else1830
-then1829:
-  %t5363 = call i64 @rt_string_ref(i64 %a0, i64 %a2)
-  %t5364 = call i64 @rt_char_to_integer(i64 %t5363)
-  %t5365 = or i64 %t5364, 320
-  %t5366 = and i64 %t5365, 7
-  %t5367 = icmp eq i64 %t5366, 0
-  br i1 %t5367, label %fixfast1831, label %fixslow1832
-fixfast1831:
-  %t5368 = icmp eq i64 %t5364, 320
-  %t5369 = select i1 %t5368, i64 257, i64 1
-  br label %fixmerge1833
-fixslow1832:
-  %t5370 = call i64 @rt_num_eq(i64 %t5364, i64 320)
-  br label %fixmerge1833
-fixmerge1833:
-  %t5371 = phi i64 [ %t5369, %fixfast1831 ], [ %t5370, %fixslow1832 ]
-  %t5372 = icmp ne i64 %t5371, 1
-  br i1 %t5372, label %then1834, label %else1835
-then1834:
-  %t5373 = or i64 %a2, 8
-  %t5374 = and i64 %t5373, 7
-  %t5375 = icmp eq i64 %t5374, 0
-  br i1 %t5375, label %fixfast1836, label %fixslow1837
+argok1835:
+  %t5437 = or i64 0, %a2
+  %t5438 = and i64 %t5437, 7
+  %t5439 = icmp eq i64 %t5438, 0
+  br i1 %t5439, label %fixfast1836, label %fixslow1837
 fixfast1836:
-  %t5376 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %a2, i64 8)
-  %t5377 = extractvalue {i64, i1} %t5376, 0
-  %t5378 = extractvalue {i64, i1} %t5376, 1
-  br i1 %t5378, label %fixslow1837, label %fixmerge1838
+  %t5440 = icmp slt i64 0, %a2
+  %t5441 = select i1 %t5440, i64 257, i64 1
+  br label %fixmerge1838
 fixslow1837:
-  %t5379 = call i64 @rt_add(i64 %a2, i64 8)
+  %t5442 = call i64 @rt_lt(i64 0, i64 %a2)
   br label %fixmerge1838
 fixmerge1838:
-  %t5380 = phi i64 [ %t5377, %fixfast1836 ], [ %t5379, %fixslow1837 ]
-  %t5381 = load i64, ptr @"emit.internal:rd-list"
-  call void @rt_check_callable(i64 %t5381)
-  %t5382 = and i64 %t5381, -8
-  %t5383 = inttoptr i64 %t5382 to ptr
-  %t5384 = load i64, ptr %t5383
-  %t5385 = inttoptr i64 %t5384 to ptr
-  %t5386 = musttail call fastcc i64 %t5385(i64 %t5381, i64 6, i64 %a0, i64 %a1, i64 %t5380, i64 2, i64 %a3, i64 %a2, i64 0, i64 0, ptr null)
-  ret i64 %t5386
-else1835:
-  %t5387 = or i64 %t5364, 728
-  %t5388 = and i64 %t5387, 7
-  %t5389 = icmp eq i64 %t5388, 0
-  br i1 %t5389, label %fixfast1839, label %fixslow1840
-fixfast1839:
-  %t5390 = icmp eq i64 %t5364, 728
-  %t5391 = select i1 %t5390, i64 257, i64 1
-  br label %fixmerge1841
-fixslow1840:
-  %t5392 = call i64 @rt_num_eq(i64 %t5364, i64 728)
-  br label %fixmerge1841
-fixmerge1841:
-  %t5393 = phi i64 [ %t5391, %fixfast1839 ], [ %t5392, %fixslow1840 ]
-  %t5394 = icmp ne i64 %t5393, 1
-  br i1 %t5394, label %then1842, label %else1843
-then1842:
-  %t5395 = or i64 %a2, 8
-  %t5396 = and i64 %t5395, 7
-  %t5397 = icmp eq i64 %t5396, 0
-  br i1 %t5397, label %fixfast1844, label %fixslow1845
-fixfast1844:
-  %t5398 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %a2, i64 8)
-  %t5399 = extractvalue {i64, i1} %t5398, 0
-  %t5400 = extractvalue {i64, i1} %t5398, 1
-  br i1 %t5400, label %fixslow1845, label %fixmerge1846
-fixslow1845:
-  %t5401 = call i64 @rt_add(i64 %a2, i64 8)
-  br label %fixmerge1846
-fixmerge1846:
-  %t5402 = phi i64 [ %t5399, %fixfast1844 ], [ %t5401, %fixslow1845 ]
-  %t5403 = load i64, ptr @"emit.internal:rd-list"
-  call void @rt_check_callable(i64 %t5403)
-  %t5404 = and i64 %t5403, -8
-  %t5405 = inttoptr i64 %t5404 to ptr
-  %t5406 = load i64, ptr %t5405
-  %t5407 = inttoptr i64 %t5406 to ptr
-  %t5408 = musttail call fastcc i64 %t5407(i64 %t5403, i64 6, i64 %a0, i64 %a1, i64 %t5402, i64 2, i64 %a3, i64 %a2, i64 0, i64 0, ptr null)
-  ret i64 %t5408
-else1843:
-  %t5409 = or i64 %t5364, 312
-  %t5410 = and i64 %t5409, 7
-  %t5411 = icmp eq i64 %t5410, 0
-  br i1 %t5411, label %fixfast1847, label %fixslow1848
-fixfast1847:
-  %t5412 = icmp eq i64 %t5364, 312
-  %t5413 = select i1 %t5412, i64 257, i64 1
-  br label %fixmerge1849
-fixslow1848:
-  %t5414 = call i64 @rt_num_eq(i64 %t5364, i64 312)
-  br label %fixmerge1849
-fixmerge1849:
-  %t5415 = phi i64 [ %t5413, %fixfast1847 ], [ %t5414, %fixslow1848 ]
-  %t5416 = icmp ne i64 %t5415, 1
-  br i1 %t5416, label %then1850, label %else1851
-then1850:
-  %t5417 = or i64 %a2, 8
-  %t5418 = and i64 %t5417, 7
-  %t5419 = icmp eq i64 %t5418, 0
-  br i1 %t5419, label %fixfast1852, label %fixslow1853
-fixfast1852:
-  %t5420 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %a2, i64 8)
-  %t5421 = extractvalue {i64, i1} %t5420, 0
-  %t5422 = extractvalue {i64, i1} %t5420, 1
-  br i1 %t5422, label %fixslow1853, label %fixmerge1854
-fixslow1853:
-  %t5423 = call i64 @rt_add(i64 %a2, i64 8)
-  br label %fixmerge1854
-fixmerge1854:
-  %t5424 = phi i64 [ %t5421, %fixfast1852 ], [ %t5423, %fixslow1853 ]
-  %t5425 = load i64, ptr @"emit.internal:rd-quote"
-  call void @rt_check_callable(i64 %t5425)
-  %t5426 = and i64 %t5425, -8
-  %t5427 = inttoptr i64 %t5426 to ptr
-  %t5428 = load i64, ptr %t5427
-  %t5429 = inttoptr i64 %t5428 to ptr
-  %t5430 = musttail call fastcc i64 %t5429(i64 %t5425, i64 4, i64 %a0, i64 %a1, i64 %t5424, i64 %a3, i64 0, i64 0, i64 0, i64 0, ptr null)
-  ret i64 %t5430
-else1851:
-  %t5431 = or i64 %t5364, 768
-  %t5432 = and i64 %t5431, 7
-  %t5433 = icmp eq i64 %t5432, 0
-  br i1 %t5433, label %fixfast1855, label %fixslow1856
-fixfast1855:
-  %t5434 = icmp eq i64 %t5364, 768
-  %t5435 = select i1 %t5434, i64 257, i64 1
-  br label %fixmerge1857
-fixslow1856:
-  %t5436 = call i64 @rt_num_eq(i64 %t5364, i64 768)
-  br label %fixmerge1857
-fixmerge1857:
-  %t5437 = phi i64 [ %t5435, %fixfast1855 ], [ %t5436, %fixslow1856 ]
-  %t5438 = icmp ne i64 %t5437, 1
-  br i1 %t5438, label %then1858, label %else1859
-then1858:
-  %t5439 = or i64 %a2, 8
-  %t5440 = and i64 %t5439, 7
-  %t5441 = icmp eq i64 %t5440, 0
-  br i1 %t5441, label %fixfast1860, label %fixslow1861
-fixfast1860:
-  %t5442 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %a2, i64 8)
-  %t5443 = extractvalue {i64, i1} %t5442, 0
-  %t5444 = extractvalue {i64, i1} %t5442, 1
-  br i1 %t5444, label %fixslow1861, label %fixmerge1862
-fixslow1861:
-  %t5445 = call i64 @rt_add(i64 %a2, i64 8)
-  br label %fixmerge1862
-fixmerge1862:
-  %t5446 = phi i64 [ %t5443, %fixfast1860 ], [ %t5445, %fixslow1861 ]
-  %t5447 = load i64, ptr @"emit.internal:rd-quasi"
-  call void @rt_check_callable(i64 %t5447)
-  %t5448 = and i64 %t5447, -8
-  %t5449 = inttoptr i64 %t5448 to ptr
-  %t5450 = load i64, ptr %t5449
-  %t5451 = inttoptr i64 %t5450 to ptr
-  %t5452 = musttail call fastcc i64 %t5451(i64 %t5447, i64 4, i64 %a0, i64 %a1, i64 %t5446, i64 %a3, i64 0, i64 0, i64 0, i64 0, ptr null)
-  ret i64 %t5452
-else1859:
-  %t5453 = or i64 %t5364, 352
-  %t5454 = and i64 %t5453, 7
-  %t5455 = icmp eq i64 %t5454, 0
-  br i1 %t5455, label %fixfast1863, label %fixslow1864
-fixfast1863:
-  %t5456 = icmp eq i64 %t5364, 352
-  %t5457 = select i1 %t5456, i64 257, i64 1
-  br label %fixmerge1865
-fixslow1864:
-  %t5458 = call i64 @rt_num_eq(i64 %t5364, i64 352)
-  br label %fixmerge1865
-fixmerge1865:
-  %t5459 = phi i64 [ %t5457, %fixfast1863 ], [ %t5458, %fixslow1864 ]
-  %t5460 = icmp ne i64 %t5459, 1
-  br i1 %t5460, label %then1866, label %else1867
-then1866:
-  %t5461 = or i64 %a2, 8
-  %t5462 = and i64 %t5461, 7
-  %t5463 = icmp eq i64 %t5462, 0
-  br i1 %t5463, label %fixfast1868, label %fixslow1869
-fixfast1868:
-  %t5464 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %a2, i64 8)
-  %t5465 = extractvalue {i64, i1} %t5464, 0
-  %t5466 = extractvalue {i64, i1} %t5464, 1
-  br i1 %t5466, label %fixslow1869, label %fixmerge1870
-fixslow1869:
-  %t5467 = call i64 @rt_add(i64 %a2, i64 8)
-  br label %fixmerge1870
-fixmerge1870:
-  %t5468 = phi i64 [ %t5465, %fixfast1868 ], [ %t5467, %fixslow1869 ]
-  %t5469 = load i64, ptr @"emit.internal:rd-unquote"
-  call void @rt_check_callable(i64 %t5469)
-  %t5470 = and i64 %t5469, -8
-  %t5471 = inttoptr i64 %t5470 to ptr
-  %t5472 = load i64, ptr %t5471
-  %t5473 = inttoptr i64 %t5472 to ptr
-  %t5474 = musttail call fastcc i64 %t5473(i64 %t5469, i64 4, i64 %a0, i64 %a1, i64 %t5468, i64 %a3, i64 0, i64 0, i64 0, i64 0, ptr null)
-  ret i64 %t5474
-else1867:
-  %t5475 = or i64 %t5364, 272
-  %t5476 = and i64 %t5475, 7
-  %t5477 = icmp eq i64 %t5476, 0
-  br i1 %t5477, label %fixfast1871, label %fixslow1872
-fixfast1871:
-  %t5478 = icmp eq i64 %t5364, 272
-  %t5479 = select i1 %t5478, i64 257, i64 1
-  br label %fixmerge1873
-fixslow1872:
-  %t5480 = call i64 @rt_num_eq(i64 %t5364, i64 272)
-  br label %fixmerge1873
-fixmerge1873:
-  %t5481 = phi i64 [ %t5479, %fixfast1871 ], [ %t5480, %fixslow1872 ]
-  %t5482 = icmp ne i64 %t5481, 1
-  br i1 %t5482, label %then1874, label %else1875
-then1874:
-  %t5483 = or i64 %a2, 8
-  %t5484 = and i64 %t5483, 7
-  %t5485 = icmp eq i64 %t5484, 0
-  br i1 %t5485, label %fixfast1876, label %fixslow1877
-fixfast1876:
-  %t5486 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %a2, i64 8)
-  %t5487 = extractvalue {i64, i1} %t5486, 0
-  %t5488 = extractvalue {i64, i1} %t5486, 1
-  br i1 %t5488, label %fixslow1877, label %fixmerge1878
-fixslow1877:
-  %t5489 = call i64 @rt_add(i64 %a2, i64 8)
-  br label %fixmerge1878
-fixmerge1878:
-  %t5490 = phi i64 [ %t5487, %fixfast1876 ], [ %t5489, %fixslow1877 ]
-  %t5491 = load i64, ptr @"emit.internal:rd-string"
-  call void @rt_check_callable(i64 %t5491)
-  %t5492 = and i64 %t5491, -8
-  %t5493 = inttoptr i64 %t5492 to ptr
-  %t5494 = load i64, ptr %t5493
-  %t5495 = inttoptr i64 %t5494 to ptr
-  %t5496 = musttail call fastcc i64 %t5495(i64 %t5491, i64 4, i64 %a0, i64 %a1, i64 %t5490, i64 %a2, i64 0, i64 0, i64 0, i64 0, ptr null)
-  ret i64 %t5496
-else1875:
-  %t5497 = or i64 %t5364, 280
-  %t5498 = and i64 %t5497, 7
-  %t5499 = icmp eq i64 %t5498, 0
-  br i1 %t5499, label %fixfast1879, label %fixslow1880
-fixfast1879:
-  %t5500 = icmp eq i64 %t5364, 280
-  %t5501 = select i1 %t5500, i64 257, i64 1
-  br label %fixmerge1881
-fixslow1880:
-  %t5502 = call i64 @rt_num_eq(i64 %t5364, i64 280)
-  br label %fixmerge1881
-fixmerge1881:
-  %t5503 = phi i64 [ %t5501, %fixfast1879 ], [ %t5502, %fixslow1880 ]
-  %t5504 = icmp ne i64 %t5503, 1
-  br i1 %t5504, label %then1882, label %else1883
-then1882:
-  %t5505 = or i64 %a2, 8
-  %t5506 = and i64 %t5505, 7
-  %t5507 = icmp eq i64 %t5506, 0
-  br i1 %t5507, label %fixfast1884, label %fixslow1885
-fixfast1884:
-  %t5508 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %a2, i64 8)
-  %t5509 = extractvalue {i64, i1} %t5508, 0
-  %t5510 = extractvalue {i64, i1} %t5508, 1
-  br i1 %t5510, label %fixslow1885, label %fixmerge1886
-fixslow1885:
-  %t5511 = call i64 @rt_add(i64 %a2, i64 8)
-  br label %fixmerge1886
-fixmerge1886:
-  %t5512 = phi i64 [ %t5509, %fixfast1884 ], [ %t5511, %fixslow1885 ]
-  %t5513 = load i64, ptr @"emit.internal:rd-hash"
-  call void @rt_check_callable(i64 %t5513)
-  %t5514 = and i64 %t5513, -8
-  %t5515 = inttoptr i64 %t5514 to ptr
-  %t5516 = load i64, ptr %t5515
-  %t5517 = inttoptr i64 %t5516 to ptr
-  %t5518 = musttail call fastcc i64 %t5517(i64 %t5513, i64 4, i64 %a0, i64 %a1, i64 %t5512, i64 %a3, i64 0, i64 0, i64 0, i64 0, ptr null)
-  ret i64 %t5518
-else1883:
-  %t5519 = or i64 %t5364, 992
-  %t5520 = and i64 %t5519, 7
-  %t5521 = icmp eq i64 %t5520, 0
-  br i1 %t5521, label %fixfast1887, label %fixslow1888
-fixfast1887:
-  %t5522 = icmp eq i64 %t5364, 992
-  %t5523 = select i1 %t5522, i64 257, i64 1
-  br label %fixmerge1889
-fixslow1888:
-  %t5524 = call i64 @rt_num_eq(i64 %t5364, i64 992)
-  br label %fixmerge1889
-fixmerge1889:
-  %t5525 = phi i64 [ %t5523, %fixfast1887 ], [ %t5524, %fixslow1888 ]
-  %t5526 = icmp ne i64 %t5525, 1
-  br i1 %t5526, label %then1890, label %else1891
-then1890:
-  %t5527 = or i64 %a2, 8
-  %t5528 = and i64 %t5527, 7
-  %t5529 = icmp eq i64 %t5528, 0
-  br i1 %t5529, label %fixfast1892, label %fixslow1893
-fixfast1892:
-  %t5530 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %a2, i64 8)
-  %t5531 = extractvalue {i64, i1} %t5530, 0
-  %t5532 = extractvalue {i64, i1} %t5530, 1
-  br i1 %t5532, label %fixslow1893, label %fixmerge1894
-fixslow1893:
-  %t5533 = call i64 @rt_add(i64 %a2, i64 8)
-  br label %fixmerge1894
-fixmerge1894:
-  %t5534 = phi i64 [ %t5531, %fixfast1892 ], [ %t5533, %fixslow1893 ]
-  %t5535 = load i64, ptr @"emit.internal:rd-bar"
-  call void @rt_check_callable(i64 %t5535)
-  %t5536 = and i64 %t5535, -8
-  %t5537 = inttoptr i64 %t5536 to ptr
-  %t5538 = load i64, ptr %t5537
-  %t5539 = inttoptr i64 %t5538 to ptr
-  %t5540 = musttail call fastcc i64 %t5539(i64 %t5535, i64 4, i64 %a0, i64 %a1, i64 %t5534, i64 %a2, i64 0, i64 0, i64 0, i64 0, ptr null)
-  ret i64 %t5540
-else1891:
-  %t5541 = or i64 %t5364, 328
-  %t5542 = and i64 %t5541, 7
-  %t5543 = icmp eq i64 %t5542, 0
-  br i1 %t5543, label %fixfast1895, label %fixslow1896
-fixfast1895:
-  %t5544 = icmp eq i64 %t5364, 328
-  %t5545 = select i1 %t5544, i64 257, i64 1
-  br label %fixmerge1897
-fixslow1896:
-  %t5546 = call i64 @rt_num_eq(i64 %t5364, i64 328)
-  br label %fixmerge1897
-fixmerge1897:
-  %t5547 = phi i64 [ %t5545, %fixfast1895 ], [ %t5546, %fixslow1896 ]
-  %t5548 = icmp ne i64 %t5547, 1
-  br i1 %t5548, label %then1898, label %else1899
-then1898:
-  br label %merge1900
-else1899:
-  %t5549 = or i64 %t5364, 744
-  %t5550 = and i64 %t5549, 7
-  %t5551 = icmp eq i64 %t5550, 0
-  br i1 %t5551, label %fixfast1901, label %fixslow1902
+  %t5443 = phi i64 [ %t5441, %fixfast1836 ], [ %t5442, %fixslow1837 ]
+  %t5444 = icmp ne i64 %t5443, 1
+  br i1 %t5444, label %then1839, label %else1840
+then1839:
+  br label %merge1841
+else1840:
+  %t5445 = or i64 0, %a2
+  %t5446 = and i64 %t5445, 7
+  %t5447 = icmp eq i64 %t5446, 0
+  br i1 %t5447, label %fixfast1842, label %fixslow1843
+fixfast1842:
+  %t5448 = icmp eq i64 0, %a2
+  %t5449 = select i1 %t5448, i64 257, i64 1
+  br label %fixmerge1844
+fixslow1843:
+  %t5450 = call i64 @rt_num_eq(i64 0, i64 %a2)
+  br label %fixmerge1844
+fixmerge1844:
+  %t5451 = phi i64 [ %t5449, %fixfast1842 ], [ %t5450, %fixslow1843 ]
+  br label %merge1841
+merge1841:
+  %t5452 = phi i64 [ 257, %then1839 ], [ %t5451, %fixmerge1844 ]
+  %t5453 = icmp ne i64 %t5452, 1
+  br i1 %t5453, label %then1845, label %else1846
+then1845:
+  %t5454 = or i64 %a2, %a1
+  %t5455 = and i64 %t5454, 7
+  %t5456 = icmp eq i64 %t5455, 0
+  br i1 %t5456, label %fixfast1848, label %fixslow1849
+fixfast1848:
+  %t5457 = icmp slt i64 %a2, %a1
+  %t5458 = select i1 %t5457, i64 257, i64 1
+  br label %fixmerge1850
+fixslow1849:
+  %t5459 = call i64 @rt_lt(i64 %a2, i64 %a1)
+  br label %fixmerge1850
+fixmerge1850:
+  %t5460 = phi i64 [ %t5458, %fixfast1848 ], [ %t5459, %fixslow1849 ]
+  br label %merge1847
+else1846:
+  br label %merge1847
+merge1847:
+  %t5461 = phi i64 [ %t5460, %fixmerge1850 ], [ 1, %else1846 ]
+  %t5462 = icmp ne i64 %t5461, 1
+  br i1 %t5462, label %then1851, label %else1852
+then1851:
+  %t5463 = call i64 @rt_string_ref(i64 %a0, i64 %a2)
+  %t5464 = call i64 @rt_char_to_integer(i64 %t5463)
+  %t5465 = or i64 %t5464, 320
+  %t5466 = and i64 %t5465, 7
+  %t5467 = icmp eq i64 %t5466, 0
+  br i1 %t5467, label %fixfast1853, label %fixslow1854
+fixfast1853:
+  %t5468 = icmp eq i64 %t5464, 320
+  %t5469 = select i1 %t5468, i64 257, i64 1
+  br label %fixmerge1855
+fixslow1854:
+  %t5470 = call i64 @rt_num_eq(i64 %t5464, i64 320)
+  br label %fixmerge1855
+fixmerge1855:
+  %t5471 = phi i64 [ %t5469, %fixfast1853 ], [ %t5470, %fixslow1854 ]
+  %t5472 = icmp ne i64 %t5471, 1
+  br i1 %t5472, label %then1856, label %else1857
+then1856:
+  %t5473 = or i64 %a2, 8
+  %t5474 = and i64 %t5473, 7
+  %t5475 = icmp eq i64 %t5474, 0
+  br i1 %t5475, label %fixfast1858, label %fixslow1859
+fixfast1858:
+  %t5476 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %a2, i64 8)
+  %t5477 = extractvalue {i64, i1} %t5476, 0
+  %t5478 = extractvalue {i64, i1} %t5476, 1
+  br i1 %t5478, label %fixslow1859, label %fixmerge1860
+fixslow1859:
+  %t5479 = call i64 @rt_add(i64 %a2, i64 8)
+  br label %fixmerge1860
+fixmerge1860:
+  %t5480 = phi i64 [ %t5477, %fixfast1858 ], [ %t5479, %fixslow1859 ]
+  %t5481 = load i64, ptr @"emit.internal:rd-list"
+  call void @rt_check_callable(i64 %t5481)
+  %t5482 = and i64 %t5481, -8
+  %t5483 = inttoptr i64 %t5482 to ptr
+  %t5484 = load i64, ptr %t5483
+  %t5485 = inttoptr i64 %t5484 to ptr
+  %t5486 = musttail call fastcc i64 %t5485(i64 %t5481, i64 6, i64 %a0, i64 %a1, i64 %t5480, i64 2, i64 %a3, i64 %a2, i64 0, i64 0, ptr null)
+  ret i64 %t5486
+else1857:
+  %t5487 = or i64 %t5464, 728
+  %t5488 = and i64 %t5487, 7
+  %t5489 = icmp eq i64 %t5488, 0
+  br i1 %t5489, label %fixfast1861, label %fixslow1862
+fixfast1861:
+  %t5490 = icmp eq i64 %t5464, 728
+  %t5491 = select i1 %t5490, i64 257, i64 1
+  br label %fixmerge1863
+fixslow1862:
+  %t5492 = call i64 @rt_num_eq(i64 %t5464, i64 728)
+  br label %fixmerge1863
+fixmerge1863:
+  %t5493 = phi i64 [ %t5491, %fixfast1861 ], [ %t5492, %fixslow1862 ]
+  %t5494 = icmp ne i64 %t5493, 1
+  br i1 %t5494, label %then1864, label %else1865
+then1864:
+  %t5495 = or i64 %a2, 8
+  %t5496 = and i64 %t5495, 7
+  %t5497 = icmp eq i64 %t5496, 0
+  br i1 %t5497, label %fixfast1866, label %fixslow1867
+fixfast1866:
+  %t5498 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %a2, i64 8)
+  %t5499 = extractvalue {i64, i1} %t5498, 0
+  %t5500 = extractvalue {i64, i1} %t5498, 1
+  br i1 %t5500, label %fixslow1867, label %fixmerge1868
+fixslow1867:
+  %t5501 = call i64 @rt_add(i64 %a2, i64 8)
+  br label %fixmerge1868
+fixmerge1868:
+  %t5502 = phi i64 [ %t5499, %fixfast1866 ], [ %t5501, %fixslow1867 ]
+  %t5503 = load i64, ptr @"emit.internal:rd-list"
+  call void @rt_check_callable(i64 %t5503)
+  %t5504 = and i64 %t5503, -8
+  %t5505 = inttoptr i64 %t5504 to ptr
+  %t5506 = load i64, ptr %t5505
+  %t5507 = inttoptr i64 %t5506 to ptr
+  %t5508 = musttail call fastcc i64 %t5507(i64 %t5503, i64 6, i64 %a0, i64 %a1, i64 %t5502, i64 2, i64 %a3, i64 %a2, i64 0, i64 0, ptr null)
+  ret i64 %t5508
+else1865:
+  %t5509 = or i64 %t5464, 312
+  %t5510 = and i64 %t5509, 7
+  %t5511 = icmp eq i64 %t5510, 0
+  br i1 %t5511, label %fixfast1869, label %fixslow1870
+fixfast1869:
+  %t5512 = icmp eq i64 %t5464, 312
+  %t5513 = select i1 %t5512, i64 257, i64 1
+  br label %fixmerge1871
+fixslow1870:
+  %t5514 = call i64 @rt_num_eq(i64 %t5464, i64 312)
+  br label %fixmerge1871
+fixmerge1871:
+  %t5515 = phi i64 [ %t5513, %fixfast1869 ], [ %t5514, %fixslow1870 ]
+  %t5516 = icmp ne i64 %t5515, 1
+  br i1 %t5516, label %then1872, label %else1873
+then1872:
+  %t5517 = or i64 %a2, 8
+  %t5518 = and i64 %t5517, 7
+  %t5519 = icmp eq i64 %t5518, 0
+  br i1 %t5519, label %fixfast1874, label %fixslow1875
+fixfast1874:
+  %t5520 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %a2, i64 8)
+  %t5521 = extractvalue {i64, i1} %t5520, 0
+  %t5522 = extractvalue {i64, i1} %t5520, 1
+  br i1 %t5522, label %fixslow1875, label %fixmerge1876
+fixslow1875:
+  %t5523 = call i64 @rt_add(i64 %a2, i64 8)
+  br label %fixmerge1876
+fixmerge1876:
+  %t5524 = phi i64 [ %t5521, %fixfast1874 ], [ %t5523, %fixslow1875 ]
+  %t5525 = load i64, ptr @"emit.internal:rd-quote"
+  call void @rt_check_callable(i64 %t5525)
+  %t5526 = and i64 %t5525, -8
+  %t5527 = inttoptr i64 %t5526 to ptr
+  %t5528 = load i64, ptr %t5527
+  %t5529 = inttoptr i64 %t5528 to ptr
+  %t5530 = musttail call fastcc i64 %t5529(i64 %t5525, i64 4, i64 %a0, i64 %a1, i64 %t5524, i64 %a3, i64 0, i64 0, i64 0, i64 0, ptr null)
+  ret i64 %t5530
+else1873:
+  %t5531 = or i64 %t5464, 768
+  %t5532 = and i64 %t5531, 7
+  %t5533 = icmp eq i64 %t5532, 0
+  br i1 %t5533, label %fixfast1877, label %fixslow1878
+fixfast1877:
+  %t5534 = icmp eq i64 %t5464, 768
+  %t5535 = select i1 %t5534, i64 257, i64 1
+  br label %fixmerge1879
+fixslow1878:
+  %t5536 = call i64 @rt_num_eq(i64 %t5464, i64 768)
+  br label %fixmerge1879
+fixmerge1879:
+  %t5537 = phi i64 [ %t5535, %fixfast1877 ], [ %t5536, %fixslow1878 ]
+  %t5538 = icmp ne i64 %t5537, 1
+  br i1 %t5538, label %then1880, label %else1881
+then1880:
+  %t5539 = or i64 %a2, 8
+  %t5540 = and i64 %t5539, 7
+  %t5541 = icmp eq i64 %t5540, 0
+  br i1 %t5541, label %fixfast1882, label %fixslow1883
+fixfast1882:
+  %t5542 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %a2, i64 8)
+  %t5543 = extractvalue {i64, i1} %t5542, 0
+  %t5544 = extractvalue {i64, i1} %t5542, 1
+  br i1 %t5544, label %fixslow1883, label %fixmerge1884
+fixslow1883:
+  %t5545 = call i64 @rt_add(i64 %a2, i64 8)
+  br label %fixmerge1884
+fixmerge1884:
+  %t5546 = phi i64 [ %t5543, %fixfast1882 ], [ %t5545, %fixslow1883 ]
+  %t5547 = load i64, ptr @"emit.internal:rd-quasi"
+  call void @rt_check_callable(i64 %t5547)
+  %t5548 = and i64 %t5547, -8
+  %t5549 = inttoptr i64 %t5548 to ptr
+  %t5550 = load i64, ptr %t5549
+  %t5551 = inttoptr i64 %t5550 to ptr
+  %t5552 = musttail call fastcc i64 %t5551(i64 %t5547, i64 4, i64 %a0, i64 %a1, i64 %t5546, i64 %a3, i64 0, i64 0, i64 0, i64 0, ptr null)
+  ret i64 %t5552
+else1881:
+  %t5553 = or i64 %t5464, 352
+  %t5554 = and i64 %t5553, 7
+  %t5555 = icmp eq i64 %t5554, 0
+  br i1 %t5555, label %fixfast1885, label %fixslow1886
+fixfast1885:
+  %t5556 = icmp eq i64 %t5464, 352
+  %t5557 = select i1 %t5556, i64 257, i64 1
+  br label %fixmerge1887
+fixslow1886:
+  %t5558 = call i64 @rt_num_eq(i64 %t5464, i64 352)
+  br label %fixmerge1887
+fixmerge1887:
+  %t5559 = phi i64 [ %t5557, %fixfast1885 ], [ %t5558, %fixslow1886 ]
+  %t5560 = icmp ne i64 %t5559, 1
+  br i1 %t5560, label %then1888, label %else1889
+then1888:
+  %t5561 = or i64 %a2, 8
+  %t5562 = and i64 %t5561, 7
+  %t5563 = icmp eq i64 %t5562, 0
+  br i1 %t5563, label %fixfast1890, label %fixslow1891
+fixfast1890:
+  %t5564 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %a2, i64 8)
+  %t5565 = extractvalue {i64, i1} %t5564, 0
+  %t5566 = extractvalue {i64, i1} %t5564, 1
+  br i1 %t5566, label %fixslow1891, label %fixmerge1892
+fixslow1891:
+  %t5567 = call i64 @rt_add(i64 %a2, i64 8)
+  br label %fixmerge1892
+fixmerge1892:
+  %t5568 = phi i64 [ %t5565, %fixfast1890 ], [ %t5567, %fixslow1891 ]
+  %t5569 = load i64, ptr @"emit.internal:rd-unquote"
+  call void @rt_check_callable(i64 %t5569)
+  %t5570 = and i64 %t5569, -8
+  %t5571 = inttoptr i64 %t5570 to ptr
+  %t5572 = load i64, ptr %t5571
+  %t5573 = inttoptr i64 %t5572 to ptr
+  %t5574 = musttail call fastcc i64 %t5573(i64 %t5569, i64 4, i64 %a0, i64 %a1, i64 %t5568, i64 %a3, i64 0, i64 0, i64 0, i64 0, ptr null)
+  ret i64 %t5574
+else1889:
+  %t5575 = or i64 %t5464, 272
+  %t5576 = and i64 %t5575, 7
+  %t5577 = icmp eq i64 %t5576, 0
+  br i1 %t5577, label %fixfast1893, label %fixslow1894
+fixfast1893:
+  %t5578 = icmp eq i64 %t5464, 272
+  %t5579 = select i1 %t5578, i64 257, i64 1
+  br label %fixmerge1895
+fixslow1894:
+  %t5580 = call i64 @rt_num_eq(i64 %t5464, i64 272)
+  br label %fixmerge1895
+fixmerge1895:
+  %t5581 = phi i64 [ %t5579, %fixfast1893 ], [ %t5580, %fixslow1894 ]
+  %t5582 = icmp ne i64 %t5581, 1
+  br i1 %t5582, label %then1896, label %else1897
+then1896:
+  %t5583 = or i64 %a2, 8
+  %t5584 = and i64 %t5583, 7
+  %t5585 = icmp eq i64 %t5584, 0
+  br i1 %t5585, label %fixfast1898, label %fixslow1899
+fixfast1898:
+  %t5586 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %a2, i64 8)
+  %t5587 = extractvalue {i64, i1} %t5586, 0
+  %t5588 = extractvalue {i64, i1} %t5586, 1
+  br i1 %t5588, label %fixslow1899, label %fixmerge1900
+fixslow1899:
+  %t5589 = call i64 @rt_add(i64 %a2, i64 8)
+  br label %fixmerge1900
+fixmerge1900:
+  %t5590 = phi i64 [ %t5587, %fixfast1898 ], [ %t5589, %fixslow1899 ]
+  %t5591 = load i64, ptr @"emit.internal:rd-string"
+  call void @rt_check_callable(i64 %t5591)
+  %t5592 = and i64 %t5591, -8
+  %t5593 = inttoptr i64 %t5592 to ptr
+  %t5594 = load i64, ptr %t5593
+  %t5595 = inttoptr i64 %t5594 to ptr
+  %t5596 = musttail call fastcc i64 %t5595(i64 %t5591, i64 4, i64 %a0, i64 %a1, i64 %t5590, i64 %a2, i64 0, i64 0, i64 0, i64 0, ptr null)
+  ret i64 %t5596
+else1897:
+  %t5597 = or i64 %t5464, 280
+  %t5598 = and i64 %t5597, 7
+  %t5599 = icmp eq i64 %t5598, 0
+  br i1 %t5599, label %fixfast1901, label %fixslow1902
 fixfast1901:
-  %t5552 = icmp eq i64 %t5364, 744
-  %t5553 = select i1 %t5552, i64 257, i64 1
+  %t5600 = icmp eq i64 %t5464, 280
+  %t5601 = select i1 %t5600, i64 257, i64 1
   br label %fixmerge1903
 fixslow1902:
-  %t5554 = call i64 @rt_num_eq(i64 %t5364, i64 744)
+  %t5602 = call i64 @rt_num_eq(i64 %t5464, i64 280)
   br label %fixmerge1903
 fixmerge1903:
-  %t5555 = phi i64 [ %t5553, %fixfast1901 ], [ %t5554, %fixslow1902 ]
-  br label %merge1900
-merge1900:
-  %t5556 = phi i64 [ %t5547, %then1898 ], [ %t5555, %fixmerge1903 ]
-  %t5557 = icmp ne i64 %t5556, 1
-  br i1 %t5557, label %then1904, label %else1905
+  %t5603 = phi i64 [ %t5601, %fixfast1901 ], [ %t5602, %fixslow1902 ]
+  %t5604 = icmp ne i64 %t5603, 1
+  br i1 %t5604, label %then1904, label %else1905
 then1904:
-  %t5558 = call i64 @rt_intern(ptr @.str.sym.11)
-  %t5559 = load i64, ptr @"emit.internal:rd-fail"
-  call void @rt_check_callable(i64 %t5559)
-  %t5560 = and i64 %t5559, -8
-  %t5561 = inttoptr i64 %t5560 to ptr
-  %t5562 = load i64, ptr %t5561
-  %t5563 = inttoptr i64 %t5562 to ptr
-  %t5564 = musttail call fastcc i64 %t5563(i64 %t5559, i64 2, i64 %t5558, i64 %a2, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  ret i64 %t5564
-else1905:
-  %t5565 = load i64, ptr @"emit.internal:rd-atom"
-  call void @rt_check_callable(i64 %t5565)
-  %t5566 = and i64 %t5565, -8
-  %t5567 = inttoptr i64 %t5566 to ptr
-  %t5568 = load i64, ptr %t5567
-  %t5569 = inttoptr i64 %t5568 to ptr
-  %t5570 = musttail call fastcc i64 %t5569(i64 %t5565, i64 4, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 0, i64 0, i64 0, i64 0, ptr null)
-  ret i64 %t5570
-else1830:
-  %t5571 = or i64 %a2, 0
-  %t5572 = and i64 %t5571, 7
-  %t5573 = icmp eq i64 %t5572, 0
-  br i1 %t5573, label %fixfast1906, label %fixslow1907
+  %t5605 = or i64 %a2, 8
+  %t5606 = and i64 %t5605, 7
+  %t5607 = icmp eq i64 %t5606, 0
+  br i1 %t5607, label %fixfast1906, label %fixslow1907
 fixfast1906:
-  %t5574 = icmp slt i64 %a2, 0
-  %t5575 = select i1 %t5574, i64 257, i64 1
-  br label %fixmerge1908
+  %t5608 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %a2, i64 8)
+  %t5609 = extractvalue {i64, i1} %t5608, 0
+  %t5610 = extractvalue {i64, i1} %t5608, 1
+  br i1 %t5610, label %fixslow1907, label %fixmerge1908
 fixslow1907:
-  %t5576 = call i64 @rt_lt(i64 %a2, i64 0)
+  %t5611 = call i64 @rt_add(i64 %a2, i64 8)
   br label %fixmerge1908
 fixmerge1908:
-  %t5577 = phi i64 [ %t5575, %fixfast1906 ], [ %t5576, %fixslow1907 ]
-  %t5578 = icmp ne i64 %t5577, 1
-  br i1 %t5578, label %then1909, label %else1910
-then1909:
-  %t5579 = call i64 @rt_intern(ptr @.str.sym.45)
-  %t5580 = call i64 @rt_cons(i64 %t5579, i64 %a2)
-  ret i64 %t5580
-else1910:
-  %t5581 = call i64 @rt_intern(ptr @.str.sym.20)
-  %t5582 = load i64, ptr @"emit.internal:rd-fail"
-  call void @rt_check_callable(i64 %t5582)
-  %t5583 = and i64 %t5582, -8
-  %t5584 = inttoptr i64 %t5583 to ptr
-  %t5585 = load i64, ptr %t5584
-  %t5586 = inttoptr i64 %t5585 to ptr
-  %t5587 = musttail call fastcc i64 %t5586(i64 %t5582, i64 2, i64 %t5581, i64 %a2, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  ret i64 %t5587
+  %t5612 = phi i64 [ %t5609, %fixfast1906 ], [ %t5611, %fixslow1907 ]
+  %t5613 = load i64, ptr @"emit.internal:rd-hash"
+  call void @rt_check_callable(i64 %t5613)
+  %t5614 = and i64 %t5613, -8
+  %t5615 = inttoptr i64 %t5614 to ptr
+  %t5616 = load i64, ptr %t5615
+  %t5617 = inttoptr i64 %t5616 to ptr
+  %t5618 = musttail call fastcc i64 %t5617(i64 %t5613, i64 4, i64 %a0, i64 %a1, i64 %t5612, i64 %a3, i64 0, i64 0, i64 0, i64 0, ptr null)
+  ret i64 %t5618
+else1905:
+  %t5619 = or i64 %t5464, 992
+  %t5620 = and i64 %t5619, 7
+  %t5621 = icmp eq i64 %t5620, 0
+  br i1 %t5621, label %fixfast1909, label %fixslow1910
+fixfast1909:
+  %t5622 = icmp eq i64 %t5464, 992
+  %t5623 = select i1 %t5622, i64 257, i64 1
+  br label %fixmerge1911
+fixslow1910:
+  %t5624 = call i64 @rt_num_eq(i64 %t5464, i64 992)
+  br label %fixmerge1911
+fixmerge1911:
+  %t5625 = phi i64 [ %t5623, %fixfast1909 ], [ %t5624, %fixslow1910 ]
+  %t5626 = icmp ne i64 %t5625, 1
+  br i1 %t5626, label %then1912, label %else1913
+then1912:
+  %t5627 = or i64 %a2, 8
+  %t5628 = and i64 %t5627, 7
+  %t5629 = icmp eq i64 %t5628, 0
+  br i1 %t5629, label %fixfast1914, label %fixslow1915
+fixfast1914:
+  %t5630 = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %a2, i64 8)
+  %t5631 = extractvalue {i64, i1} %t5630, 0
+  %t5632 = extractvalue {i64, i1} %t5630, 1
+  br i1 %t5632, label %fixslow1915, label %fixmerge1916
+fixslow1915:
+  %t5633 = call i64 @rt_add(i64 %a2, i64 8)
+  br label %fixmerge1916
+fixmerge1916:
+  %t5634 = phi i64 [ %t5631, %fixfast1914 ], [ %t5633, %fixslow1915 ]
+  %t5635 = load i64, ptr @"emit.internal:rd-bar"
+  call void @rt_check_callable(i64 %t5635)
+  %t5636 = and i64 %t5635, -8
+  %t5637 = inttoptr i64 %t5636 to ptr
+  %t5638 = load i64, ptr %t5637
+  %t5639 = inttoptr i64 %t5638 to ptr
+  %t5640 = musttail call fastcc i64 %t5639(i64 %t5635, i64 4, i64 %a0, i64 %a1, i64 %t5634, i64 %a2, i64 0, i64 0, i64 0, i64 0, ptr null)
+  ret i64 %t5640
+else1913:
+  %t5641 = or i64 %t5464, 328
+  %t5642 = and i64 %t5641, 7
+  %t5643 = icmp eq i64 %t5642, 0
+  br i1 %t5643, label %fixfast1917, label %fixslow1918
+fixfast1917:
+  %t5644 = icmp eq i64 %t5464, 328
+  %t5645 = select i1 %t5644, i64 257, i64 1
+  br label %fixmerge1919
+fixslow1918:
+  %t5646 = call i64 @rt_num_eq(i64 %t5464, i64 328)
+  br label %fixmerge1919
+fixmerge1919:
+  %t5647 = phi i64 [ %t5645, %fixfast1917 ], [ %t5646, %fixslow1918 ]
+  %t5648 = icmp ne i64 %t5647, 1
+  br i1 %t5648, label %then1920, label %else1921
+then1920:
+  br label %merge1922
+else1921:
+  %t5649 = or i64 %t5464, 744
+  %t5650 = and i64 %t5649, 7
+  %t5651 = icmp eq i64 %t5650, 0
+  br i1 %t5651, label %fixfast1923, label %fixslow1924
+fixfast1923:
+  %t5652 = icmp eq i64 %t5464, 744
+  %t5653 = select i1 %t5652, i64 257, i64 1
+  br label %fixmerge1925
+fixslow1924:
+  %t5654 = call i64 @rt_num_eq(i64 %t5464, i64 744)
+  br label %fixmerge1925
+fixmerge1925:
+  %t5655 = phi i64 [ %t5653, %fixfast1923 ], [ %t5654, %fixslow1924 ]
+  br label %merge1922
+merge1922:
+  %t5656 = phi i64 [ %t5647, %then1920 ], [ %t5655, %fixmerge1925 ]
+  %t5657 = icmp ne i64 %t5656, 1
+  br i1 %t5657, label %then1926, label %else1927
+then1926:
+  %t5658 = call i64 @rt_intern(ptr @.str.sym.11)
+  %t5659 = load i64, ptr @"emit.internal:rd-fail"
+  call void @rt_check_callable(i64 %t5659)
+  %t5660 = and i64 %t5659, -8
+  %t5661 = inttoptr i64 %t5660 to ptr
+  %t5662 = load i64, ptr %t5661
+  %t5663 = inttoptr i64 %t5662 to ptr
+  %t5664 = musttail call fastcc i64 %t5663(i64 %t5659, i64 2, i64 %t5658, i64 %a2, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  ret i64 %t5664
+else1927:
+  %t5665 = load i64, ptr @"emit.internal:rd-dot?"
+  call void @rt_check_callable(i64 %t5665)
+  %t5666 = and i64 %t5665, -8
+  %t5667 = inttoptr i64 %t5666 to ptr
+  %t5668 = load i64, ptr %t5667
+  %t5669 = inttoptr i64 %t5668 to ptr
+  %t5670 = call fastcc i64%t5669(i64 %t5665, i64 3, i64 %a0, i64 %a1, i64 %a2, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t5671 = icmp ne i64 %t5670, 1
+  br i1 %t5671, label %then1928, label %else1929
+then1928:
+  %t5672 = call i64 @rt_intern(ptr @.str.sym.11)
+  %t5673 = load i64, ptr @"emit.internal:rd-fail"
+  call void @rt_check_callable(i64 %t5673)
+  %t5674 = and i64 %t5673, -8
+  %t5675 = inttoptr i64 %t5674 to ptr
+  %t5676 = load i64, ptr %t5675
+  %t5677 = inttoptr i64 %t5676 to ptr
+  %t5678 = musttail call fastcc i64 %t5677(i64 %t5673, i64 2, i64 %t5672, i64 %a2, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  ret i64 %t5678
+else1929:
+  %t5679 = load i64, ptr @"emit.internal:rd-atom"
+  call void @rt_check_callable(i64 %t5679)
+  %t5680 = and i64 %t5679, -8
+  %t5681 = inttoptr i64 %t5680 to ptr
+  %t5682 = load i64, ptr %t5681
+  %t5683 = inttoptr i64 %t5682 to ptr
+  %t5684 = musttail call fastcc i64 %t5683(i64 %t5679, i64 4, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 0, i64 0, i64 0, i64 0, ptr null)
+  ret i64 %t5684
+else1852:
+  %t5685 = or i64 %a2, 0
+  %t5686 = and i64 %t5685, 7
+  %t5687 = icmp eq i64 %t5686, 0
+  br i1 %t5687, label %fixfast1930, label %fixslow1931
+fixfast1930:
+  %t5688 = icmp slt i64 %a2, 0
+  %t5689 = select i1 %t5688, i64 257, i64 1
+  br label %fixmerge1932
+fixslow1931:
+  %t5690 = call i64 @rt_lt(i64 %a2, i64 0)
+  br label %fixmerge1932
+fixmerge1932:
+  %t5691 = phi i64 [ %t5689, %fixfast1930 ], [ %t5690, %fixslow1931 ]
+  %t5692 = icmp ne i64 %t5691, 1
+  br i1 %t5692, label %then1933, label %else1934
+then1933:
+  %t5693 = call i64 @rt_intern(ptr @.str.sym.45)
+  %t5694 = call i64 @rt_cons(i64 %t5693, i64 %a2)
+  ret i64 %t5694
+else1934:
+  %t5695 = call i64 @rt_intern(ptr @.str.sym.20)
+  %t5696 = load i64, ptr @"emit.internal:rd-fail"
+  call void @rt_check_callable(i64 %t5696)
+  %t5697 = and i64 %t5696, -8
+  %t5698 = inttoptr i64 %t5697 to ptr
+  %t5699 = load i64, ptr %t5698
+  %t5700 = inttoptr i64 %t5699 to ptr
+  %t5701 = musttail call fastcc i64 %t5700(i64 %t5696, i64 2, i64 %t5695, i64 %a2, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  ret i64 %t5701
 }
 
 define fastcc i64 @"emit.internal:code:%port-rtd"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
-  %t5593 = icmp eq i64 %argc, 0
-  br i1 %t5593, label %argok1912, label %arityerr1911
-arityerr1911:
+  %t5707 = icmp eq i64 %argc, 0
+  br i1 %t5707, label %argok1936, label %arityerr1935
+arityerr1935:
   call void @rt_arity_error(i64 0, i64 %argc)
   unreachable
-argok1912:
-  %t5594 = load i64, ptr @"emit.internal:%port-rtd-cell"
-  %t5595 = icmp ne i64 %t5594, 1
-  br i1 %t5595, label %then1913, label %else1914
-then1913:
-  %t5596 = load i64, ptr @"emit.internal:%port-rtd-cell"
-  ret i64 %t5596
-else1914:
-  %t5597 = call i64 @rt_make_string(ptr @.str.lit.47, i64 4)
-  %t5598 = call i64 @rt_make_record_type(i64 %t5597)
-  %t5599 = call i64 @rt_root(i64 %t5598)
-  store i64 %t5599, ptr @"emit.internal:%port-rtd-cell"
-  %t5600 = load i64, ptr @"emit.internal:%port-rtd-cell"
-  ret i64 %t5600
+argok1936:
+  %t5708 = load i64, ptr @"emit.internal:%port-rtd-cell"
+  %t5709 = icmp ne i64 %t5708, 1
+  br i1 %t5709, label %then1937, label %else1938
+then1937:
+  %t5710 = load i64, ptr @"emit.internal:%port-rtd-cell"
+  ret i64 %t5710
+else1938:
+  %t5711 = call i64 @rt_make_string(ptr @.str.lit.47, i64 4)
+  %t5712 = call i64 @rt_make_record_type(i64 %t5711)
+  %t5713 = call i64 @rt_root(i64 %t5712)
+  store i64 %t5713, ptr @"emit.internal:%port-rtd-cell"
+  %t5714 = load i64, ptr @"emit.internal:%port-rtd-cell"
+  ret i64 %t5714
 }
 
 define fastcc i64 @"emit.internal:code:%make-port"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
-  %t5605 = icmp eq i64 %argc, 6
-  br i1 %t5605, label %argok1916, label %arityerr1915
-arityerr1915:
+  %t5719 = icmp eq i64 %argc, 6
+  br i1 %t5719, label %argok1940, label %arityerr1939
+arityerr1939:
   call void @rt_arity_error(i64 6, i64 %argc)
   unreachable
-argok1916:
-  %t5606 = load i64, ptr @"emit.internal:%port-rtd"
-  call void @rt_check_callable(i64 %t5606)
-  %t5607 = and i64 %t5606, -8
-  %t5608 = inttoptr i64 %t5607 to ptr
-  %t5609 = load i64, ptr %t5608
-  %t5610 = inttoptr i64 %t5609 to ptr
-  %t5611 = call fastcc i64%t5610(i64 %t5606, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  %t5612 = load i64, ptr @"emit.internal:list"
-  call void @rt_check_callable(i64 %t5612)
-  %t5613 = and i64 %t5612, -8
-  %t5614 = inttoptr i64 %t5613 to ptr
-  %t5615 = load i64, ptr %t5614
-  %t5616 = inttoptr i64 %t5615 to ptr
-  %t5617 = call fastcc i64%t5616(i64 %t5612, i64 1, i64 1, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  %t5618 = load i64, ptr @"emit.internal:list->vector"
-  call void @rt_check_callable(i64 %t5618)
-  %t5619 = and i64 %t5618, -8
-  %t5620 = inttoptr i64 %t5619 to ptr
-  %t5621 = load i64, ptr %t5620
-  %t5622 = inttoptr i64 %t5621 to ptr
-  %t5623 = call fastcc i64%t5622(i64 %t5618, i64 1, i64 %t5617, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  %t5624 = load i64, ptr @"emit.internal:list"
-  call void @rt_check_callable(i64 %t5624)
-  %t5625 = and i64 %t5624, -8
-  %t5626 = inttoptr i64 %t5625 to ptr
-  %t5627 = load i64, ptr %t5626
-  %t5628 = inttoptr i64 %t5627 to ptr
-  %t5629 = call fastcc i64%t5628(i64 %t5624, i64 7, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %t5623, i64 0, ptr null)
-  %t5630 = call i64 @rt_make_record(i64 %t5611, i64 %t5629)
-  ret i64 %t5630
+argok1940:
+  %t5720 = load i64, ptr @"emit.internal:%port-rtd"
+  call void @rt_check_callable(i64 %t5720)
+  %t5721 = and i64 %t5720, -8
+  %t5722 = inttoptr i64 %t5721 to ptr
+  %t5723 = load i64, ptr %t5722
+  %t5724 = inttoptr i64 %t5723 to ptr
+  %t5725 = call fastcc i64%t5724(i64 %t5720, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t5726 = load i64, ptr @"emit.internal:list"
+  call void @rt_check_callable(i64 %t5726)
+  %t5727 = and i64 %t5726, -8
+  %t5728 = inttoptr i64 %t5727 to ptr
+  %t5729 = load i64, ptr %t5728
+  %t5730 = inttoptr i64 %t5729 to ptr
+  %t5731 = call fastcc i64%t5730(i64 %t5726, i64 1, i64 1, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t5732 = load i64, ptr @"emit.internal:list->vector"
+  call void @rt_check_callable(i64 %t5732)
+  %t5733 = and i64 %t5732, -8
+  %t5734 = inttoptr i64 %t5733 to ptr
+  %t5735 = load i64, ptr %t5734
+  %t5736 = inttoptr i64 %t5735 to ptr
+  %t5737 = call fastcc i64%t5736(i64 %t5732, i64 1, i64 %t5731, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
+  %t5738 = load i64, ptr @"emit.internal:list"
+  call void @rt_check_callable(i64 %t5738)
+  %t5739 = and i64 %t5738, -8
+  %t5740 = inttoptr i64 %t5739 to ptr
+  %t5741 = load i64, ptr %t5740
+  %t5742 = inttoptr i64 %t5741 to ptr
+  %t5743 = call fastcc i64%t5742(i64 %t5738, i64 7, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %t5737, i64 0, ptr null)
+  %t5744 = call i64 @rt_make_record(i64 %t5725, i64 %t5743)
+  ret i64 %t5744
 }
 
 define fastcc i64 @"emit.internal:code:%port-buf"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
-  %t5635 = icmp eq i64 %argc, 1
-  br i1 %t5635, label %argok1918, label %arityerr1917
-arityerr1917:
+  %t5749 = icmp eq i64 %argc, 1
+  br i1 %t5749, label %argok1942, label %arityerr1941
+arityerr1941:
   call void @rt_arity_error(i64 1, i64 %argc)
   unreachable
-argok1918:
-  %t5636 = call i64 @rt_record_ref(i64 %a0, i64 16)
-  %t5637 = icmp ne i64 %t5636, 1
-  br i1 %t5637, label %then1919, label %else1920
-then1919:
-  ret i64 %t5636
-else1920:
-  %t5638 = call i64 @rt_read_all_stdin()
-  %t5639 = call i64 @rt_record_set(i64 %a0, i64 16, i64 %t5638)
-  ret i64 %t5638
+argok1942:
+  %t5750 = call i64 @rt_record_ref(i64 %a0, i64 16)
+  %t5751 = icmp ne i64 %t5750, 1
+  br i1 %t5751, label %then1943, label %else1944
+then1943:
+  ret i64 %t5750
+else1944:
+  %t5752 = call i64 @rt_read_all_stdin()
+  %t5753 = call i64 @rt_record_set(i64 %a0, i64 16, i64 %t5752)
+  ret i64 %t5752
 }
 
 define i64 @"emit.internal:__init_1"() {
@@ -11463,63 +11643,74 @@ entry:
 
 define i64 @"emit.internal:__init_97"() {
 entry:
-  %t5332 = call ptr @rt_alloc_words(i64 1)
-  %t5333 = ptrtoint ptr %t5332 to i64
-  store i64 ptrtoint (ptr @"emit.internal:code:rd-list" to i64), ptr %t5332
-  %t5334 = or i64 %t5333, 4
-  %t5335 = call i64 @rt_root(i64 %t5334)
-  store i64 %t5335, ptr @"emit.internal:rd-list"
+  %t5299 = call ptr @rt_alloc_words(i64 1)
+  %t5300 = ptrtoint ptr %t5299 to i64
+  store i64 ptrtoint (ptr @"emit.internal:code:rd-list" to i64), ptr %t5299
+  %t5301 = or i64 %t5300, 4
+  %t5302 = call i64 @rt_root(i64 %t5301)
+  store i64 %t5302, ptr @"emit.internal:rd-list"
   ret i64 17
 }
 
 define i64 @"emit.internal:__init_98"() {
 entry:
-  %t5588 = call ptr @rt_alloc_words(i64 1)
-  %t5589 = ptrtoint ptr %t5588 to i64
-  store i64 ptrtoint (ptr @"emit.internal:code:rd-datum" to i64), ptr %t5588
-  %t5590 = or i64 %t5589, 4
-  %t5591 = call i64 @rt_root(i64 %t5590)
-  store i64 %t5591, ptr @"emit.internal:rd-datum"
+  %t5432 = call ptr @rt_alloc_words(i64 1)
+  %t5433 = ptrtoint ptr %t5432 to i64
+  store i64 ptrtoint (ptr @"emit.internal:code:rd-list-close" to i64), ptr %t5432
+  %t5434 = or i64 %t5433, 4
+  %t5435 = call i64 @rt_root(i64 %t5434)
+  store i64 %t5435, ptr @"emit.internal:rd-list-close"
   ret i64 17
 }
 
 define i64 @"emit.internal:__init_99"() {
 entry:
-  %t5592 = call i64 @rt_root(i64 1)
-  store i64 %t5592, ptr @"emit.internal:%port-rtd-cell"
+  %t5702 = call ptr @rt_alloc_words(i64 1)
+  %t5703 = ptrtoint ptr %t5702 to i64
+  store i64 ptrtoint (ptr @"emit.internal:code:rd-datum" to i64), ptr %t5702
+  %t5704 = or i64 %t5703, 4
+  %t5705 = call i64 @rt_root(i64 %t5704)
+  store i64 %t5705, ptr @"emit.internal:rd-datum"
   ret i64 17
 }
 
 define i64 @"emit.internal:__init_100"() {
 entry:
-  %t5601 = call ptr @rt_alloc_words(i64 1)
-  %t5602 = ptrtoint ptr %t5601 to i64
-  store i64 ptrtoint (ptr @"emit.internal:code:%port-rtd" to i64), ptr %t5601
-  %t5603 = or i64 %t5602, 4
-  %t5604 = call i64 @rt_root(i64 %t5603)
-  store i64 %t5604, ptr @"emit.internal:%port-rtd"
+  %t5706 = call i64 @rt_root(i64 1)
+  store i64 %t5706, ptr @"emit.internal:%port-rtd-cell"
   ret i64 17
 }
 
 define i64 @"emit.internal:__init_101"() {
 entry:
-  %t5631 = call ptr @rt_alloc_words(i64 1)
-  %t5632 = ptrtoint ptr %t5631 to i64
-  store i64 ptrtoint (ptr @"emit.internal:code:%make-port" to i64), ptr %t5631
-  %t5633 = or i64 %t5632, 4
-  %t5634 = call i64 @rt_root(i64 %t5633)
-  store i64 %t5634, ptr @"emit.internal:%make-port"
+  %t5715 = call ptr @rt_alloc_words(i64 1)
+  %t5716 = ptrtoint ptr %t5715 to i64
+  store i64 ptrtoint (ptr @"emit.internal:code:%port-rtd" to i64), ptr %t5715
+  %t5717 = or i64 %t5716, 4
+  %t5718 = call i64 @rt_root(i64 %t5717)
+  store i64 %t5718, ptr @"emit.internal:%port-rtd"
   ret i64 17
 }
 
 define i64 @"emit.internal:__init_102"() {
 entry:
-  %t5640 = call ptr @rt_alloc_words(i64 1)
-  %t5641 = ptrtoint ptr %t5640 to i64
-  store i64 ptrtoint (ptr @"emit.internal:code:%port-buf" to i64), ptr %t5640
-  %t5642 = or i64 %t5641, 4
-  %t5643 = call i64 @rt_root(i64 %t5642)
-  store i64 %t5643, ptr @"emit.internal:%port-buf"
+  %t5745 = call ptr @rt_alloc_words(i64 1)
+  %t5746 = ptrtoint ptr %t5745 to i64
+  store i64 ptrtoint (ptr @"emit.internal:code:%make-port" to i64), ptr %t5745
+  %t5747 = or i64 %t5746, 4
+  %t5748 = call i64 @rt_root(i64 %t5747)
+  store i64 %t5748, ptr @"emit.internal:%make-port"
+  ret i64 17
+}
+
+define i64 @"emit.internal:__init_103"() {
+entry:
+  %t5754 = call ptr @rt_alloc_words(i64 1)
+  %t5755 = ptrtoint ptr %t5754 to i64
+  store i64 ptrtoint (ptr @"emit.internal:code:%port-buf" to i64), ptr %t5754
+  %t5756 = or i64 %t5755, 4
+  %t5757 = call i64 @rt_root(i64 %t5756)
+  store i64 %t5757, ptr @"emit.internal:%port-buf"
   ret i64 17
 }
 
@@ -11634,6 +11825,7 @@ run:
   call i64 @"emit.internal:__init_100"()
   call i64 @"emit.internal:__init_101"()
   call i64 @"emit.internal:__init_102"()
+  call i64 @"emit.internal:__init_103"()
   ret i64 2
 }
 define internal i64 @__apply0(i64 %clos) {
