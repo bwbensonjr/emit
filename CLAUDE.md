@@ -96,12 +96,13 @@
   `run-all-tests.sh` nor `run-dev-tests.sh` calls it and a clean environment builds
   Emit without it. The gate skips and permits the commit when `pitch` is not on
   `PATH`, saying so.
-- **The formatter is pinned**, in `tools/format.sh`: pitch `0.1.0` at scheme-pitch
-  commit `9f57119`. The version string alone cannot identify a build — it has not
-  moved across two layout changes (scheme-pitch #19) — so the pin is enforced by a
-  layout probe, `tools/pitch-probe.scm` against `tools/pitch-probe.expected`.
-  Moving the pin means regenerating that expectation in the same commit and
-  reformatting the tree.
+- **The formatter is pinned**, in `tools/format.sh`: pitch `0.2.0`, the scheme-pitch
+  `v0.2.0` tag at commit `ae3ffd9`. The version string alone cannot identify a build —
+  `0.1.0` did not move across two layout changes (scheme-pitch #19) — so the pin is
+  enforced by a layout probe, `tools/pitch-probe.scm` against
+  `tools/pitch-probe.expected`. Moving the pin means regenerating that expectation in
+  the same commit and reformatting the tree; the move from `0.1.0` to `0.2.0` changed
+  neither.
 - **A whole-set reformat is a `make regen` barrier crossing.** The covered set
   includes `CORE_FLAT` and `src/prelude.scm`, so a reformat is a compiler-source
   edit in the sense the Build Workflow section defines: it lands as its own commit
