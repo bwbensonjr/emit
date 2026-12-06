@@ -15,13 +15,14 @@
 
 set -uo pipefail
 
-# The pinned formatter identity (design D6).  The version string is a cheap
-# reject and not an identity -- it has not moved across two layout fixes
-# (scheme-pitch #19) -- so the layout probe below is what actually pins the
-# build.  Move all three together, and regenerate the expectation in the same
+# The pinned formatter identity (design D6): pitch 0.2.0, the v0.2.0 tag.  The
+# version string is a cheap reject and not an identity -- 0.1.0 did not move
+# across two layout fixes (scheme-pitch #19), and a build stamps the commit it
+# was made from, not the tag -- so the layout probe below is what actually pins
+# the build.  Move all three together, and regenerate the expectation in the same
 # commit.
-PITCH_PIN_VERSION="0.1.0"
-PITCH_PIN_COMMIT="9f57119"
+PITCH_PIN_VERSION="0.2.0"
+PITCH_PIN_COMMIT="ae3ffd9"
 PITCH_PIN_ORIGIN="bwbensonjr/scheme-pitch"
 
 CONFIG="pitch.scm"
@@ -145,8 +146,10 @@ check_formatter_identity() {
   command -v pitch >/dev/null 2>&1 ||
     die "$STATUS_BAD_ENVIRONMENT" "pitch not found on PATH (pinned: $PITCH_PIN_ORIGIN $PITCH_PIN_COMMIT, version $PITCH_PIN_VERSION)"
 
+  # The version is the second word: `pitch 0.1.0` before 0.2.0, and since then
+  # `pitch 0.2.0 (923dcda)` with the build commit after it.
   local found
-  found=$(pitch --version 2>/dev/null | awk 'NR==1 {print $NF}')
+  found=$(pitch --version 2>/dev/null | awk 'NR==1 {print $2}')
   if [ "$found" != "$PITCH_PIN_VERSION" ]; then
     die "$STATUS_BAD_ENVIRONMENT" \
       "formatter identity mismatch at layer 1 (version): pinned $PITCH_PIN_VERSION, found ${found:-none}"
