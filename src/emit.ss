@@ -466,12 +466,12 @@
     (%string=? "rt_string_eq") (%string-append "rt_string_append")
     (%symbol->string "rt_symbol_to_string") (%list->string "rt_list_to_string")
     (%make-string "rt_make_string_fill") (%make-string-1 "rt_make_string_1")
-    (%make-vector-1 "rt_make_vector_1") (%string-copy-from "rt_string_copy_from")
-    (%string-set! "rt_string_set") (%string-copy "rt_string_copy")
-    (%make-vector "rt_make_vector") (%vector-ref "rt_vector_ref")
-    (%vector-set! "rt_vector_set") (%vector-length "rt_vector_length")
-    (%vector? "rt_vector_p") (%make-bytevector "rt_make_bytevector")
-    (%bytevector-u8-ref "rt_bytevector_u8_ref")
+    (%make-vector-1 "rt_make_vector_1") (%make-bytevector-1 "rt_make_bytevector_1")
+    (%string-copy-from "rt_string_copy_from") (%string-set! "rt_string_set")
+    (%string-copy "rt_string_copy") (%make-vector "rt_make_vector")
+    (%vector-ref "rt_vector_ref") (%vector-set! "rt_vector_set")
+    (%vector-length "rt_vector_length") (%vector? "rt_vector_p")
+    (%make-bytevector "rt_make_bytevector") (%bytevector-u8-ref "rt_bytevector_u8_ref")
     (%bytevector-u8-set! "rt_bytevector_u8_set")
     (%bytevector-length "rt_bytevector_length") (%bytevector? "rt_bytevector_p")
     (%hash "rt_hash") (%eq-hash "rt_eq_hash") (%make-hash-table "rt_make_hash_table")
@@ -489,7 +489,10 @@
     ;; port-directed forms of the output procedures (the same printer, with `out`
     ;; taken from the port instead of hardwired to stdout).
     (%eof-object "rt_eof_object") (%eof-object? "rt_eof_object_p")
-    (%read-file "rt_read_file") (%port-open-output-file "rt_port_open_output_file")
+    (%read-file "rt_read_file") (%read-file-bytes "rt_read_file_bytes")
+    (%write-file-bytes "rt_write_file_bytes") (%string->utf8 "rt_string_to_utf8")
+    (%utf8->string "rt_utf8_to_string")
+    (%port-open-output-file "rt_port_open_output_file")
     (%port-open-output-string "rt_port_open_output_string")
     (%port-get-output-string "rt_port_get_output_string") (%port-flush "rt_port_flush")
     (%port-close "rt_port_close") (%set-current-output! "rt_set_current_output")
@@ -497,7 +500,9 @@
     (%write-port "rt_port_write") (%write-simple-port "rt_port_write_simple")
     (%write-shared-port "rt_port_write_shared") (%newline-port "rt_port_newline")
     (%write-char-port "rt_port_write_char") (%write-string-port "rt_port_write_string")
-    (%no-prelude? "rt_no_prelude_p") (%command-line "rt_command_line")
+    (%write-string-from "rt_port_write_string_from")
+    (%write-string-range "rt_port_write_string_range") (%no-prelude? "rt_no_prelude_p")
+    (%command-line "rt_command_line") (%platform-features "rt_platform_features")
     (%get-environment-variable "rt_get_environment_variable")
     (%get-environment-variables "rt_get_environment_variables")
     (%current-jiffy "rt_current_jiffy") (%current-second "rt_current_second")
@@ -1422,6 +1427,9 @@
     "declare i64 @rt_procedure_p(i64)\n"
     "declare i64 @rt_make_string_1(i64)\n"
     "declare i64 @rt_make_vector_1(i64)\n"
+    "declare i64 @rt_make_bytevector_1(i64)\n"
+    "declare i64 @rt_port_write_string_from(i64, i64, i64)\n"
+    "declare i64 @rt_port_write_string_range(i64, i64, i64, i64)\n"
     "declare i64 @rt_string_copy_from(i64, i64)\n"
     "declare i64 @rt_eq_p(i64, i64)\n"
     "declare i64 @rt_eqv_p(i64, i64)\n"
@@ -1493,6 +1501,10 @@
     "declare i64 @rt_eof_object()\n"
     "declare i64 @rt_eof_object_p(i64)\n"
     "declare i64 @rt_read_file(i64)\n"
+    "declare i64 @rt_read_file_bytes(i64)\n"
+    "declare i64 @rt_write_file_bytes(i64, i64, i64)\n"
+    "declare i64 @rt_string_to_utf8(i64)\n"
+    "declare i64 @rt_utf8_to_string(i64)\n"
     "declare i64 @rt_port_open_output_file(i64)\n"
     "declare i64 @rt_port_open_output_string()\n"
     "declare i64 @rt_port_get_output_string(i64)\n"
@@ -1508,6 +1520,7 @@
     "declare i64 @rt_port_write_char(i64, i64)\n"
     "declare i64 @rt_port_write_string(i64, i64)\n"
     "declare i64 @rt_command_line()\n"
+    "declare i64 @rt_platform_features()\n"
     "declare i64 @rt_get_environment_variable(i64)\n"
     "declare i64 @rt_get_environment_variables()\n"
     "declare i64 @rt_current_jiffy()\n"

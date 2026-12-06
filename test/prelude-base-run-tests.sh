@@ -146,10 +146,10 @@ fi
 # nowhere earlier (change: scheme-base-partition).
 order="$(prog_last "$emit" | grep -o 'call i64 @"[a-z.]*:__init"' \
           | sed 's/.*@"//; s/:__init"//' | tr '\n' ' ')"
-if [ "$order" = "emit.internal scheme.base " ]; then
+if [ "$order" = "emit.internal scheme.base emit.base " ]; then
   echo "  [OK  ] baked __init calls are in dependency order: $order"; pass=$((pass+1))
 else
-  echo "  [FAIL] baked __init order is [$order] (want 'emit.internal scheme.base ')"; fail=$((fail+1))
+  echo "  [FAIL] baked __init order is [$order] (want 'emit.internal scheme.base emit.base ')"; fail=$((fail+1))
 fi
 
 # --no-prelude emits a single self-contained module (no marker, no scheme.base).
@@ -169,7 +169,7 @@ fi
 # imports, so the set only comes out of a whole-program compile (change:
 # scheme-base-partition).  BAKED_LL below is the committed IR in dependency order --
 # KEEP IN SYNC with tools/regen.sh and the Makefile.
-BAKED_LL="bootstrap/emit.internal.ll bootstrap/scheme.base.ll"
+BAKED_LL="bootstrap/emit.internal.ll bootstrap/scheme.base.ll bootstrap/emit.base.ll"
 have_all=1
 for ll in $BAKED_LL; do [ -f "$ll" ] || have_all=0; done
 if [ "$have_all" = 1 ]; then

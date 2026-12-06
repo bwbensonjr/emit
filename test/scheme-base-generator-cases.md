@@ -24,7 +24,7 @@ the temporary report directory printed by the harness.
 | `duplicate-builtin` | duplicate builtin surface name | `cons` |
 | `raw-builtin` | raw primitive published as builtin | `%guard-raw` |
 | `malformed-builtin` | builtin row has mismatched identity | `guard-row` |
-| `invalid-extension` | extension is not a base primitive | `guard-extension` |
+| `invalid-extension` | (emit base) primitive extension is also a base primitive | `flonum?` |
 | `invalid-write-owner` | write primitive lacks base owner | `guard-write` |
 | `duplicate-write-owner` | duplicate write primitive owner | `display` |
 | `write-identity` | write surface identity differs from declared base identity | `guard-write` |

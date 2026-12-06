@@ -1,0 +1,18 @@
+# surface-deviations.tsv -- every R7RS-small section 7.3 name that Emit does not bind
+# in the library R7RS assigns it to, with the reason.  Hand-maintained; checked in BOTH
+# directions by tools/r7rs-surface-probe.sh (a row whose name is now bound is STALE).
+#
+# Columns: library <TAB> name (or * for the whole library) <TAB> status <TAB> note
+#   library   the part after `scheme`: base, char, file, r5rs, ...
+#   status    deliberate:<ref>  Emit will not provide it; <ref> decided so
+#             scheduled:<ref>   a change is carrying it; <ref> names the change and phase
+#
+# The ledger these rows feed is the "R7RS-small conformance ledger" section of
+# docs/MODULES.md.
+complex	*	deliberate:#27	Emit is real-only, which R7RS 6.2.3 permits
+r5rs	angle	deliberate:#27	Emit is real-only, which R7RS 6.2.3 permits
+r5rs	imag-part	deliberate:#27	Emit is real-only, which R7RS 6.2.3 permits
+r5rs	magnitude	deliberate:#27	Emit is real-only, which R7RS 6.2.3 permits
+r5rs	make-polar	deliberate:#27	Emit is real-only, which R7RS 6.2.3 permits
+r5rs	make-rectangular	deliberate:#27	Emit is real-only, which R7RS 6.2.3 permits
+r5rs	real-part	deliberate:#27	Emit is real-only, which R7RS 6.2.3 permits

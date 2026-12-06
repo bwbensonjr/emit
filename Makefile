@@ -129,7 +129,7 @@ EMBED_REPL_LL  := bootstrap/embed-repl.ll
 # In DEPENDENCY ORDER, matching *prelude-libraries* in src/prelude-surface.scm: the
 # substrate before (scheme base), which imports it.  tools/regen.sh has the same list (it
 # splits its --emit stream by it) and fails loudly if the two disagree with the partition.
-BAKED_LL := bootstrap/emit.internal.ll bootstrap/scheme.base.ll
+BAKED_LL := bootstrap/emit.internal.ll bootstrap/scheme.base.ll bootstrap/emit.base.ll
 
 # ===========================================================================
 # Default build: link binaries from the committed IR with LLVM only (no Chez).
@@ -319,7 +319,7 @@ BINDIR   := $(DESTDIR)$(PREFIX)/bin
 SHAREDIR := $(DESTDIR)$(PREFIX)/share/emit
 LIBDIRS  := lib/scheme lib/emit lib/srfi
 SLDS     := $(foreach d,$(LIBDIRS),$(wildcard $(d)/*.sld))
-LIBDATA  := lib/scheme/char-data.scm lib/srfi/1.scm lib/srfi/2.scm \
+LIBDATA  := lib/scheme/char-data.scm lib/scheme/char-category.scm lib/srfi/1.scm lib/srfi/2.scm \
             lib/srfi/8.scm lib/srfi/227.scm lib/srfi/64.scm \
             lib/srfi/64/simple-runner.scm lib/srfi/64/source-info.scm \
             lib/srfi/README.md lib/srfi/upstream.sha256 lib/srfi/27-LICENSE.txt \

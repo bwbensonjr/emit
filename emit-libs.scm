@@ -38,6 +38,8 @@
 ;;; the baked members: (scheme base) for the ordinary procedures they stand on, and
 ;;; (emit internal) for the private port/reader machinery.
 ((library (emit internal) (source "lib/emit/internal.sld"))
+  (library (emit base) (source "lib/emit/base.sld"))
+  (library (emit char) (source "lib/emit/char.sld"))
   (library (emit list) (source "lib/emit/list.sld"))
   (library (emit write) (source "lib/emit/write.sld"))
   (library (emit filesystem) (source "lib/emit/filesystem.sld"))
@@ -53,4 +55,8 @@
   (library (scheme cxr) (source "lib/scheme/cxr.sld"))
   (library (scheme read) (source "lib/scheme/read.sld"))
   (library (scheme file) (source "lib/scheme/file.sld"))
-  (library (scheme load) (source "lib/scheme/load.sld")))
+  (library (scheme load) (source "lib/scheme/load.sld"))
+  (library (scheme lazy) (source "lib/scheme/lazy.sld"))
+  (library (scheme eval) (source "lib/scheme/eval.sld"))
+  (library (scheme repl) (source "lib/scheme/repl.sld"))
+  (library (scheme r5rs) (source "lib/scheme/r5rs.sld")))

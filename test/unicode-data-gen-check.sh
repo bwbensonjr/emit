@@ -42,6 +42,16 @@ else
   exit 1
 fi
 
+# The general-category table is written beside the named output, for (emit char).
+if diff -q lib/scheme/char-category.scm "$TMP/char-category.scm" >/dev/null; then
+  echo "  [OK  ] lib/scheme/char-category.scm is deterministic and current"
+else
+  echo "  [FAIL] lib/scheme/char-category.scm is stale"
+  echo "         regenerate with: chez --script tools/gen-unicode-tables.ss"
+  diff lib/scheme/char-category.scm "$TMP/char-category.scm" | sed 's/^/           /' | head -20
+  exit 1
+fi
+
 if EMIT_VERBOSITY=quiet chez --script tools/gen-unicode-tables.ss \
      "$TMP/quiet-char-data.scm" >/dev/null 2>"$TMP/quiet.err" \
    && [ ! -s "$TMP/quiet.err" ] \

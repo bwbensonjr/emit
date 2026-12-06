@@ -278,7 +278,12 @@
   (if (zero? n) (quote ()) (cons (car xs) (list-head (cdr xs) (- n 1)))))
 
 ;; a list of n copies of x.
-(define (make-list n x) (if (zero? n) (quote ()) (cons x (make-list (- n 1) x))))
+;; R7RS 6.4: the fill is optional, and its omission leaves the elements unspecified;
+;; 0 is the definite value make-vector's one-argument form also uses (change:
+;; r7rs-small-alignment, B4).
+(define (make-list n . fill)
+  (let ([x (if (pair? fill) (car fill) 0)])
+    (let loop ([i n] [acc (quote ())]) (if (zero? i) acc (loop (- i 1) (cons x acc))))))
 
 ;; the list (0 1 ... n-1).
 (define (iota n)
@@ -672,17 +677,22 @@
                   (lambda () (set! *handlers* saved)))))
 
 ;;; raise any object: call the current handler with the chain popped to the outer
-;;; one, per R7RS.  A handler for `raise` must not return -- `guard`'s escapes -- so
-;;; a normal return falls through to the unhandled path.  With no handler at all,
-;;; %raise renders and aborts exactly as before.
+;;; one, per R7RS.  A handler for `raise` must not return -- `guard`'s escapes.  When
+;;; one does, R7RS 6.11 has "a secondary exception raised in the same dynamic
+;;; environment as the handler", so it is raised with the chain still popped, where an
+;;; enclosing `guard` or outer handler can catch it (change: r7rs-small-alignment,
+;;; design D6).  With no outer handler that raise could only abort, so the original
+;;; object is reported instead -- the diagnostic an uncaught raise always gave.  With no
+;;; handler at all, %raise renders and aborts exactly as before.
 (define (raise obj)
   (if (null? *handlers*)
       (%raise obj)
       (let ((h (car *handlers*)) (saved *handlers*))
         (set! *handlers* (cdr *handlers*))
         (h obj)
-        (set! *handlers* saved)
-        (%raise obj))))
+        (if (null? *handlers*)
+            (begin (set! *handlers* saved) (%raise obj))
+            (error "handler returned from non-continuable raise" obj)))))
 
 ;;; Continuable delivery uses the same stack as `raise`, but a returning handler
 ;;; restores the installed handler and supplies every one of its values to the call
@@ -702,7 +712,10 @@
 ;;; *advertised-features* in src/core.ss, so the procedure and `cond-expand` cannot
 ;;; disagree.  It is captured when (scheme base) is compiled, which for the baked set is
 ;;; when the compiler is built -- the same moment its own cond-expands are resolved.
-(define (features) (list-copy (%advertised-features)))
+;;; The platform identifiers (`posix`, the OS, the architecture) come from the runtime
+;;; this executable runs on (change: r7rs-small-alignment, design D12); the compiler's
+;;; cond-expand reads the same primitive at startup (set-platform-features!).
+(define (features) (append (%advertised-features) (%platform-features)))
 
 ;;; R7RS error-object accessors over the runtime error-object representation.
 (define (error-object? x) (%error-object? x))
@@ -784,6 +797,40 @@
   (syntax-rules ()
     ((_ ((p v) ...) body ...)
       (with-parameters (list p ...) (list v ...) (lambda () body ...)))))
+
+;;; --- let-values and let*-values (R7RS 4.2.2; change: r7rs-small-alignment, D5) ----
+;;; let-values evaluates every init in the OUTER environment before binding any
+;;; formals, so each init's values are first collected into a list held by a
+;;; hygienic temporary -- one fresh `tmp` per clause, since each recursion step of
+;;; %let-values-tmp introduces its own -- and the formals are then bound by applying
+;;; a lambda to it, which also checks the value count against the formals.
+;;; let*-values is sequential, so it nests call-with-values directly.
+(define-syntax let-values
+  (syntax-rules ()
+    ((_ () body0 body ...) (let () body0 body ...))
+    ((_ (binding ...) body0 body ...)
+      (%let-values-tmp (binding ...) () (let () body0 body ...)))))
+
+(define-syntax %let-values-tmp
+  (syntax-rules ()
+    ((_ () ((formals tmp init) ...) body)
+      (let ((tmp (call-with-values (lambda () init) list)) ...)
+        (%let-values-apply ((formals tmp) ...) body)))
+    ((_ ((formals init) . rest) (acc ...) body)
+      (%let-values-tmp rest (acc ... (formals tmp init)) body))))
+
+(define-syntax %let-values-apply
+  (syntax-rules ()
+    ((_ () body) body)
+    ((_ ((formals tmp) . rest) body)
+      (apply (lambda formals (%let-values-apply rest body)) tmp))))
+
+(define-syntax let*-values
+  (syntax-rules ()
+    ((_ () body0 body ...) (let () body0 body ...))
+    ((_ ((formals init) . rest) body0 body ...)
+      (call-with-values (lambda () init)
+                        (lambda formals (let*-values rest body0 body ...))))))
 
 ;;; --- vector constructors (vectors change) ---------------------------------
 ;;; make-vector/vector-ref/vector-set!/vector-length/vector? are primitives;
@@ -2067,17 +2114,20 @@
                    [r (rd-finish child
                                  (rd-datum s n (rd-skip-ws s n (+ j 2) child) child))])
               (if (rd-fail? (cdr r)) r (rd-list s n (cdr r) acc st open)))]
-          [(rd-dot? s n j) ; . tail
-            (let ([r (rd-datum s n (rd-skip-ws s n (+ j 1) st) st)])
-              (if (rd-fail? (cdr r))
-                  r
-                  (let ([j2 (rd-skip-ws s n (cdr r) st)])
-                    (cond
-                      [(rd-fail? j2) (cons (quote rd-block-comment) j2)]
-                      ;; the close paren this arm steps past must actually BE there
-                      [(<= n j2) (rd-fail (quote rd-unterminated-list) open)]
-                      [else (cons (rd-append-reverse acc (car r))
-                                  (+ j2 1))]))))] ; past )
+          ;; . tail.  R7RS 7.1.2 requires at least one datum before the dot and exactly
+          ;; one after it; a datum comment is not a datum, so `(#;a . b)` has none before
+          ;; it and is a read error, not the symbol b (change: r7rs-small-alignment, B11).
+          [(rd-dot? s n j) (if (null? acc)
+                               (rd-fail (quote rd-unexpected) j)
+                               (let ([r (rd-datum s n (rd-skip-ws s n (+ j 1) st) st)])
+                                 (if (rd-fail? (cdr r))
+                                     r
+                                     (rd-list-close s
+                                                    n
+                                                    (cdr r)
+                                                    st
+                                                    open
+                                                    (rd-append-reverse acc (car r))))))]
           [else (let ([r (rd-datum s n j st)])
                   (if (rd-fail? (cdr r))
                       r
@@ -2085,6 +2135,23 @@
       ;; NOT end of input: closing the list here fabricates a datum the source does not
       ;; contain, so a truncated file compiled as though complete (issue #66).
       [else (rd-fail (quote rd-unterminated-list) open)])))
+
+;; After a dotted tail only datum comments may precede the close.  Anything else --
+;; `(a . b c)` -- is a second datum after the dot and fails at its position, where the
+;; old arm stepped over whatever character stood there as though it were the `)`.
+(define (rd-list-close s n i st open result)
+  (let ([j (rd-skip-ws s n i st)])
+    (cond
+      [(rd-fail? j) (cons (quote rd-block-comment) j)]
+      [(<= n j) (rd-fail (quote rd-unterminated-list) open)]
+      [(let ([c (char->integer (string-ref s j))]) (or (= c 41) (= c 93)))
+        (cons result (+ j 1))]
+      [(rd-datum-comment? s n j)
+        (let* ([child (rd-state-child st)]
+               [r (rd-finish child
+                             (rd-datum s n (rd-skip-ws s n (+ j 2) child) child))])
+          (if (rd-fail? (cdr r)) r (rd-list-close s n (cdr r) st open result)))]
+      [else (rd-fail (quote rd-unexpected) j)])))
 
 (define (rd-datum s n i st) ; i at a non-ws char -> (datum . next)
   (if (and (<= 0 i) (< i n))
@@ -2102,6 +2169,9 @@
           [(= k 124) (rd-bar s n (+ i 1) i)] ; |bar quoted identifier|
           [(or (= k 41) (= k 93)) (rd-fail (quote rd-unexpected)
                                            i)] ; a close with no open
+          ;; a lone `.` is list syntax, never a datum -- reached as `#;.` or `'.`, it
+          ;; would otherwise read as a symbol and let `(a #;. b)` succeed (B11)
+          [(rd-dot? s n i) (rd-fail (quote rd-unexpected) i)]
           [else (rd-atom s n i st)]))
       ;; A sentinel travelling outward (an unterminated block comment upstream), or a
       ;; datum the input ended before -- `#;` with nothing after it, say.  Neither is
@@ -2237,6 +2307,12 @@
 ;;;   5 closed?   #t once closed
 ;;;   6 fold-cell INPUT: mutable one-element vector holding the persistent
 ;;;                       #!fold-case mode; OUTPUT: unused
+;;;   7 binary?   #t for a binary port (change: r7rs-small-alignment, design D7).  A
+;;;               binary port keeps slot 0 #f in BOTH directions, so a textual
+;;;               port-directed write to one is refused by the runtime; slot 2 is a
+;;;               bytevector (input: the bytes; output: a buffer that doubles), slot 3
+;;;               the input cursor or the output fill count, and slot 4 is #t for an
+;;;               in-memory bytevector port or the path of a binary output file.
 ;;; The port type descriptor is made ON FIRST USE, not at load time.  Two reasons,
 ;;; both load-bearing: this file is also `load`ed into the Chez bootstrap host by
 ;;; the reader unit tests, where a `%`-primitive is unbound until Emit compiles it
@@ -2250,15 +2326,17 @@
       (begin (set! %port-rtd-cell (%make-record-type "port")) %port-rtd-cell)))
 
 (define (%make-port handle input? buf pos string? closed?)
-  (%make-record (%port-rtd)
-                (list handle input? buf pos string? closed? (list->vector (list #f)))))
+  (%make-record
+    (%port-rtd)
+    (list handle input? buf pos string? closed? (list->vector (list #f)) #f)))
+(define (%make-binary-port input? buf pos where)
+  (%make-record (%port-rtd) (list #f input? buf pos where #f #f #t)))
 
 (define (port? p) (%record-of-type? p (%port-rtd)))
 (define (input-port? p) (and (port? p) (%record-ref p 1)))
 (define (output-port? p) (and (port? p) (not (%record-ref p 1))))
-;;; Every port this implementation makes is textual; binary ports are out of scope
-;;; (design non-goal), so textual-port? is port? until they exist.
-(define (textual-port? p) (port? p))
+(define (textual-port? p) (and (port? p) (not (%record-ref p 7))))
+(define (binary-port? p) (and (port? p) (%record-ref p 7)))
 (define (port-closed? p) (%record-ref p 5))
 (define (input-port-open? p) (and (input-port? p) (not (%record-ref p 5))))
 (define (output-port-open? p) (and (output-port? p) (not (%record-ref p 5))))
@@ -2270,7 +2348,11 @@
 (define (%check-input-port p who)
   (if (not (input-port? p))
       (error who "not an input port" p)
-      (if (%record-ref p 5) (error who "port is closed" p) p)))
+      (if (%record-ref p 5)
+          (error who "port is closed" p)
+          (if (%record-ref p 7)
+              (error who "binary port where a textual port is required" p)
+              p))))
 ;;; The optional trailing port of the textual input procedures (R7RS 6.13.2): an
 ;;; empty rest list means the current input port, read at the time of the call, so a
 ;;; rebinding by with-input-from-file or parameterize is followed.  Either way the
@@ -2404,9 +2486,10 @@
           (error 'get-output-string "not a string port" p)
           (%port-get-output-string (%record-ref p 0)))))
 
-(define (flush-output-port p)
-  (%check-output-port p 'flush-output-port)
-  (%port-flush (%record-ref p 0)))
+(define (flush-output-port . port)
+  (let ((p (%check-output-port (if (null? port) (current-output-port) (car port))
+                               'flush-output-port)))
+    (if (%record-ref p 7) (%flush-binary-file p) (%port-flush (%record-ref p 0)))))
 
 ;;; close-port: flush, then close, for either direction.  Closing an
 ;;; already-closed port is permitted and does nothing (R7RS).  The runtime refuses
@@ -2418,7 +2501,10 @@
       (if (%record-ref p 5)
           (if #f #f) ; already closed: no effect
           (begin
-            (if (not (%record-ref p 1)) (%port-close (%record-ref p 0)))
+            (if (not (%record-ref p 1))
+                (if (%record-ref p 7)
+                    (%flush-binary-file p)
+                    (%port-close (%record-ref p 0))))
             (%record-set! p 5 #t)
             (if #f #f)))))
 (define (close-input-port p)
@@ -2427,6 +2513,141 @@
   (if (output-port? p)
       (close-port p)
       (error 'close-output-port "not an output port" p)))
+
+;;; --- readiness (change: r7rs-small-alignment, design D7) --------------------
+;;; Every input port Emit creates holds its whole input in memory, so the next read
+;;; never blocks: #t is the exact answer, not an approximation.  A streaming port would
+;;; need a poll(2) primitive here.
+(define (char-ready? . port) (%input-port-arg port 'char-ready?) #t)
+(define (u8-ready? . port) (%binary-input-arg port 'u8-ready?) #t)
+
+;;; --- binary ports (R7RS 6.13; change: r7rs-small-alignment, design D7) ------
+;;; The textual guard's mirror image: the right direction, open, and BINARY.
+(define (%check-binary-port p input? who)
+  (if (not (if input? (input-port? p) (output-port? p)))
+      (error who (if input? "not an input port" "not an output port") p)
+      (if (%record-ref p 5)
+          (error who "port is closed" p)
+          (if (%record-ref p 7)
+              p
+              (error who "textual port where a binary port is required" p)))))
+(define (%binary-input-arg rest who)
+  (%check-binary-port (if (null? rest) (current-input-port) (car rest)) #t who))
+(define (%binary-output-arg rest who)
+  (%check-binary-port (if (null? rest) (current-output-port) (car rest)) #f who))
+;;; The optional (start end) after a port argument, defaulted to the whole bytevector
+;;; and checked as bytevector-copy checks them.
+(define (%byte-range who bv rest)
+  (let* ((n (bytevector-length bv))
+         (start (if (and (pair? rest) (pair? (cdr rest))) (cadr rest) 0))
+         (end (if (and (pair? rest) (pair? (cdr rest)) (pair? (cddr rest)))
+                  (caddr rest)
+                  n)))
+    (if (and (exact-integer? start) (exact-integer? end) (<= 0 start end n))
+        (cons start end)
+        (error who "range out of bounds" start end n))))
+
+(define (open-input-bytevector bv)
+  (if (bytevector? bv)
+      (%make-binary-port #t (bytevector-copy bv) 0 #t)
+      (error 'open-input-bytevector "not a bytevector" bv)))
+(define (open-output-bytevector) (%make-binary-port #f (make-bytevector 16 0) 0 #t))
+;;; Like get-output-string, legal after close: it reads accumulated state.
+(define (get-output-bytevector p)
+  (if (and (output-port? p) (%record-ref p 7) (eq? (%record-ref p 4) #t))
+      (bytevector-copy (%record-ref p 2) 0 (%record-ref p 3))
+      (error 'get-output-bytevector "not an output bytevector port" p)))
+
+(define (%byte-at-eof? p) (>= (%record-ref p 3) (bytevector-length (%record-ref p 2))))
+(define (read-u8 . port)
+  (let ((p (%binary-input-arg port 'read-u8)))
+    (if (%byte-at-eof? p)
+        (eof-object)
+        (let ((i (%record-ref p 3)))
+          (%record-set! p 3 (+ i 1))
+          (bytevector-u8-ref (%record-ref p 2) i)))))
+(define (peek-u8 . port)
+  (let ((p (%binary-input-arg port 'peek-u8)))
+    (if (%byte-at-eof? p)
+        (eof-object)
+        (bytevector-u8-ref (%record-ref p 2) (%record-ref p 3)))))
+;;; read-bytevector: up to k bytes, short ONLY at end of input.
+(define (read-bytevector k . port)
+  (let ((p (%binary-input-arg port 'read-bytevector)))
+    (if (%byte-at-eof? p)
+        (eof-object)
+        (let* ((buf (%record-ref p 2))
+               (start (%record-ref p 3))
+               (end (min (+ start k) (bytevector-length buf))))
+          (%record-set! p 3 end)
+          (bytevector-copy buf start end)))))
+;;; read-bytevector!: fill bv[start, end) from the port; the count read, or eof.
+(define (read-bytevector! bv . rest)
+  (let* ((p (%binary-input-arg (if (pair? rest) (list (car rest)) '())
+                               'read-bytevector!))
+         (range (%byte-range 'read-bytevector! bv rest)))
+    (if
+      (and (%byte-at-eof? p) (< (car range) (cdr range)))
+      (eof-object)
+      (let* ((buf (%record-ref p 2))
+             (pos (%record-ref p 3))
+             (count (min (- (cdr range) (car range)) (- (bytevector-length buf) pos))))
+        (bytevector-copy! bv (car range) buf pos (+ pos count))
+        (%record-set! p 3 (+ pos count))
+        count))))
+
+;;; Make room for N more bytes in an output port's buffer, doubling it.
+(define (%byte-reserve! p n)
+  (let* ((buf (%record-ref p 2)) (fill (%record-ref p 3)) (need (+ fill n)))
+    (if (> need (bytevector-length buf))
+        (let ((new (make-bytevector (max need (* 2 (bytevector-length buf))) 0)))
+          (bytevector-copy! new 0 buf 0 fill)
+          (%record-set! p 2 new)))))
+(define (write-u8 b . port)
+  (let ((p (%binary-output-arg port 'write-u8)))
+    (if (not (and (exact-integer? b) (<= 0 b 255))) (error 'write-u8 "not a byte" b))
+    (%byte-reserve! p 1)
+    (bytevector-u8-set! (%record-ref p 2) (%record-ref p 3) b)
+    (%record-set! p 3 (+ (%record-ref p 3) 1))))
+(define (write-bytevector bv . rest)
+  (let* ((p (%binary-output-arg (if (pair? rest) (list (car rest)) '())
+                                'write-bytevector))
+         (range (%byte-range 'write-bytevector bv rest))
+         (count (- (cdr range) (car range))))
+    (%byte-reserve! p count)
+    (bytevector-copy! (%record-ref p 2) (%record-ref p 3) bv (car range) (cdr range))
+    (%record-set! p 3 (+ (%record-ref p 3) count))))
+;;; A binary output FILE port holds its path in slot 4 and is written out whole, from
+;;; its buffer, on every flush and on close.
+(define (%flush-binary-file p)
+  (let ((path (%record-ref p 4)))
+    (if (string? path)
+        (if (not (%write-file-bytes path (%record-ref p 2) (%record-ref p 3)))
+            (error 'flush-output-port "cannot write file" path)))))
+
+;;; --- UTF-8 (R7RS 6.9) --------------------------------------------------------
+(define (string->utf8 s . range)
+  (%string->utf8
+    (if (null? range)
+        s
+        (substring s
+                   (car range)
+                   (if (pair? (cdr range)) (cadr range) (string-length s))))))
+(define (utf8->string bv . range)
+  (%utf8->string (if (null? range) bv (apply bytevector-copy bv range))))
+
+;;; --- binary file ports, homed in (scheme file) --------------------------------
+(define (open-binary-input-file path)
+  (let ((bv (%read-file-bytes path)))
+    (if bv
+        (%make-binary-port #t bv 0 #f)
+        (%file-error 'open-binary-input-file "cannot open file for input" path))))
+;;; The file is created (truncated) at open, so an unwritable path fails HERE as a file
+;;; error rather than at the first flush.
+(define (open-binary-output-file path)
+  (if (%write-file-bytes path (make-bytevector 0 0) 0)
+      (%make-binary-port #f (make-bytevector 16 0) 0 path)
+      (%file-error 'open-binary-output-file "cannot open file for output" path)))
 
 ;;; --- the current ports, as parameter objects ------------------------------
 ;;; R7RS makes these PARAMETER objects so that with-output-to-file can rebind them

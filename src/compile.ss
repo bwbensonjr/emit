@@ -711,12 +711,11 @@
 ;; Runtime and macro bindings both arrive through generated library interfaces.
 ;; Raw prelude reads above remain only for the explicit legacy flat/filter paths.
 (define scheme-base-lib '(scheme base))
-;; a program's imports plus an implicit (scheme base) when the prelude is enabled
-;; (deduped, so an explicit (import (scheme base)) is not doubled).
+;; a program's imports plus the implicit (scheme base) and (emit base) when the prelude
+;; is enabled (deduped, so an explicit import is not doubled; an explicit (scheme base)
+;; replaces both -- with-implicit-libraries, src/core.ss).
 (define (with-scheme-base imports prelude?)
-  (if (and prelude? (not (member scheme-base-lib imports)))
-      (append imports (list scheme-base-lib))
-      imports))
+  (if prelude? (with-implicit-libraries imports) imports))
 
 ;; --- library dependency graph (change: module-generalize) ------------------
 ;; A library may import other libraries, so the build resolves the TRANSITIVE
@@ -1318,5 +1317,22 @@
       [(string=? (car args) "--via-schemec")
         (loop (cdr args) src out dump? backend prelude? repl? emit-ir? #t)]
       [else (loop (cdr args) (car args) out dump? backend prelude? repl? emit-ir? via?)])))
+
+;; cond-expand's platform identifiers (design D12), read from the host Chez's machine
+;; type the way the native entries read them from the runtime: a6osx/arm64osx/ta6le/...
+(set-platform-features!
+  (let ([m (symbol->string (machine-type))])
+    (append (if (or (string-suffix? "osx" m) (string-suffix? "le" m)) '(posix) '())
+            (cond
+              [(string-suffix? "osx" m) '(darwin)]
+              [(string-suffix? "le" m) '(linux)]
+              [else '()])
+            (let has? ([i 0])
+              (cond
+                [(> (+ i 2) (string-length m)) '()]
+                [(string=? (substring m i (+ i 2)) "a6") '(x86-64)]
+                [(and (<= (+ i 5) (string-length m))
+                      (string=? (substring m i (+ i 5)) "arm64")) '(aarch64)]
+                [else (has? (+ i 1))])))))
 
 (main (command-line-arguments))

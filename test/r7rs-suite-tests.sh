@@ -81,7 +81,8 @@ Run the vendored R7RS-small suite against emit run, one program per section.
   --measure-assembly measure three setup-only old/new samples and emit JSON (no Emit/LLVM)
 
 Environment: EMIT_JOBS (parallelism, default = CPU count), EMIT_VERBOSITY,
-             EMIT_FORM_TIMEOUT (seconds per form in the staleness pass, default 120).
+             EMIT_FORM_TIMEOUT (seconds per form in the staleness pass, default 120),
+             EMIT_R7RS_REJECT_UNIMPLEMENTED=1 (reject the `unimplemented` reason).
 
 run-all-tests.sh runs --sections-only; set EMIT_R7RS=1 there for the full pass.
 USAGE
@@ -120,6 +121,18 @@ if [ "$recorded" != "$actual" ]; then
   echo "  [FAIL] $FORMS was generated against a different suite revision"
   echo "         regenerate with: chez --script tools/r7rs-manifest.ss"
   exit 1
+fi
+
+# --- exclusion reasons --------------------------------------------------------------
+# Every reason must come from the closed set (deliberate:<ref>, issue-NN of an OPEN issue,
+# unimplemented, blocked-by:<key>); tools/r7rs-exclusions-check.py says why a row fails.
+# EMIT_R7RS_REJECT_UNIMPLEMENTED=1 also rejects `unimplemented` -- the end state of change
+# r7rs-small-alignment, where every exclusion is decided or filed.
+if [ "$mode" != discover ] && [ "$mode" != assembly-check ] && [ "$mode" != assembly-measure ]; then
+  reject=()
+  [ "${EMIT_R7RS_REJECT_UNIMPLEMENTED:-0}" = 1 ] && reject=(--reject-unimplemented)
+  python3 -I tools/r7rs-exclusions-check.py "$EXCL" ${reject[@]+"${reject[@]}"} || {
+    echo "  [FAIL] $EXCL has invalid exclusion reasons (see above)"; exit 1; }
 fi
 
 # --- manifest loading ---------------------------------------------------------------

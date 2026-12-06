@@ -47,10 +47,14 @@ New suites use their profile membership and stable coverage IDs, with an empty
 | `srfi-152` | full | `(srfi 152)` known answers for every string-library scenario, the conflict-free import with `(scheme base)` and `(scheme char)` in a program and a library, and the widened `string-map` on `emit run`, `emit repl`, and standalone |
 | `reader-whitespace` | full | Form feed and vertical tab between forms, inside lists, and through `read`, with literals unchanged, on `emit run`, `emit repl`, standalone, and the Chez driver (#226) |
 | `expansion-depth` | full | 5,000 sibling macro uses at top level and in a body, and a 1,000-test SRFI 64 group, on `emit run`, `emit repl`, standalone, and the Chez driver; runaway macros still rejected (#227) |
+| `r7rs-surface` | full | Every R7RS-small section 7.3 name probed through `emit run`: bound in its R7RS library or covered by `test/r7rs/surface-deviations.tsv`, with fixtures proving an uncovered name and a stale row both fail |
+| `r7rs-exclusion-reasons` | full | `test/r7rs/exclusions.tsv` reasons are `deliberate:<ref>`, an open `issue-NN`, `unimplemented`, or `blocked-by:<key>`; fixtures show a closed issue, an unknown reason, a dangling blocker, and the `unimplemented` gate each fail |
+| `r7rs-alignment-units-chez` | units | `collect-toplevel` program shapes under the Chez driver: trailing definitions, definitions-only programs, and the empty-program error (change r7rs-small-alignment) |
+| `r7rs-alignment` | full | Known answers for change r7rs-small-alignment on `emit run` and a built executable: trailing definitions, `apply` as a procedure, optional arities, datum comments around the dot, barred number-like symbols, and canonical flonum exponents |
 
 The existing `scheme-base-gen-guard-native` also joins the full profile now that
 it runs without Chez. It retains its original developer-runner label and reference
-profile. The full profile currently contains 77 suites and the units profile contains 16.
+profile. The full profile currently contains 80 suites and the units profile contains 17.
 The baker contracts run in a private workspace, preserving the rule that only
 direct Chez source units share read-only source inputs.
 

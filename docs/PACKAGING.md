@@ -48,7 +48,8 @@ uses the declared clang and libgc rather than whatever is first on a user's
 `bin/emit` and `share/emit` (libraries, the manifest, AOT support files, and the
 pin). Add the release's `LICENSE` and
 `vendor/unicode/17.0.0/LICENSE.txt` (Unicode data behind
-`lib/scheme/char-data.scm`) to your package's license notices.
+`lib/scheme/char-data.scm` and `lib/scheme/char-category.scm`) to your package's license
+notices.
 
 A staged install defers the shared library cache
 ([Installation](INSTALLATION.md#the-shared-library-cache)). Its entries record the binary's

@@ -221,7 +221,7 @@ before upstream `(exit 0)`; a successful process alone is not sufficient. This
 is evidence for those versions, not a blanket SRFI conformance claim. SRFI 64's
 port removes evaluator/complex dependencies, provides real absolute-error
 approximate comparison, and explicitly diagnoses `test-read-eval-string` as
-unsupported because `(scheme eval)` is absent. It adds no evaluator or fake
+unsupported because `(scheme eval)` was absent when the port was made. It adds no evaluator or fake
 implementation feature. See `test/snow/README.md` for provenance, the reproducible
 port patch, exact coverage, and the two expected-failure self-tests.
 
@@ -304,6 +304,11 @@ replace overlapping implicit base defaults; unrelated defaults remain available.
 implicit default is an Emit extension, so portable programs should explicitly import base
 and exclude or rename overlapping bindings.
 
+The implicit default view is `(scheme base)` plus `(emit base)`, Emit's extensions. A program
+or REPL session that imports `(scheme base)` explicitly replaces both, so it sees only R7RS
+names unless it also imports `(emit base)`. A library body receives neither, and
+`--no-prelude` omits both.
+
 At the REPL, successive import declarations replace earlier imported bindings under the
 same visible name. Previously compiled procedures retain their original bindings, and
 session definitions retain precedence. Each declaration is validated as a whole before
@@ -345,8 +350,9 @@ re-exports those same primitive identities, so importing both libraries is legal
 aliases still denote the same binding. First-class calls preserve the optional output port.
 
 Malformed local bindings, transformers, and `case-lambda` clauses report the offending syntax
-rather than a compiler-internal pair-access error. Dotted `define-values` remains unsupported
-and is reported by name. A rejected REPL form leaves earlier valid definitions usable.
+rather than a compiler-internal pair-access error. `define-values` accepts every R7RS formals
+shape, and malformed or duplicate formals are reported by name. A rejected REPL form leaves
+earlier valid definitions usable.
 
 ## Loading source files
 
@@ -785,12 +791,26 @@ into a temporary build tree and embeds its declared baked members; it does not r
 library files. The native freshness guard and isolated source proof reject stale committed files.
 Ordinary `make` builds from committed bootstrap IR and does not regenerate libraries.
 
-The exported surface has two tiers:
+`(scheme base)` exports exactly the names R7RS-small places in it, plus `display` and `write`, a
+ledgered deviation (see the conformance ledger below). The sixteen names R7RS places elsewhere
+are no longer here; see *The relocated sixteen* below.
 
-| Tier | What it means |
+`(emit base)` exports Emit's 28 extensions with no R7RS home (change: `r7rs-small-alignment`,
+design D11). It is baked beside `(scheme base)` and is part of the implicit default view:
+
+| group | names |
 |---|---|
-| **R7RS** | names R7RS-small defines, and that it places in `(scheme base)`. The sixteen it places elsewhere are no longer here — see *The relocated sixteen* below. |
-| **extension** | Emit additions with no R7RS home: `fold-left`, `andmap`, `memp`, `list-head`, `void`, `list->bytevector`, `port-closed?`, `read-from-string`, `read-all-from-string`, `with-parameters`, `make-eq-hash-table`, and the `hash-table-*` family. Published deliberately, with Emit's established hyphenated spelling. |
+| lists | `fold-left`, `andmap`, `memp`, `list-head` |
+| hash tables | `make-hash-table`, `make-eq-hash-table`, `hash-table?`, `hash-table-ref`, `hash-table-ref/default`, `hash-table-contains?`, `hash-table-set!`, `hash-table-delete!`, `hash-table-size`, `hash-table->alist`, `hash-table-keys`, `hash-table-values` |
+| reading | `read-from-string`, `read-all-from-string`, `read-all-from-string-ci`, `read-all-stdin` |
+| numbers | `flonum?`, `exact->inexact`, `inexact->exact` |
+| other | `void`, `with-parameters`, `unwind-all!`, `list->bytevector`, `port-closed?` |
+
+Each name keeps one definition. The ones a `(scheme base)` definition reaches (`void`,
+`list->bytevector`) and the wind stack behind `unwind-all!` are defined in the substrate and
+re-exported. `with-parameters` is stateless, so `parameterize`'s template uses a private copy in
+`(scheme base)`. The surface probe fails when any `(scheme ...)` library exports a name R7RS
+does not assign to it.
 
 `filter`, `fold-right`, and `iota` are provided by `(emit list)`, not `(scheme base)`.
 Import `(emit list)` explicitly when using Emit's versions. This separation lets unchanged
@@ -824,7 +844,9 @@ published fails the default suite, so adding a helper forces a visibility decisi
 | `(emit filesystem)` | hand-written | `(import (emit filesystem))` | installed root / exact manifest |
 | `(emit process)` | hand-written | `(import (emit process))` | installed root / exact manifest |
 | `(emit pkg)` | hand-written | the `emit pkg` command; not API | installed root / exact manifest |
-| `(scheme base)` | generated from `src/prelude.scm` | auto-imported everywhere | **baked** + manifest |
+| `(scheme base)` | generated from `src/prelude.scm` | the implicit view, or an explicit import | **baked** + manifest |
+| `(emit base)` | generated from `src/prelude.scm` | the implicit view, or an explicit import | **baked** + manifest |
+| `(emit char)` | hand-written over the `(scheme char)` Unicode tables | `(import (emit char))` | installed root / exact manifest |
 | `(scheme cxr)` | generated from `src/prelude.scm` | `(import (scheme cxr))` | installed root / exact manifest |
 | `(scheme read)` | generated from `src/prelude.scm` | `(import (scheme read))` | installed root / exact manifest |
 | `(scheme file)` | generated from `src/prelude.scm` | `(import (scheme file))` | installed root / exact manifest |
@@ -836,13 +858,12 @@ published fails the default suite, so adding a helper forces a visibility decisi
 
 ### Character library extension
 
-In addition to the R7RS-small `(scheme char)` surface, Emit deliberately exports
-`char-general-category` from that library for Unicode-aware readers. It returns
+`(emit char)` exports `char-general-category` for Unicode-aware readers. It returns
 the two-letter Unicode 17.0.0 `General_Category` symbol for a character — for
 example `Lu`, `Ll`, or `Zs` — and returns `Cn` for a scalar unassigned in that
 version. The name is an Emit extension, not an R7RS-small procedure or an R6RS
-library alias, and remains unavailable until `(scheme char)` is explicitly
-imported.
+library alias. It was exported by `(scheme char)` before 0.18.0, and is unavailable
+until `(emit char)` is imported.
 
 The prelude partition members are generated because `src/prelude.scm` is their single source of
 truth for what those procedures *are* — relocating a name must not fork its definition. The
@@ -971,9 +992,9 @@ R7RS-small puts them, so `(cadr xs)` still needs no import.
 `(scheme file)` has since gained `file-exists?` and `delete-file` (change:
 `catchable-errors-with-kinds`). Those two are **additions**, not relocations: `(scheme base)` never
 exported them, so they widen the library rather than breaking anything. The count above therefore
-separates the two — eight exports, of which six moved out of `(scheme base)`. Still absent are
-`open-binary-input-file` / `open-binary-output-file`, which need a binary-port representation Emit
-does not have.
+separates the two — eight exports, of which six moved out of `(scheme base)`.
+`open-binary-input-file` and `open-binary-output-file` complete the R7RS list (change:
+`r7rs-small-alignment`), now that binary ports exist; they bring it to ten.
 
 ## `(scheme inexact)` — the first ordinary library
 
@@ -993,6 +1014,92 @@ Being ordinary is the point: it makes Emit's second standard library a *demonstr
 module system works* rather than a second special case, and it keeps `sqrt`/`sin`/`log` out of
 the universal namespace — without the import those names are unbound and a program may define
 its own.
+
+## R7RS-small conformance ledger
+
+This section is the durable record of where Emit stands against R7RS-small section 7.3, the
+standard libraries' export lists (change: `r7rs-small-alignment`; the measured audit behind it
+is `openspec/changes/r7rs-small-alignment/audit.md`, archived with the change). It has an
+executable half:
+
+- **`tools/r7rs-surface-probe.sh`** probes every section 7.3 name through `emit run`, in a
+  program that imports `(scheme base)` and the library under test, and reports per library.
+  It runs in the full profile as suite `r7rs-surface`.
+- **`test/r7rs/surface-deviations.tsv`** is the single list of names that are not bound in the
+  library R7RS assigns them to. Every row is `deliberate:<ref>` (Emit will not provide it) or
+  `scheduled:<ref>` (a change is carrying it). The probe fails on an unbound name with no row,
+  and on a row whose name has become bound, so the file cannot drift from the compiler.
+- **`test/r7rs/exclusions.tsv`** is the same contract for the forms of the vendored R7RS
+  suite (`test/r7rs/README.md`).
+
+### Library coverage
+
+| library | names | bound | notes |
+|---|---:|---:|---|
+| `(scheme base)` | 234 | 234 | |
+| `(scheme case-lambda)` | 1 | 1 | |
+| `(scheme char)` | 22 | 22 | |
+| `(scheme complex)` | 6 | 0 | deliberate (#27) |
+| `(scheme cxr)` | 24 | 24 | |
+| `(scheme eval)` | 2 | 2 | `emit run` and `emit repl` only |
+| `(scheme file)` | 10 | 10 | |
+| `(scheme inexact)` | 12 | 12 | |
+| `(scheme lazy)` | 5 | 5 | |
+| `(scheme load)` | 1 | 1 | |
+| `(scheme process-context)` | 5 | 5 | |
+| `(scheme read)` | 1 | 1 | |
+| `(scheme repl)` | 1 | 1 | `emit run` and `emit repl` only |
+| `(scheme time)` | 3 | 3 | |
+| `(scheme write)` | 4 | 4 | |
+| `(scheme r5rs)` | 218 | 212 | the six complex-number names are absent (#27) |
+
+The counts exclude the auxiliary syntax `...`, `_`, `=>`, and `else`. The probe's report is the
+current answer; this table is updated with each change that moves it.
+
+### Deliberate deviations
+
+| deviation | reference |
+|---|---|
+| No exact rationals or bignums: `1/2` is a read error naming the restriction, and exact integer overflow traps | #27; R7RS 6.2.3 permits both |
+| No `(scheme complex)` | #27; R7RS 6.2.3 permits a real-only tower |
+| Escape-only continuations: re-entering a continuation outside its extent traps | `openspec/explorations/continuations-and-control.md` |
+| The value of a program's final expression is printed by `emit run` and by standalone executables | `core-language`, "The final expression's value is printed as a documented deviation" |
+| The exponent markers `s`, `f`, `d`, and `l` are rejected | not part of R7RS-small |
+| `eval`, `environment`, `interaction-environment`, `scheme-report-environment`, and `null-environment` are unavailable in standalone executables: `emit build` refuses a program that references one after tree-shaking, naming it and `emit run` | `runtime-evaluation`, "Standalone executables refuse runtime evaluation at build time" |
+| Every environment shares one interaction scope: a definition or import made through `eval` in one environment is visible through every other, and `environment` merges its import sets into that scope. Under `emit repl` that scope is the session's top level | design D9 of `r7rs-small-alignment`; per-environment top levels would need a host scope per environment |
+| A program with no import declaration sees `(scheme base)` and `(emit base)` implicitly | `module-system`, "The implicit default view includes (emit base)" |
+| `(scheme base)` also exports `display` and `write`, which R7RS places only in `(scheme write)`, so a program importing only `(scheme base)` can print | `module-system`, "Standard libraries export exactly their R7RS-small names" |
+
+### Resolved mismatches
+
+The audit numbers its findings B1 to B16. These are resolved; the ones not listed are still
+carried by the change.
+
+| finding | resolution |
+|---|---|
+| B1 | A program may end in a definition; its result is the unspecified value, and nothing is printed |
+| B3 | `apply` is a `(scheme base)` procedure: `(map apply fs argss)` works, and a binding that shadows `apply` is an ordinary procedure. A direct call still lowers to the specialized form |
+| B4 | `make-list` and `make-bytevector` take the fill as optional |
+| B5 | `write-string` takes the optional port, start, and end, range-checked like `substring` |
+| B11 | A datum comment that leaves no datum before a dot, or stands in place of the dot, is a read error: `(#;a . b)`, `(a #;. b)`. `(1 . #;2 3)` still reads as `(1 . 3)` |
+| B12 | `write` bars every symbol R7RS would read as a number or not as an identifier: `\|+i\|`, `\|-i\|`, `\|+inf.0\|`, `\|2\|` |
+| B13 | Exponent-form flonums print canonically: `1.0e-323`, `1.5e-7`, `1.0e300` ([PRIMITIVES.md](PRIMITIVES.md#the-numeric-primitives-change-numeric-conformance)) |
+| B6 | `let-values` and `let*-values` are `(scheme base)` macros, and `define-values` accepts all five formals shapes at top level, in bodies, and in library bodies, with a value-count check |
+| B7 | `define-record-type` is valid in a body; each evaluation of the body creates a distinct type |
+| B8 | A vector quasiquote template honors `unquote` and `unquote-splicing` |
+| B9 | `syntax-rules` takes a custom ellipsis identifier, matched by identity, so a macro-introduced one works |
+| B10 | A handler that returns from `raise` raises a secondary error in its own dynamic environment, catchable by an outer `guard` |
+| B14 | The three forms #228 fixed are no longer excluded |
+| binary I/O | Binary ports, bytevector ports, the byte procedures, `char-ready?`, `u8-ready?`, `string->utf8`, `utf8->string`, and the binary file openers ([PRIMITIVES.md](PRIMITIVES.md#binary-ports-change-r7rs-small-alignment)) |
+| missing libraries | `(scheme lazy)` (the R7RS reference implementation: `delay-force` iterates in constant stack), `(scheme eval)` and `(scheme repl)` (through the in-process compiler, so `emit run` and `emit repl` only), and `(scheme r5rs)` (a re-export aggregate, so importing it beside `(scheme base)` causes no conflict) |
+| surface | `(scheme base)` and `(scheme char)` export only their R7RS names; the 28 base extensions moved to `(emit base)` and `char-general-category` to `(emit char)`. `features` and `cond-expand` advertise `full-unicode`, `posix`, the operating system, and the architecture |
+
+### Known limitation, not a deviation
+
+An integrable procedure widened to an optional argument (`make-vector`, `make-string`,
+`string-copy`, and the others in `*integrable*`) accepts the optional form in a direct call
+but not through a value reference: `(map make-string ks)` passes two arguments. R7RS does not
+observe the difference for any call it defines.
 
 ## Closure loading and REPL registration
 

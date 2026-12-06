@@ -31,7 +31,7 @@ class CoverageTests(unittest.TestCase):
         # retains fixture package contracts and installed SRFI 27 closure/provider
         # checks; docs/VALIDATION-COVERAGE.md maps the transferred Malt assertions.
         # Historical runner label ownership above remains unchanged.
-        self.assertEqual(len([s for s in suites if "full" in s["profiles"]]), 77)
+        self.assertEqual(len([s for s in suites if "full" in s["profiles"]]), 80)
         additions = {
             "source-load-interaction-host": {"dev", "full", "reference"},
             "stdlib-precompilation": {"full"},
@@ -58,6 +58,10 @@ class CoverageTests(unittest.TestCase):
             "custom-writers-source": {"reference"},
             "performance-measurement-runner": {"full"},
             "writer-resource-reuse": {"full"},
+            "r7rs-surface": {"full"},
+            "r7rs-exclusion-reasons": {"full"},
+            "r7rs-alignment": {"full"},
+            "r7rs-alignment-units-chez": {"units"},
         }
         by_id = {suite["id"]: suite for suite in suites}
         for name, profiles in additions.items():
@@ -66,7 +70,7 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(set(by_id["srfi-27-install"]["coverage"]),
                          {"srfi-27-installed", "package-installed-roots"})
         units = {s["id"] for s in suites if "units" in s["profiles"]}
-        self.assertEqual(len(units), 16)
+        self.assertEqual(len(units), 17)
         self.assertEqual(units, {s["id"] for s in suites if s["isolation"] == "readonly"})
         for suite in suites:
             self.assertTrue(suite["coverage"], suite["id"])

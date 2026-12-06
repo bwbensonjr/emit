@@ -413,6 +413,24 @@ static int flonum_format(double d, char *buf) {
       }
     }
   }
+  ex = strpbrk(buf, "eE");
+  if (ex) {
+    /* Exponent form keeps the CANONICAL spelling (change: r7rs-small-alignment, design
+     * D4a): a fraction digit always, no `+`, no leading exponent zeros -- 1.0e-323,
+     * 1.5e-7, 1.0e300 where %g wrote 1e-323, 1.5e-07, 1e+300.  It is the spelling the
+     * compiler's IR formatter (canonical-decimal, src/emit.ss) already produces, so a
+     * flonum now prints one way whichever side printed it.  Rebuilt from %g's mantissa
+     * digits and exponent value, then held to the same strtod round-trip as the
+     * positional candidate; on the (unreachable in practice) failure %g's text stands. */
+    char alt[40];
+    int mlen = (int)(ex - buf), exp10 = atoi(ex + 1);
+    int has_point = memchr(buf, '.', (size_t)mlen) != NULL;
+    int alen = snprintf(alt, sizeof alt, "%.*s%se%d", mlen, buf, has_point ? "" : ".0", exp10);
+    if (alen > 0 && alen < 32 && strtod(alt, NULL) == d) {
+      memcpy(buf, alt, (size_t)alen + 1);
+      return alen;
+    }
+  }
   if (!strpbrk(buf, ".eEnN")) { buf[len++] = '.'; buf[len++] = '0'; buf[len] = '\0'; }
   return len;
 }
@@ -928,6 +946,28 @@ val rt_command_line(void) {
   val out = NIL_V;
   for (int i = rt_process_argc - 1; i >= 0; i--)
     out = rt_cons(rt_make_string(rt_process_argv[i], (intptr_t)strlen(rt_process_argv[i])), out);
+  return out;
+}
+
+/* The R7RS Appendix B platform identifiers of the machine this runtime was compiled
+ * for (change: r7rs-small-alignment, design D12): `posix`, the operating system, and
+ * the architecture.  A standalone executable reports its own target; Emit has no
+ * cross-compilation, so the compiler's cond-expand, which asks its own runtime, agrees. */
+val rt_platform_features(void) {
+  val out = NIL_V;
+#if defined(__x86_64__)
+  out = rt_cons(rt_intern("x86-64"), out);
+#elif defined(__aarch64__) || defined(__arm64__)
+  out = rt_cons(rt_intern("aarch64"), out);
+#endif
+#if defined(__APPLE__)
+  out = rt_cons(rt_intern("darwin"), out);
+#elif defined(__linux__)
+  out = rt_cons(rt_intern("linux"), out);
+#endif
+#if defined(__unix__) || defined(__APPLE__)
+  out = rt_cons(rt_intern("posix"), out);
+#endif
   return out;
 }
 
@@ -2267,6 +2307,32 @@ val rt_port_write_string(val s, val p) {
   return UNSPEC_V;
 }
 
+/* write-string with R7RS's optional START and END (6.13.3; change:
+ * r7rs-small-alignment, B5).  The bounds are code-point indices checked as substring
+ * checks them -- both may equal the length, and start may not exceed end -- and the
+ * bytes between them go to the port directly, with no intermediate string. */
+val rt_port_write_string_range(val s, val p, val start, val end) {
+  CHECK_TAG("write-string", s, is_string, "a string");
+  CHECK_FIXNUM("write-string", start);
+  CHECK_FIXNUM("write-string", end);
+  sink *out = port_arg_or_die(p, "write-string: not an open output port");
+  intptr_t si = UNFIX(start), ei = UNFIX(end), n = str_cplen(s), so, eo;
+  if (si < 0 || si > n)
+    rt_fatalf("write-string: start out of range: %ld (length %ld)", (long)si, (long)n);
+  if (ei < 0 || ei > n)
+    rt_fatalf("write-string: end out of range: %ld (length %ld)", (long)ei, (long)n);
+  if (si > ei)
+    rt_fatalf("write-string: start greater than end: %ld > %ld", (long)si, (long)ei);
+  if (str_len(s) == str_cplen(s)) { so = si; eo = ei; }
+  else { so = cpidx_offset(s, si); eo = cpidx_offset(s, ei); }
+  sink_write(out, str_bytes(s) + so, (size_t)(eo - so));
+  return UNSPEC_V;
+}
+val rt_port_write_string_from(val s, val p, val start) {
+  CHECK_TAG("write-string", s, is_string, "a string");
+  return rt_port_write_string_range(s, p, start, FIX(str_cplen(s)));
+}
+
 /* --- vectors (tag-7 HDR_VECTOR: { HDR_VECTOR, length, elem... }) --------- */
 static intptr_t vec_len(val v) { return (intptr_t)as_ptr(v)[1]; }
 /* make-vector / make-string with the fill omitted: R7RS leaves the contents
@@ -2309,6 +2375,10 @@ val rt_vector_p(val v) { return truthy(is_vector(v)); }
  * Elements are raw bytes (0-255); indexing is a plain byte load/store. */
 static intptr_t       bv_len(val v)   { return (intptr_t)as_ptr(v)[1]; }
 static unsigned char *bv_bytes(val v) { return (unsigned char *)as_ptr(v)[2]; }
+/* make-bytevector with the fill omitted (change: r7rs-small-alignment, B4): 0, as
+ * make-vector's one-argument form uses. */
+val rt_make_bytevector(val k, val fill);
+val rt_make_bytevector_1(val k) { return rt_make_bytevector(k, FIX(0)); }
 val rt_make_bytevector(val k, val fill) {
   intptr_t n = UNFIX(k);
   if (n < 0) rt_size_error("make-bytevector", n);
@@ -2318,6 +2388,85 @@ val rt_make_bytevector(val k, val fill) {
   p[0] = (val)HDR_BYTEVECTOR; p[1] = (val)n; p[2] = (val)bytes;
   return tag_ptr(p, TAG_EXT);
 }
+/* --- binary I/O edges (change: r7rs-small-alignment, design D7) ------------------
+ * A binary port is a prelude record over a bytevector, exactly as a textual one is a
+ * record over a string, so the runtime supplies only the four edges Scheme cannot:
+ * whole-file reads and writes of raw bytes, and the UTF-8 conversions.  The file edges
+ * report failure as a VALUE (#f), like rt_read_file, so the prelude raises a catchable
+ * file error naming the path. */
+static val make_bytevector_from(const unsigned char *src, intptr_t n) {
+  unsigned char *bytes = (unsigned char *)GC_MALLOC_ATOMIC((size_t)(n > 0 ? n : 1));
+  if (n > 0) memcpy(bytes, src, (size_t)n);
+  val *p = (val *)GC_MALLOC(3 * sizeof(val));
+  p[0] = (val)HDR_BYTEVECTOR; p[1] = (val)n; p[2] = (val)bytes;
+  return tag_ptr(p, TAG_EXT);
+}
+/* The file's bytes, unmodified -- no UTF-8 decoding -- or #f when it cannot be opened. */
+val rt_read_file_bytes(val path) {
+  if (tag_of(path) != TAG_EXT || ext_hdr(path) != HDR_STRING) return FALSE_V;
+  FILE *f = fopen(str_bytes(path), "rb");
+  if (!f) return FALSE_V;
+  size_t cap = 4096, len = 0, n;
+  unsigned char *buf = (unsigned char *)GC_MALLOC_ATOMIC(cap);
+  while ((n = fread(buf + len, 1, cap - len, f)) > 0) {
+    len += n;
+    if (len == cap) {
+      cap *= 2;
+      unsigned char *nb = (unsigned char *)GC_MALLOC_ATOMIC(cap);
+      memcpy(nb, buf, len);
+      buf = nb;
+    }
+  }
+  fclose(f);
+  return make_bytevector_from(buf, (intptr_t)len);
+}
+/* Replace the file's contents with the first COUNT bytes of BV: #t, or #f when the file
+ * cannot be written.  A binary output file port calls this at open (creating the file,
+ * so an unwritable path fails there) and again on each flush and close. */
+val rt_write_file_bytes(val path, val bv, val count) {
+  if (tag_of(path) != TAG_EXT || ext_hdr(path) != HDR_STRING) return FALSE_V;
+  CHECK_TAG("write-bytevector", bv, is_bytevector, "a bytevector");
+  CHECK_FIXNUM("write-bytevector", count);
+  intptr_t n = UNFIX(count);
+  if (n < 0 || n > bv_len(bv)) rt_fatalf("write-bytevector: count out of range: %ld", (long)n);
+  FILE *f = fopen(str_bytes(path), "wb");
+  if (!f) return FALSE_V;
+  size_t wrote = n > 0 ? fwrite(bv_bytes(bv), 1, (size_t)n, f) : 0;
+  int closed = fclose(f);
+  return truthy(wrote == (size_t)n && closed == 0);
+}
+/* string->utf8: Emit strings ARE UTF-8, so this is a copy of the string's bytes. */
+val rt_string_to_utf8(val s) {
+  CHECK_TAG("string->utf8", s, is_string, "a string");
+  return make_bytevector_from((const unsigned char *)str_bytes(s), str_len(s));
+}
+/* utf8->string: the bytes must be well-formed UTF-8 -- no stray continuation byte,
+ * truncated sequence, overlong form, surrogate, or code point above U+10FFFF -- or the
+ * call traps through the catchable error path, so a malformed range is an error rather
+ * than a string the rest of the runtime would misindex. */
+val rt_utf8_to_string(val bv) {
+  CHECK_TAG("utf8->string", bv, is_bytevector, "a bytevector");
+  const unsigned char *b = bv_bytes(bv);
+  intptr_t n = bv_len(bv), i = 0;
+  while (i < n) {
+    unsigned char c = b[i];
+    int len = c < 0x80 ? 1 : (c & 0xE0) == 0xC0 ? 2 : (c & 0xF0) == 0xE0 ? 3
+            : (c & 0xF8) == 0xF0 ? 4 : 0;
+    if (len == 0 || i + len > n) rt_fatalf("utf8->string: malformed UTF-8 at byte %ld", (long)i);
+    unsigned long cp = len == 1 ? c : len == 2 ? (c & 0x1F) : len == 3 ? (c & 0x0F) : (c & 0x07);
+    for (int k = 1; k < len; k++) {
+      if ((b[i + k] & 0xC0) != 0x80)
+        rt_fatalf("utf8->string: malformed UTF-8 at byte %ld", (long)i);
+      cp = (cp << 6) | (b[i + k] & 0x3F);
+    }
+    if ((len == 2 && cp < 0x80) || (len == 3 && cp < 0x800) || (len == 4 && cp < 0x10000) ||
+        cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF))
+      rt_fatalf("utf8->string: malformed UTF-8 at byte %ld", (long)i);
+    i += len;
+  }
+  return rt_make_string((const char *)b, n);
+}
+
 val rt_bytevector_u8_ref(val v, val i) {
   CHECK_TAG("bytevector-u8-ref", v, is_bytevector, "a bytevector");
   CHECK_FIXNUM("bytevector-u8-ref", i);
@@ -3170,6 +3319,25 @@ static int ci_streq(const char *s, const char *lower) {
   return s[i] == '\0';
 }
 
+/* ci_streq for a prefix: does S begin with the lowercase literal? */
+static int ci_prefix(const char *s, const char *lower) {
+  for (size_t i = 0; lower[i]; i++) {
+    unsigned char c = (unsigned char)s[i];
+    if (c >= 'A' && c <= 'Z') c = (unsigned char)(c - 'A' + 'a');
+    if (c != (unsigned char)lower[i]) return 0;
+  }
+  return 1;
+}
+/* R7RS 7.1.1 <sign subsequent> = <initial> | <explicit sign> | @, where <initial> is a
+ * letter or a <special initial>.  A byte >= 0x80 is part of a UTF-8 identifier
+ * character, which R7RS lets an implementation treat as an <initial>. */
+static int is_sign_subsequent(unsigned char c) {
+  return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c >= 0x80 ||
+         (c != 0 && strchr("!$%&*/:<=>?^_~+-@", (char)c) != NULL);
+}
+/* <dot subsequent> = <sign subsequent> | . */
+static int is_dot_subsequent(unsigned char c) { return c == '.' || is_sign_subsequent(c); }
+
 static int sym_needs_bars(const char *s) {
   size_t n = strlen(s);
   if (n == 0) return 1;                                  /* the empty symbol */
@@ -3183,15 +3351,25 @@ static int sym_needs_bars(const char *s) {
   if (s[0] == '.' && (n == 1 || (s[1] >= '0' && s[1] <= '9')))
     return 1;                        /* the dotted-pair marker, and .5 -- but NOT `...` */
   if ((s[0] == '+' || s[0] == '-') && n > 1) {
-    if (s[1] >= '0' && s[1] <= '9') return 1;                        /* -1 */
-    if (s[1] == '.' && n > 2 && s[2] >= '0' && s[2] <= '9') return 1; /* +.5 */
-    /* CASE-INSENSITIVELY, because the reader matches them that way (change:
-     * r7rs-lexical-conformance).  This comparison is the printer's mirror of
-     * rd-nonfinite, and when that became case-insensitive this had to follow or the
-     * mirror breaks in the direction that costs a round trip: `+NaN.0` reads as a
-     * NUMBER now, so the symbol of that name written bare comes back as a number
-     * rather than as itself. */
-    if (ci_streq(s, "+inf.0") || ci_streq(s, "-inf.0") || ci_streq(s, "+nan.0")) return 1;
+    /* R7RS 7.1.1's <peculiar identifier> (change: r7rs-small-alignment, B12): after
+     * the sign comes a <sign subsequent>, or `.` and a <dot subsequent>.  Anything else
+     * -- a digit, `+.5`, `+.` -- is not an identifier in a portable reader.  Emit's own
+     * reader is more lenient (it has no complex numbers, so `+i` reads as a symbol
+     * here), but `write` must produce text EVERY R7RS reader reads back as this symbol,
+     * so the test follows the standard's grammar rather than our reader's.  Erring
+     * toward bars is the safe direction: a barred name always reads back. */
+    unsigned char c1 = (unsigned char)s[1];
+    if (c1 == '.') {
+      if (n == 2 || !is_dot_subsequent((unsigned char)s[2])) return 1;
+    } else if (!is_sign_subsequent(c1)) {
+      return 1;
+    }
+    /* The standard's exceptions to that rule, parsed as numbers: +i, -i, and the
+     * <infnan> spellings -- CASE-INSENSITIVELY, as rd-nonfinite reads them (change:
+     * r7rs-lexical-conformance).  A name merely BEGINNING with an infnan is barred too:
+     * `+inf.0i` and `-nan.0+i` are complex numbers to a reader that has them. */
+    if (ci_streq(s + 1, "i") || ci_prefix(s + 1, "inf.0") || ci_prefix(s + 1, "nan.0"))
+      return 1;
   }
   return 0;
 }

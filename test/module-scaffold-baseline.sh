@@ -811,6 +811,61 @@
 #     demo's own code exercises them.  The new (srfi 152) adds no demo module.  scheme.base
 #     720,991 -> 738,687 bytes (+17,696) per demo, emit.internal 424,242 -> 425,342
 #     (+1,100); aggregate capture 95,527,002 -> 97,068,274 bytes.
+#   r7rs-small-alignment, phase 2 -- three new runtime entries (make-bytevector's
+#     one-argument form and write-string's start/end forms) add `declare i64
+#     @rt_make_bytevector_1(i64)`, `@rt_port_write_string_from(i64, i64, i64)` and
+#     `@rt_port_write_string_range(i64, i64, i64, i64)` to every module header; make-list
+#     takes an optional fill; the reader rejects datum comments around the dot.  A capture
+#     from a build/emit made in a detached worktree of d719c0e reproduces all 82 committed
+#     hashes.  Against the regenerated tree, with exactly those 750 declare lines removed,
+#     all 86 units other than scheme.base and emit.internal are byte-identical (every
+#     program module and the other dependencies).  Comparing function bodies as multisets
+#     with digit suffixes normalized: scheme.base replaces make-list's body with the
+#     variadic one plus its minimum entry and one named-let loop; emit.internal changes
+#     rd-list and rd-datum, adds rd-list-close and its __init_N, and re-chains the module
+#     initializer; nothing else moves.  `apply`, the trailing-definition rule, the writer's
+#     bars and the flonum spelling emit nothing for a demo.  scheme.base 738,663 ->
+#     741,610 bytes (+2,947) per demo, emit.internal 425,317 -> 433,280 (+7,963);
+#     aggregate capture 97,068,274 -> 97,976,052 bytes.
+#   r7rs-small-alignment, phase 3 -- let-values/let*-values macros, define-values and
+#     syntax-error expander forms, body define-record-type, custom ellipses, vector
+#     quasiquote, and a secondary raise when a handler returns.  A capture from a
+#     build/emit made in a detached worktree of 39efbda reproduces all 82 committed
+#     hashes.  Against the regenerated tree all 168 units other than scheme.base are
+#     byte-identical, with no declare lines added.  Comparing function bodies as multisets
+#     with digit suffixes normalized, scheme.base changes exactly one body, raise's own;
+#     the macros and expander forms emit nothing for a demo that does not use them.
+#     scheme.base 741,610 -> 742,355 bytes (+745) per demo; aggregate capture
+#     97,976,052 -> 98,037,142 bytes.
+#   r7rs-small-alignment, phases 4 and 5 -- binary ports (bytevector and file), u8 and
+#     bytevector I/O, char-ready?, utf8 conversion, an eighth port field marking a binary
+#     port, and the hand-written (scheme lazy/eval/repl/r5rs) libraries, which no demo
+#     imports.  A capture from a build/emit made in a detached worktree of c0fc100
+#     reproduces all 82 committed hashes.  Against the regenerated tree, with the four new
+#     runtime declares (rt_read_file_bytes, rt_write_file_bytes, rt_string_to_utf8,
+#     rt_utf8_to_string; 1,000 lines) and 1,315 new `= external global` import lines
+#     removed, 84 units are byte-identical, every program module among them.  The rest:
+#     emit.internal adds %make-binary-port; scheme.file adds open-binary-input-file and
+#     open-binary-output-file; scheme.base adds the binary procedures and their minimum
+#     entries and rewrites only port bodies (%check-input-port, close-port,
+#     flush-output-port, textual-port?); scheme.read's copy of %check-input-port follows
+#     (3 demos).  scheme.base 742,355 -> 847,684 bytes per demo, emit.internal 433,280 ->
+#     435,023, scheme.file 29,352 -> 33,450; aggregate capture 98,037,142 -> 106,894,259.
+#   r7rs-small-alignment, phase 6 -- the 28 base extensions move to a new baked member,
+#     (emit base); the wind stack (*winds*, %unwind-to, dynamic-wind, unwind-all!), void
+#     and list->bytevector move down to (emit internal); a new runtime entry answers the
+#     platform features.  A capture from a build/emit made in a detached worktree of
+#     46c81b0 reproduces all 82 committed hashes.  Every demo gains one unit (emit.base,
+#     108,124 bytes).  Program modules change only mechanically: with the
+#     `declare i64 @rt_platform_features()` line (332 across all units), the
+#     emit.base:__init declare and call, and references renamed from scheme.base: to the
+#     new home (emit.base: for the extensions, emit.internal: for dynamic-wind, void,
+#     unwind-all!, and list->bytevector) normalized away, each program module equals its
+#     before as a line multiset except for one added external declaration: the
+#     parameterize template now names (scheme base)'s private with-parameters while the
+#     import also declares (emit base)'s public one.  scheme.base 847,684 -> 755,623
+#     bytes per demo, emit.internal 435,023 -> 452,340; scheme.file's one changed demo
+#     moves 33,450 -> 33,498; aggregate capture 106,894,259 -> 109,643,241.
 #
 # Needs an LLVM discoverable via llvm-config + libgc (to link build/emit); no Chez.  Run from anywhere.
 set -u

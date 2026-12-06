@@ -291,11 +291,12 @@ if ! command -v chez >/dev/null 2>&1; then
   echo "  [SKIP] chez not on PATH (the driver half of this suite)"
 else
   # The driver has no baked set -- it resolves (scheme base) and the substrate through the
-  # manifest -- so its manifest is the project's plus those two entries.  That difference
+  # manifest -- so its manifest is the project's plus those three entries.  That difference
   # is pre-existing (docs/MODULES.md) and has nothing to do with includes.
   cat > "$TMP/chez-libs.scm" <<EOF
 ((library (emit internal) (source "$REPO/lib/emit/internal.sld"))
  (library (scheme base)   (source "$REPO/lib/scheme/base.sld"))
+ (library (emit base)     (source "$REPO/lib/emit/base.sld"))
  (library (geom)          (source "$PROJ/lib/geom.sld")))
 EOF
   # 15. The two HOSTS read the same included files with different readers (Chez's `read`

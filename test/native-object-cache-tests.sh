@@ -13,10 +13,11 @@ fail=0
 ok() { echo "  [OK  ] $1"; pass=$((pass + 1)); }
 bad() { echo "  [FAIL] $1"; fail=$((fail + 1)); }
 
-# The shipped manifest has two baked members, which share one prepared cache group.
+# The shipped manifest has three baked members ((emit internal), (scheme base), and
+# (emit base)), which share one prepared cache group.
 # Derive the ordinary groups and both cache tiers' stamp count from the manifest.
 manifest_libraries="$(awk 'index($0, "((library ") == 1 || index($0, "  (library ") == 1 { n++ } END { print n + 0 }' emit-libs.scm)"
-stdlib_groups=$((manifest_libraries - 1))
+stdlib_groups=$((manifest_libraries - 2))
 stdlib_stamps=$((stdlib_groups * 2))
 
 echo "native key and LLVM adapter probes"
@@ -50,7 +51,7 @@ stem="$(entry_stem "$tmp/cold.err")"
 run_fixture warm "$cache" -O1
 [ "$(cat "$tmp/warm.out")" = 142 ] \
   && grep -q 'native object reused for library mylib: -O1' "$tmp/warm.err" \
-  && grep -q 'jit -O1 program -> execute  \[1/4 modules' "$tmp/warm.err" \
+  && grep -q 'jit -O1 program -> execute  \[1/5 modules' "$tmp/warm.err" \
   && grep -q 'parse 1,' "$tmp/warm.err" \
   && ok "warm execution admits objects with only the program transformed" \
   || bad "warm native admission"

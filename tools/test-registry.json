@@ -2943,6 +2943,89 @@
         "writer-resource-reuse"
       ],
       "legacy": []
+    },
+    {
+      "id": "r7rs-surface",
+      "label": "Every R7RS-small library name is bound in its R7RS library or recorded as a deviation",
+      "command": [
+        "bash",
+        "test/r7rs-surface-tests.sh"
+      ],
+      "profiles": [
+        "full"
+      ],
+      "categories": [
+        "library"
+      ],
+      "isolation": "workspace",
+      "chez": false,
+      "coverage": [
+        "r7rs-surface"
+      ],
+      "legacy": []
+    },
+    {
+      "id": "r7rs-exclusion-reasons",
+      "label": "R7RS suite exclusion reasons come from the closed set; closed-issue, unknown-reason, dangling blocked-by, and unimplemented-gate fixtures",
+      "command": [
+        "bash",
+        "test/r7rs-exclusion-reasons-tests.sh"
+      ],
+      "profiles": [
+        "full"
+      ],
+      "categories": [
+        "library"
+      ],
+      "isolation": "workspace",
+      "chez": false,
+      "coverage": [
+        "r7rs-exclusion-reasons"
+      ],
+      "legacy": []
+    },
+    {
+      "id": "r7rs-alignment-units-chez",
+      "label": "r7rs-small-alignment source units",
+      "command": [
+        "chez",
+        "--libdirs",
+        "src",
+        "--script",
+        "test/r7rs-alignment-units.ss"
+      ],
+      "profiles": [
+        "units"
+      ],
+      "categories": [
+        "compiler"
+      ],
+      "isolation": "readonly",
+      "chez": true,
+      "coverage": [
+        "r7rs-alignment-units-chez"
+      ],
+      "legacy": []
+    },
+    {
+      "id": "r7rs-alignment",
+      "label": "R7RS-small alignment known answers on emit run and emit build",
+      "command": [
+        "bash",
+        "test/r7rs-alignment-tests.sh"
+      ],
+      "profiles": [
+        "full"
+      ],
+      "categories": [
+        "library"
+      ],
+      "isolation": "workspace",
+      "chez": false,
+      "coverage": [
+        "r7rs-alignment"
+      ],
+      "legacy": []
     }
   ]
 }

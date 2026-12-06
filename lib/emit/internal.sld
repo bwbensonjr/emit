@@ -28,9 +28,15 @@
     fold-right
     cadddr
     iota
+    void
     %digit-in-radix
     %radix-digits
     %string->int
+    *winds*
+    %unwind-to
+    unwind-all!
+    dynamic-wind
+    list->bytevector
     rd-ws?
     rd-digit?
     rd-delim?
@@ -104,10 +110,12 @@
     rd-append-reverse
     rd-datum-comment?
     rd-list
+    rd-list-close
     rd-datum
     %port-rtd-cell
     %port-rtd
     %make-port
+    %make-binary-port
     %port-buf
     )
   (begin
@@ -136,11 +144,18 @@
     (define (fold-right f acc xs) (if (null? xs) acc (f (car xs) (fold-right f acc (cdr xs)))))
     (define (cadddr x) (car (cdddr x)))
     (define (iota n) (let loop ((i 0) (acc (quote ()))) (if (= i n) (reverse acc) (loop (+ i 1) (cons i acc)))))
+    (define (void) (if #f #f))
     (define (%digit-in-radix c r) (let ((v (let ((k (char->integer c))) (cond ((and (< 47 k) (< k 58)) (- k 48)) ((and (< 96 k) (< k 123)) (- k 87)) ((and (< 64 k) (< k 91)) (- k 55)) (else 99))))) (if (< v r) v #f)))
     (define (%radix-digits s i m r acc) (if (< i m) (let ((d (%digit-in-radix (string-ref s i) r))) (if d (%radix-digits s (+ i 1) m r (- (* acc r) d)) #f)) acc))
     (define (%string->int s r) (let ((m (string-length s))) (if (= m 0) #f (let ((c0 (char->integer (string-ref s 0)))) (if (= c0 45) (if (< 1 m) (%radix-digits s 1 m r 0) #f) (let ((start (if (= c0 43) 1 0))) (if (< start m) (let ((neg (%radix-digits s start m r 0))) (if neg (- 0 neg) #f)) #f)))))))
+    (define *winds* (quote ()))
+    (define (%unwind-to target) (if (eq? *winds* target) #t (if (null? *winds*) #t (let ((entry (car *winds*))) (set! *winds* (cdr *winds*)) ((cdr entry)) (%unwind-to target)))))
+    (define (unwind-all!) (%unwind-to (quote ())))
+    (define (dynamic-wind before thunk after) (before) (set! *winds* (cons (cons before after) *winds*)) (call-with-values thunk (lambda results (set! *winds* (cdr *winds*)) (after) (apply values results))))
     (define (list->vector xs) (let ((v (make-vector (length xs) 0))) (let loop ((xs xs) (i 0)) (if (null? xs) v (begin (vector-set! v i (car xs)) (loop (cdr xs) (+ i 1)))))))
     (define (list->bytevector bs) (let ((bv (make-bytevector (length bs) 0))) (let loop ((bs bs) (i 0)) (if (null? bs) bv (begin (bytevector-u8-set! bv i (car bs)) (loop (cdr bs) (+ i 1)))))))
+    (define (values . vs) (if (and (pair? vs) (null? (cdr vs))) (car vs) (%list->mv vs)))
+    (define (call-with-values producer consumer) (let ((r (producer))) (if (%mv? r) (apply consumer (%mv->list r)) (consumer r))))
     (define (rd-ws? c) (let ((k (char->integer c))) (or (= k 32) (or (= k 9) (or (= k 10) (or (= k 13) (or (= k 12) (= k 11))))))))
     (define (rd-digit? c) (let ((k (char->integer c))) (and (< 47 k) (< k 58))))
     (define (rd-delim? c) (let ((k (char->integer c))) (or (rd-ws? c) (or (= k 40) (or (= k 41) (or (= k 91) (or (= k 93) (or (= k 34) (= k 59)))))))))
@@ -213,10 +228,12 @@
     (define (rd-dot? s n j) (and (= (char->integer (string-ref s j)) 46) (= (rd-token-end s n (+ j 1)) (+ j 1))))
     (define (rd-append-reverse acc tail) (if (null? acc) tail (rd-append-reverse (cdr acc) (cons (car acc) tail))))
     (define (rd-datum-comment? s n i) (and (= (char->integer (string-ref s i)) 35) (< (+ i 1) n) (= (char->integer (string-ref s (+ i 1))) 59)))
-    (define (rd-list s n i acc st open) (let ((j (rd-skip-ws s n i st))) (cond ((rd-fail? j) (cons (quote rd-block-comment) j)) ((< j n) (cond ((let ((c (char->integer (string-ref s j)))) (or (= c 41) (= c 93))) (cons (reverse acc) (+ j 1))) ((rd-datum-comment? s n j) (let* ((child (rd-state-child st)) (r (rd-finish child (rd-datum s n (rd-skip-ws s n (+ j 2) child) child)))) (if (rd-fail? (cdr r)) r (rd-list s n (cdr r) acc st open)))) ((rd-dot? s n j) (let ((r (rd-datum s n (rd-skip-ws s n (+ j 1) st) st))) (if (rd-fail? (cdr r)) r (let ((j2 (rd-skip-ws s n (cdr r) st))) (cond ((rd-fail? j2) (cons (quote rd-block-comment) j2)) ((<= n j2) (rd-fail (quote rd-unterminated-list) open)) (else (cons (rd-append-reverse acc (car r)) (+ j2 1)))))))) (else (let ((r (rd-datum s n j st))) (if (rd-fail? (cdr r)) r (rd-list s n (cdr r) (cons (car r) acc) st open)))))) (else (rd-fail (quote rd-unterminated-list) open)))))
-    (define (rd-datum s n i st) (if (and (<= 0 i) (< i n)) (let ((k (char->integer (string-ref s i)))) (cond ((= k 40) (rd-list s n (+ i 1) (quote ()) st i)) ((= k 91) (rd-list s n (+ i 1) (quote ()) st i)) ((= k 39) (rd-quote s n (+ i 1) st)) ((= k 96) (rd-quasi s n (+ i 1) st)) ((= k 44) (rd-unquote s n (+ i 1) st)) ((= k 34) (rd-string s n (+ i 1) i)) ((= k 35) (rd-hash s n (+ i 1) st)) ((= k 124) (rd-bar s n (+ i 1) i)) ((or (= k 41) (= k 93)) (rd-fail (quote rd-unexpected) i)) (else (rd-atom s n i st)))) (if (< i 0) (cons (quote rd-block-comment) i) (rd-fail (quote rd-eof) i))))
+    (define (rd-list s n i acc st open) (let ((j (rd-skip-ws s n i st))) (cond ((rd-fail? j) (cons (quote rd-block-comment) j)) ((< j n) (cond ((let ((c (char->integer (string-ref s j)))) (or (= c 41) (= c 93))) (cons (reverse acc) (+ j 1))) ((rd-datum-comment? s n j) (let* ((child (rd-state-child st)) (r (rd-finish child (rd-datum s n (rd-skip-ws s n (+ j 2) child) child)))) (if (rd-fail? (cdr r)) r (rd-list s n (cdr r) acc st open)))) ((rd-dot? s n j) (if (null? acc) (rd-fail (quote rd-unexpected) j) (let ((r (rd-datum s n (rd-skip-ws s n (+ j 1) st) st))) (if (rd-fail? (cdr r)) r (rd-list-close s n (cdr r) st open (rd-append-reverse acc (car r))))))) (else (let ((r (rd-datum s n j st))) (if (rd-fail? (cdr r)) r (rd-list s n (cdr r) (cons (car r) acc) st open)))))) (else (rd-fail (quote rd-unterminated-list) open)))))
+    (define (rd-list-close s n i st open result) (let ((j (rd-skip-ws s n i st))) (cond ((rd-fail? j) (cons (quote rd-block-comment) j)) ((<= n j) (rd-fail (quote rd-unterminated-list) open)) ((let ((c (char->integer (string-ref s j)))) (or (= c 41) (= c 93))) (cons result (+ j 1))) ((rd-datum-comment? s n j) (let* ((child (rd-state-child st)) (r (rd-finish child (rd-datum s n (rd-skip-ws s n (+ j 2) child) child)))) (if (rd-fail? (cdr r)) r (rd-list-close s n (cdr r) st open result)))) (else (rd-fail (quote rd-unexpected) j)))))
+    (define (rd-datum s n i st) (if (and (<= 0 i) (< i n)) (let ((k (char->integer (string-ref s i)))) (cond ((= k 40) (rd-list s n (+ i 1) (quote ()) st i)) ((= k 91) (rd-list s n (+ i 1) (quote ()) st i)) ((= k 39) (rd-quote s n (+ i 1) st)) ((= k 96) (rd-quasi s n (+ i 1) st)) ((= k 44) (rd-unquote s n (+ i 1) st)) ((= k 34) (rd-string s n (+ i 1) i)) ((= k 35) (rd-hash s n (+ i 1) st)) ((= k 124) (rd-bar s n (+ i 1) i)) ((or (= k 41) (= k 93)) (rd-fail (quote rd-unexpected) i)) ((rd-dot? s n i) (rd-fail (quote rd-unexpected) i)) (else (rd-atom s n i st)))) (if (< i 0) (cons (quote rd-block-comment) i) (rd-fail (quote rd-eof) i))))
     (define %port-rtd-cell #f)
     (define (%port-rtd) (if %port-rtd-cell %port-rtd-cell (begin (set! %port-rtd-cell (%make-record-type "port")) %port-rtd-cell)))
-    (define (%make-port handle input? buf pos string? closed?) (%make-record (%port-rtd) (list handle input? buf pos string? closed? (list->vector (list #f)))))
+    (define (%make-port handle input? buf pos string? closed?) (%make-record (%port-rtd) (list handle input? buf pos string? closed? (list->vector (list #f)) #f)))
+    (define (%make-binary-port input? buf pos where) (%make-record (%port-rtd) (list #f input? buf pos where #f #f #t)))
     (define (%port-buf p) (let ((b (%record-ref p 2))) (if b b (let ((s (%read-all-stdin))) (%record-set! p 2 s) s))))
     ))

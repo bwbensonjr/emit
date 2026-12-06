@@ -1,5 +1,88 @@
 # Changelog
 
+## 0.18.0
+
+### BREAKING
+
+- `(scheme base)` and `(scheme char)` now export exactly their R7RS-small names. Emit's 28
+  base extensions move to a new `(emit base)` library: `fold-left`, `andmap`, `memp`,
+  `list-head`, `void`, `unwind-all!`, `with-parameters`, `list->bytevector`,
+  `make-hash-table`, `make-eq-hash-table`, `hash-table?`, `hash-table-ref`,
+  `hash-table-ref/default`, `hash-table-contains?`, `hash-table-set!`, `hash-table-delete!`,
+  `hash-table-size`, `hash-table->alist`, `hash-table-keys`, `hash-table-values`,
+  `read-from-string`, `read-all-from-string`, `read-all-from-string-ci`, `port-closed?`,
+  `flonum?`, `exact->inexact`, `inexact->exact`, and `read-all-stdin`. `char-general-category`
+  moves to a new `(emit char)` library.
+- A program with no import declaration is unaffected: its implicit view is now `(scheme base)`
+  plus `(emit base)`. A program or library that imports `(scheme base)` explicitly and uses
+  one of these names adds `(import (emit base))`, or `(import (emit char))` for
+  `char-general-category`. `display` and `write` stay in `(scheme base)` as a documented
+  deviation.
+
+### Changes
+
+- A program may end in a definition, as R7RS 5.1 allows. Its result is the unspecified value,
+  so `emit run` and a built executable print nothing for it and exit 0. Before this change a
+  program ending in `define` or `define-record-type` was rejected with "program must end in an
+  expression".
+- `apply` is now a `(scheme base)` procedure rather than syntax, so `(map apply fs argss)` and
+  `(define my-apply apply)` work, and a local binding named `apply` is an ordinary variable. A
+  direct call `(apply f args)` still compiles to the same specialized call.
+- `make-list` and `make-bytevector` take their fill as optional; an omitted fill is 0.
+  `write-string` takes R7RS's optional port, start, and end. The bounds are checked as
+  `substring` checks them, and the characters are written without an intermediate string.
+- The reader reports a datum comment around a dotted pair as a read error when it leaves no
+  datum before the dot or stands where the dot should be: `(#;a . b)`, `(a #;. b)`, and
+  `(#;x #;y . z)`. These used to read successfully. A second datum after a dotted tail, as in
+  `(a . b c)`, is now an error too; the old reader silently skipped it. `(1 . #;2 3)` still reads
+  as `(1 . 3)`.
+- `write` puts bars around any symbol that R7RS would read as a number or that is not a valid
+  identifier: `|+i|`, `|-i|`, `|-nan.0|`, `|+.|`. Emit's own reader accepts these bare, but
+  other R7RS readers do not. `display` is unchanged.
+- `let-values` and `let*-values` are provided, and `define-values` accepts every R7RS formals
+  shape (`()`, `(x)`, `(x y)`, `x`, and `(x y . z)`) at top level, in bodies, and in library
+  bodies. A value count that does not match the formals is a catchable arity error. Before
+  this change only the two-name list shape worked, and only at top level. Malformed or
+  duplicate formals are reported by name.
+- `syntax-error` is provided. Expanding it fails compilation with its message and irritants, on
+  every compilation path; in the REPL the session continues.
+- `define-record-type` is accepted in a body, such as inside a procedure or `let`. Each
+  evaluation of the body creates a distinct record type.
+- `syntax-rules` accepts a custom ellipsis identifier, as in `(syntax-rules ::: () ...)`,
+  including one introduced by another macro's template.
+- A vector quasiquote template such as `` `#(1 ,x ,@xs) `` now evaluates its `unquote` and
+  `unquote-splicing` parts. They used to be left in the vector literally.
+- A handler that returns from a `raise` now raises a secondary error in the handler's own dynamic
+  environment, so an enclosing `guard` catches it. It used to abort the program. With no
+  outer handler the program still aborts, reporting the original object.
+- Binary I/O: `binary-port?`, bytevector ports (`open-input-bytevector`,
+  `open-output-bytevector`, `get-output-bytevector`), `read-u8`, `peek-u8`, `u8-ready?`,
+  `write-u8`, `read-bytevector`, `read-bytevector!`, `write-bytevector`, `char-ready?`,
+  `string->utf8`, and `utf8->string` in `(scheme base)`, and `open-binary-input-file` and
+  `open-binary-output-file` in `(scheme file)`. A byte procedure on a textual port, or a
+  character procedure on a binary port, reports an error naming the port kind.
+  `flush-output-port` now takes its port as optional.
+- `(scheme lazy)`: `delay`, `delay-force`, `make-promise`, `force`, and `promise?`, from the
+  R7RS reference implementation. A `delay-force` chain runs in constant stack, so a
+  1,000,000-step lazy loop completes.
+- `(scheme eval)` and `(scheme repl)`: `eval`, `environment`, and `interaction-environment`,
+  through the in-process compiler, on `emit run` and `emit repl`. Definitions made through
+  `eval` persist, and compile and runtime errors inside `eval` can be caught with `guard`. At
+  the REPL, `(interaction-environment)` is the session's own top level. Every environment
+  shares one interaction scope, so a definition made through one is visible through another.
+  `emit build` refuses a program that references one of these bindings, or the two R5RS
+  environment procedures, naming the binding and `emit run`. Importing the library without
+  referencing them still builds.
+- `(scheme r5rs)`: the R5RS names as a re-export aggregate, plus `null-environment` and
+  `scheme-report-environment` (version 5). It can be imported beside `(scheme base)` without
+  a conflict. The six complex-number names are absent, as in `(scheme complex)`.
+- Flonums in exponent form print canonically: a fraction digit always, no `+`, and no leading
+  exponent zeros. `1e-323` is now `1.0e-323`, `1.5e-07` is `1.5e-7`, and `1e+300` is
+  `1.0e300`. Every value still reads back exactly, and the emitted IR is unchanged.
+- `features` and `cond-expand` advertise `full-unicode` and the R7RS platform identifiers:
+  `posix`, the operating system (`darwin` or `linux`), and the architecture (`x86-64` or
+  `aarch64`). A built executable reports the platform it runs on.
+
 ## 0.17.0
 
 - Add `(srfi 152)`, SRFI 152's reduced string library, as an optional library imported

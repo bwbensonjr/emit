@@ -7,4 +7,5 @@
 ;;; relative to THIS FILE (change: manifest-search-path).
 ((library (emit internal) (source "../../lib/emit/internal.sld"))
  (library (scheme base)   (source "../../lib/scheme/base.sld"))
+ (library (emit base)   (source "../../lib/emit/base.sld"))
  (library (mutlib)      (source "mutlib.sld")))

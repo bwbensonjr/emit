@@ -42,7 +42,7 @@ cp "$REPO/lib/scheme/inexact.sld" "$PROJ/lib/scheme/inexact.sld"
 
 cat > "$PROJ/lib/my/stats.sld" <<'EOF'
 (define-library (my stats)
-  (import (scheme base))
+  (import (scheme base) (emit base))
   (export sum-list mean)
   (begin
     (define (sum-list xs) (fold-left + 0 xs))
@@ -220,9 +220,10 @@ n_base="$(echo "$out" | grep -c 'register baked library scheme\.base' || true)"
 (cd "$PROJ" && "$EMITABS" run --emit --manifest baked.scm < main.scm) \
   >"$TMP/prog.ll" 2>/dev/null
 n_units="$(grep -c '^; ==EMIT-UNIT-BOUNDARY==$' "$TMP/prog.ll" || true)"
-# (emit internal), (scheme base), (scheme inexact), (stats), (report), program = 5 markers
-[ "$n_units" = "5" ] && ok "emit run emits 5 unit boundaries (no duplicate base)" \
-  || bad "emit run emitted $n_units unit boundaries, want 5"
+# (emit internal), (scheme base), (emit base), (scheme inexact), (stats), (report),
+# program = 6 markers
+[ "$n_units" = "6" ] && ok "emit run emits 6 unit boundaries (no duplicate base)" \
+  || bad "emit run emitted $n_units unit boundaries, want 6"
 
 # 19. emit build against that manifest delivers a working executable.
 if (cd "$PROJ" && EMIT_VERBOSITY=quiet "$EMITABS" build myproj --manifest baked.scm) \

@@ -25,9 +25,9 @@
   '(%+ %- %* %/ %= %< %eq? %eqv? %cons %quotient %remainder %modulo %car %cdr %set-car!
     %set-cdr! %null? %pair? %equal? %not %char->integer %integer->char %string-length
     %string-ref %string->symbol %symbol->string %list->string %string-set! %substring
-    %string=? %make-string %string-copy %make-string-1 %make-vector-1 %string-copy-from
-    %string-append %vector-ref %vector-set! %vector-length %vector? %make-vector
-    %bytevector-u8-ref %bytevector-u8-set! %bytevector-length %bytevector?
+    %string=? %make-string %string-copy %make-string-1 %make-vector-1 %make-bytevector-1
+    %string-copy-from %string-append %vector-ref %vector-set! %vector-length %vector?
+    %make-vector %bytevector-u8-ref %bytevector-u8-set! %bytevector-length %bytevector?
     %make-bytevector %symbol? %string? %char? %boolean? %integer? %exact? %procedure?
     %flonum? %number? %real? %inexact? %exact->inexact %inexact->exact %string->flonum
     %flonum->string
@@ -41,17 +41,19 @@
     ;; change: scheme-io-library -- the eof object, the file/handle
     ;; edge primitives the prelude's ports are built over, and the
     ;; port-directed (2-argument) forms of the output procedures.
-    %eof-object %eof-object? %read-file %port-open-output-file %port-open-output-string
+    %eof-object %eof-object? %read-file %read-file-bytes %write-file-bytes %string->utf8
+    %utf8->string %port-open-output-file %port-open-output-string
     %port-get-output-string %port-flush %port-close %set-current-output! %write-string
     %display-port %write-port %write-simple-port %write-shared-port %newline-port
-    %write-char-port %write-string-port %hash %eq-hash %make-hash-table %hash-table?
-    %hash-table-spine %make-record-type %make-record %record-ref %record-set!
-    %record-of-type? %record? %list->mv %mv? %mv->list %no-prelude? %dump-level
-    %stderr-write %command-line %get-environment-variable %get-environment-variables
-    %current-jiffy %current-second %process-exit %process-emergency-exit repl-mode
-    repl-input repl-state-ref repl-state-set! %error-abort %raise %run-guarded
-    %make-error-object %escape-frame %escape-to %escape-live? %error-object?
-    %error-object-message %error-object-irritants
+    %write-char-port %write-string-port %write-string-from %write-string-range %hash
+    %eq-hash %make-hash-table %hash-table? %hash-table-spine %make-record-type
+    %make-record %record-ref %record-set! %record-of-type? %record? %list->mv %mv?
+    %mv->list %no-prelude? %dump-level %stderr-write %command-line %platform-features
+    %get-environment-variable %get-environment-variables %current-jiffy %current-second
+    %process-exit %process-emergency-exit repl-mode repl-input repl-state-ref
+    repl-state-set! %error-abort %raise %run-guarded %make-error-object %escape-frame
+    %escape-to %escape-live? %error-object? %error-object-message
+    %error-object-irritants
     ;; change: catchable-errors-with-kinds -- the error object's kind
     ;; (constructor and private accessor), the one-time installation of
     ;; the Scheme raiser a runtime trap is handed to plus the cell it
@@ -152,8 +154,8 @@
     ;; reports an arity error.  Base-arity-first is what keeps that from being a silent
     ;; behaviour CHANGE for code that already passes these as values.
     (make-string %make-string-1 1) (make-vector %make-vector-1 1)
-    (string-copy %string-copy-from 2) (string-copy %substring 3)
-    (read-all-stdin %read-all-stdin 0)
+    (make-bytevector %make-bytevector-1 1) (string-copy %string-copy-from 2)
+    (string-copy %substring 3) (read-all-stdin %read-all-stdin 0)
     ;; The four output procedures plus write-string carry an OPTIONAL port (change:
     ;; scheme-io-library).  An integrable may have MORE THAN ONE entry, one per
     ;; accepted arity, and a direct call selects by argument count -- so
@@ -170,11 +172,19 @@
     (write %write-port 2) (newline %newline 0) (newline %newline-port 1)
     (write-char %write-char-port 2) ; arity 1 entry is above, with the flonum ops
     (write-string %write-string 1) (write-string %write-string-port 2)
+    ;; R7RS's optional start and end (change: r7rs-small-alignment, B5), range-checked
+    ;; in the runtime and written without an intermediate substring.
+    (write-string %write-string-from 3) (write-string %write-string-range 4)
     (eof-object %eof-object 0) (eof-object? %eof-object? 1)
     ;; string-append: expander folds n-ary operator calls to binary %string-append
     ;; (arity 2 for direct inlining); as a VALUE it is variadic, so its eta is the
     ;; self-contained `str` fold -- retiring the prelude `%str-concat` special case.
-    (string-append %string-append 2 str)))
+    (string-append %string-append 2 str)
+    ;; R7RS 6.10 `apply` is a procedure (change: r7rs-small-alignment, design D3).
+    ;; VALUE-POSITION ONLY (arity #f): a direct call of the base binding is the core
+    ;; `apply` node the expander builds, so there is no raw op to select.  The eta
+    ;; spreads its trailing list argument (eta-integrable's `apply` clause).
+    (apply #f #f)))
 ;; The BASE entry for a name (lowest arity, since entries are ordered): what a
 ;; value-position reference etas to, and what `integrable?` answers about.
 (define (integrable-lookup name) (assq name *integrable*))
@@ -211,6 +221,22 @@
 ;; BOTH `(map + xs ys)` (args passed individually) and `(apply + ns)` (a list).
 (define (eta-integrable entry) ; (name raw arity [fold-kind]) -> value-position lambda
   (cond
+    ;; `(apply f a1 ... aN lst)` as a value: spread a1 ... aN onto lst, then the core
+    ;; `apply` node.  With no operand after f, the spread takes `car` of the empty
+    ;; list, which traps catchably like any wrong-typed argument.
+    [(eq? (car entry) 'apply)
+      (let* ([f (fresh-name 'f)]
+             [args (fresh-name 'args)]
+             [spread (fresh-name 'spread)]
+             [xs (fresh-name 'xs)])
+        `(lambda (,f . ,args)
+           (letrec ([,spread (lambda (,xs)
+                               (if (primcall %null? (primcall %cdr ,xs))
+                                   (primcall %car ,xs)
+                                   (primcall %cons
+                                             (primcall %car ,xs)
+                                             (call ,spread (primcall %cdr ,xs)))))])
+             (apply ,f (call ,spread ,args)))))]
     ;; The standard write library re-exports these same integrated bindings.
     ;; Preserve its optional-port procedure behavior in value position too.
     [(memq (car entry) '(display write))
@@ -403,12 +429,6 @@
 (define (parse-program sexp) (parse-expr sexp))
 
 (define (parse-expr e)
-  (when (and (pair? e) (eq? (car e) 'define-values))
-    (error 'parse
-           (if (and (pair? (cdr e)) (not (list? (cadr e))))
-               "define-values: dotted binding lists are not supported"
-               "define-values: not supported")
-           e))
   (cond
     [(and (integer? e) (exact? e)) `(const ,e)]
     [(boolean? e) `(const ,e)]
@@ -482,7 +502,10 @@
   (list (car b) (parse-expr (cadr b))))
 
 (define (parse-body body) ; non-empty list of source forms -> one core expr
-  (if (and (pair? body) (define-form? (car body)))
+  ;; A body may open with define-record-type as well as define (R7RS 5.5; change:
+  ;; r7rs-small-alignment, B7): build-body already lowers both, but only a leading
+  ;; `define` used to route a body there, so a local record type was parsed as a call.
+  (if (and (pair? body) (or (define-form? (car body)) (record-type-form? (car body))))
       (parse-expr (build-body body)) ; leading internal defines -> letrec/let+set!
       (let loop ([es (map parse-expr body)])
         (cond
@@ -751,8 +774,10 @@
   (when (null? forms) (error 'collect-toplevel "empty program: no top-level forms"))
   (let loop ([fs forms] [binds '()])
     (cond
-      [(null? fs) (error 'collect-toplevel
-                         "program must end in an expression, not a definition")]
+      ;; R7RS 5.1: a program may end in a definition.  With no final expression the
+      ;; program's value is the unspecified value, which the final-value printer
+      ;; prints as nothing (change: r7rs-small-alignment, design D2).
+      [(null? fs) (build-program (reverse binds) '() '(if #f #f))]
       [(define-form? (car fs)) (loop (cdr fs) (cons (normalize-define (car fs)) binds))]
       [(record-type-form? (car fs))
         (loop (cdr fs) (append (reverse (record-type-bindings (car fs))) binds))]

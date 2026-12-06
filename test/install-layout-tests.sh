@@ -41,7 +41,7 @@ cd "$(dirname "$0")/.."
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 REPO="$PWD"
 manifest_libraries="$(awk 'index($0, "((library ") == 1 || index($0, "  (library ") == 1 { n++ } END { print n + 0 }' emit-libs.scm)"
-stdlib_groups=$((manifest_libraries - 1))
+stdlib_groups=$((manifest_libraries - 2))
 stdlib_stamps=$((stdlib_groups * 2))
 # All installation caches stay private; most layout fixtures defer warming.
 export EMIT_CACHE="$TMP/install-cache" WARM_STDLIB=0
@@ -140,7 +140,9 @@ for f in bin/emit share/emit/emit-libs.scm share/emit/lib/scheme/base.sld \
          share/emit/tools/pkg.scm \
          share/emit/lib/scheme/inexact.sld \
          share/emit/lib/scheme/case-lambda.sld share/emit/lib/scheme/char.sld \
-         share/emit/lib/scheme/char-data.scm \
+         share/emit/lib/scheme/char-data.scm share/emit/lib/scheme/char-category.scm \
+         share/emit/lib/scheme/lazy.sld share/emit/lib/scheme/eval.sld \
+         share/emit/lib/scheme/repl.sld share/emit/lib/scheme/r5rs.sld \
          share/emit/lib/scheme/process-context.sld share/emit/lib/scheme/write.sld \
          share/emit/tools/llvm-env.sh share/emit/tools/log.sh \
          share/emit/src/runtime/runtime.c; do
@@ -295,7 +297,7 @@ done
 # include is especially important: char.sld resolves beside it after installation.
 for probe in \
   "(scheme case-lambda)|(import (scheme case-lambda)) ((case-lambda (() 7)))|7" \
-  "(scheme char)|(import (scheme char)) (list (string-foldcase \"Straße\") (char-general-category #\\x2003))|(\"strasse\" Zs)" \
+  "(scheme char)|(import (scheme char) (emit char)) (list (string-foldcase \"Straße\") (char-general-category #\\x2003))|(\"strasse\" Zs)" \
   "(scheme process-context)|(import (scheme process-context)) (car (command-line))|\"-\"" \
   "(scheme write)|(import (scheme base) (scheme write)) (let ((p (open-output-string))) (write-shared (list 1 2) p) (get-output-string p))|\"(1 2)\"" \
   "(emit filesystem)|(import (emit filesystem)) (list (file-directory? \".\") (file-symbolic-link? \".\"))|(#t #f)" \
@@ -744,7 +746,8 @@ echo "--manifest outranks \$EMIT_MANIFEST"
 cp "$PREFIX/share/emit/emit-libs.scm" "$TMP/flag-man.scm"
 mkdir -p "$TMP/lib/scheme"
 cp "$PREFIX/share/emit/lib/scheme/"*.sld "$TMP/lib/scheme/"
-cp "$PREFIX/share/emit/lib/scheme/char-data.scm" "$TMP/lib/scheme/"
+cp "$PREFIX/share/emit/lib/scheme/char-data.scm" "$PREFIX/share/emit/lib/scheme/char-category.scm" \
+  "$TMP/lib/scheme/"
 line="$(EMIT_MANIFEST="$PREFIX/share/emit/emit-libs.scm" \
         EMIT_VERBOSITY=verbose "$EMIT" run --manifest "$TMP/flag-man.scm" <<< '(+ 1 2)' 2>&1 >/dev/null \
         | grep 'resolve manifest' | head -1)"

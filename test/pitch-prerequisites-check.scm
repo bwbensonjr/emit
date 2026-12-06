@@ -1,6 +1,8 @@
 (import (scheme base)
+        (emit base)
         (scheme case-lambda)
         (scheme char)
+        (emit char)
         (scheme process-context)
         (scheme write))
 

@@ -13,6 +13,7 @@
 ((library (emit internal) (source "../../lib/emit/internal.sld"))
  (library (emit list) (source "../../lib/emit/list.sld"))
  (library (scheme base)   (source "../../lib/scheme/base.sld"))
+ (library (emit base)   (source "../../lib/emit/base.sld"))
  (library (mylib)      (source "mylib.sld"))
  (library (liba)       (source "liba.sld"))
  (library (libb)       (source "libb.sld"))

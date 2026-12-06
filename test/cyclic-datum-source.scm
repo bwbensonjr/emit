@@ -1,4 +1,4 @@
-(import (scheme base))
+(import (scheme base) (emit base))
 (import (scheme read))
 (import (emit list))
 

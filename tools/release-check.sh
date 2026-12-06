@@ -19,7 +19,7 @@ fi
 root=${archive%.tar.gz}
 tar -tzf "$assets/$archive" > "$work/files"
 awk -v root="$root/" 'index($0, root) != 1 || /(^|\/)\.\.(\/|$)/ || /(^|\/)(\.git|build|\.cache)(\/|$)/ { bad=1 } END { exit bad }' "$work/files"
-for input in VERSION CHANGELOG.md LICENSE Makefile AGENTS.md CLAUDE.md bootstrap/embed.ll bootstrap/embed-repl.ll bootstrap/schemec.ll bootstrap/scheme.base.ll bootstrap/emit.internal.ll src/emit.cpp src/runtime/runtime.c tools/llvm-env.sh tools/log.sh emit-libs.scm lib/scheme/base.sld lib/scheme/inexact.sld lib/emit/write.sld lib/srfi/27.sld lib/srfi/27-LICENSE.txt vendor/unicode/17.0.0/LICENSE.txt; do
+for input in VERSION CHANGELOG.md LICENSE Makefile AGENTS.md CLAUDE.md bootstrap/embed.ll bootstrap/embed-repl.ll bootstrap/schemec.ll bootstrap/scheme.base.ll bootstrap/emit.internal.ll bootstrap/emit.base.ll src/emit.cpp src/runtime/runtime.c tools/llvm-env.sh tools/log.sh emit-libs.scm lib/scheme/base.sld lib/scheme/inexact.sld lib/emit/write.sld lib/srfi/27.sld lib/srfi/27-LICENSE.txt vendor/unicode/17.0.0/LICENSE.txt; do
   grep -Fx "$root/$input" "$work/files" >/dev/null || { printf 'release: missing %s\n' "$input" >&2; exit 1; }
 done
 version=$(tar -xOf "$assets/$archive" "$root/VERSION")
