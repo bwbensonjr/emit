@@ -140,7 +140,7 @@ for f in bin/emit share/emit/emit-libs.scm share/emit/lib/scheme/base.sld \
          share/emit/tools/pkg.scm \
          share/emit/lib/scheme/inexact.sld \
          share/emit/lib/scheme/case-lambda.sld share/emit/lib/scheme/char.sld \
-         share/emit/lib/scheme/char-data.scm \
+         share/emit/lib/scheme/char-data.scm share/emit/lib/scheme/char-category.scm \
          share/emit/lib/scheme/lazy.sld share/emit/lib/scheme/eval.sld \
          share/emit/lib/scheme/repl.sld share/emit/lib/scheme/r5rs.sld \
          share/emit/lib/scheme/process-context.sld share/emit/lib/scheme/write.sld \
@@ -746,7 +746,8 @@ echo "--manifest outranks \$EMIT_MANIFEST"
 cp "$PREFIX/share/emit/emit-libs.scm" "$TMP/flag-man.scm"
 mkdir -p "$TMP/lib/scheme"
 cp "$PREFIX/share/emit/lib/scheme/"*.sld "$TMP/lib/scheme/"
-cp "$PREFIX/share/emit/lib/scheme/char-data.scm" "$TMP/lib/scheme/"
+cp "$PREFIX/share/emit/lib/scheme/char-data.scm" "$PREFIX/share/emit/lib/scheme/char-category.scm" \
+  "$TMP/lib/scheme/"
 line="$(EMIT_MANIFEST="$PREFIX/share/emit/emit-libs.scm" \
         EMIT_VERBOSITY=verbose "$EMIT" run --manifest "$TMP/flag-man.scm" <<< '(+ 1 2)' 2>&1 >/dev/null \
         | grep 'resolve manifest' | head -1)"

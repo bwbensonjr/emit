@@ -1,11 +1,12 @@
 ;;; char.sld -- (emit char), Emit's character extensions (change: r7rs-small-alignment,
 ;;; design D11).  R7RS-small has no general-category procedure, so it is not exported by
-;;; (scheme char); this library reads the same generated Unicode 17.0.0 tables.  The
-;;; tables (scheme char) uses but this library does not are pruned from an executable.
+;;; (scheme char).  This library includes only the generated Unicode 17.0.0
+;;; general-category table, which (scheme char) does not read, so a cold cache compiles
+;;; each table once.
 (define-library (emit char)
   (import (scheme base))
   (export char-general-category)
-  (include "../scheme/char-data.scm")
+  (include "../scheme/char-category.scm")
   (begin
     (define (char-general-category ch)
       (let ((cp (char->integer ch)))

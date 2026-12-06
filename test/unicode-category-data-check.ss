@@ -2,7 +2,7 @@
 ;;; code-point position, using UnicodeData.txt as the independent expected source.
 (import (chezscheme))
 
-(load "lib/scheme/char-data.scm")
+(load "lib/scheme/char-category.scm")
 
 (define (split s ch)
   (let ([n (string-length s)])

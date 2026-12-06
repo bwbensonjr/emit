@@ -319,7 +319,7 @@ BINDIR   := $(DESTDIR)$(PREFIX)/bin
 SHAREDIR := $(DESTDIR)$(PREFIX)/share/emit
 LIBDIRS  := lib/scheme lib/emit lib/srfi
 SLDS     := $(foreach d,$(LIBDIRS),$(wildcard $(d)/*.sld))
-LIBDATA  := lib/scheme/char-data.scm lib/srfi/1.scm lib/srfi/2.scm \
+LIBDATA  := lib/scheme/char-data.scm lib/scheme/char-category.scm lib/srfi/1.scm lib/srfi/2.scm \
             lib/srfi/8.scm lib/srfi/227.scm lib/srfi/64.scm \
             lib/srfi/64/simple-runner.scm lib/srfi/64/source-info.scm \
             lib/srfi/README.md lib/srfi/upstream.sha256 lib/srfi/27-LICENSE.txt \
