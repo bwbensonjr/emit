@@ -254,6 +254,10 @@ Emit 0.2.0 (embedded compiler, ORC/LLJIT, LLVM 22.1.0).  ^D to exit.
 After editing an already imported library source, restart the session to pick it up — a running
 session holds the unit it selected.
 
+To watch a computation, `(trace name)` reports every call of a procedure you defined, with its
+arguments, and every return, with its values; `(untrace name)` stops it. The same tracing works in
+programs that `(import (emit trace))`. See [`TRACING.md`](TRACING.md).
+
 ## Delivering an executable
 
 ```sh
@@ -393,6 +397,7 @@ session imports them at startup, so they work without an import:
 | procedure | from | what it is for |
 |---|---|---|
 | `load` | `(scheme load)` | read and evaluate a source file in the session |
+| `trace`, `untrace` | `(emit trace)` | report a procedure's calls and returns; see [`TRACING.md`](TRACING.md) |
 
 With `defs.scm` holding `(define greeting 'hello-from-defs)`:
 
@@ -400,14 +405,24 @@ With `defs.scm` holding `(define greeting 'hello-from-defs)`:
 > (load "defs.scm")
 > greeting
 hello-from-defs
+> (define (sq n) (* n n))
+> (trace sq)
+(sq)
+> (sq 3)
+|(sq 3)
+|9
+9
 ```
+
+The trace lines go to standard error and the result to standard output.
 
 The set applies only to an `emit repl` session, including files loaded into one, since those share
 the session scope. Everywhere else the names need their import as usual: programs, libraries, and
-files that `emit run` loads must write `(import (scheme load))`. A file meant to be loaded both
-ways should import what it uses. The usual REPL rules still apply: your own `(define (load ...))`
-or a later import of another `load` replaces it, `emit repl --no-prelude` leaves it out, and a
-session that cannot find `(scheme load)` warns and starts without it.
+files that `emit run` loads must write `(import (scheme load))` or `(import (emit trace))`. A file
+meant to be loaded both ways should import what it uses. The usual REPL rules still apply: your
+own `(define (load ...))` or a later import of another `load` replaces it, `emit repl --no-prelude`
+leaves the set out, and a session that cannot find one of the libraries warns and starts without
+its names.
 
 ## Looking inside the compiler
 
@@ -588,6 +603,7 @@ source map, explicit regeneration procedure, and required validation.
   initialization order, cross-unit direct calls, the shipped libraries.
 - [`PRIMITIVES.md`](PRIMITIVES.md) — how primitives are ordinary shadowable procedures.
 - [`PIPELINE.md`](PIPELINE.md) — the pass ladder behind `--dump`.
+- [`TRACING.md`](TRACING.md) — tracing procedure calls and returns with `(emit trace)`.
 - [`OUTPUT.md`](OUTPUT.md) — the narration convention.
 - [`PERFORMANCE.md`](PERFORMANCE.md) — known speed and size debt.
 - `demos/` — around eighty small programs, each a working example of one feature.

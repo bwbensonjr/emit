@@ -1,0 +1,78 @@
+|(half 5)
+|2
+|(greet "hi")
+|ok
+|(chars ("a" #\b))
+|2
+|(fact 2)
+| (fact 1)
+| |(fact 0)
+| |1
+| 1
+|2
+|(inc 1)
+|2
+|(area 2 5)
+|10
+|(split)
+|1 2
+|(nothing)
+|*** no values ***
+|(a-proc 7)
+| (c-proc 7)
+| 7
+|7
+|(loop 0)
+| (loop 1)
+| |(loop 2)
+| |done
+| done
+|done
+|(driver)
+|spun
+|(down 1)
+| (down 0)
+| bottom
+|bottom
+|(down 12)
+| (down 11)
+| |(down 10)
+| | (down 9)
+| | |(down 8)
+| | | (down 7)
+| | | |(down 6)
+| | | | (down 5)
+| | | | |(down 4)
+| | | | | (down 3)
+| | | |[11](down 2)
+| | | |[12](down 1)
+| | | |[13](down 0)
+| | | |[13]bottom
+| | | |[12]bottom
+| | | |[11]bottom
+| | | | | bottom
+| | | | |bottom
+| | | | bottom
+| | | |bottom
+| | | bottom
+| | |bottom
+| | bottom
+| |bottom
+| bottom
+|bottom
+|(h)
+|1
+|(outer #<procedure>)
+| (inner #<procedure>)
+|(after-escape)
+|fine
+|(boom 1)
+|(after-raise)
+|fine
+|(one-arg)
+|(area # #)
+|#
+|(cyclic #0=(1 2 . #0#))
+|ok
+|(list-tail (a b c) 1)
+|(b c)
