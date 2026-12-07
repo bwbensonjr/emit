@@ -3713,8 +3713,9 @@ static void install_source_loader(LibraryResolver &resolver,
   rt_set_load_request(source_load_request);
 }
 
-// THE REPL'S INTERACTIVE SET (interactive-repl spec, issue #181): the few procedures a
-// session has without an import because they exist for typing at the prompt.  Each entry
+// THE REPL'S INTERACTIVE SET (interactive-repl spec, issue #181; `trace` and `untrace` from
+// change add-execution-tracing): the few procedures a session has without an import
+// because they exist for typing at the prompt.  Each entry
 // is an ordinary import declaration the session runs at startup, after the (scheme base)
 // auto-import, so the usual REPL rules apply to it unchanged: a session definition or a
 // later import of the same name replaces it, and re-importing it is harmless.  It is
@@ -3727,6 +3728,7 @@ struct InteractiveImport {
 };
 static const InteractiveImport kReplInteractiveSet[] = {
     {"(scheme load)", "(import (only (scheme load) load))"},
+    {"(emit trace)", "(import (only (emit trace) trace untrace))"},
 };
 
 // Run one interactive-set import the way a typed import runs -- resolve and register its

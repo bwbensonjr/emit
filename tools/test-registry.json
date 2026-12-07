@@ -2859,6 +2859,28 @@
       "legacy": []
     },
     {
+      "id": "execution-tracing",
+      "label": "Execution tracing across run, build, and the REPL",
+      "command": [
+        "bash",
+        "test/execution-tracing-tests.sh"
+      ],
+      "profiles": [
+        "full"
+      ],
+      "categories": [
+        "runtime",
+        "library",
+        "host"
+      ],
+      "isolation": "workspace",
+      "chez": false,
+      "coverage": [
+        "execution-tracing"
+      ],
+      "legacy": []
+    },
+    {
       "id": "custom-writers",
       "label": "Custom record writers, graph contexts and host recovery",
       "command": [

@@ -1,0 +1,10 @@
+|(count-down 1)
+| (count-down 0)
+| done
+|done
+|(sq 3)
+|9
+|(inner 1)
+| (inner 0)
+| 0
+|1

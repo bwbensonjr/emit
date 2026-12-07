@@ -1,0 +1,11 @@
+;;; Trace output can be captured: nothing in this program reaches standard error.
+(import (scheme base) (scheme write) (emit trace))
+(define half (trace-lambda half (x) (quotient x 2)))
+(define sp (open-output-string))
+(parameterize ((trace-output-port sp)) (half 9))
+(write (get-output-string sp))
+(newline)
+(define ep (open-output-string))
+(parameterize ((current-error-port ep)) (half 4))
+(write (get-output-string ep))
+(newline)

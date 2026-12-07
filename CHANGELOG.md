@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.19.0
+
+### Changes
+
+- A new library, `(emit trace)`, reports a running program's calls and returns: each call of a
+  traced procedure with its arguments, and each return with its values, indented by nesting
+  depth in Chez Scheme's style (`|(fact 2)`, `| (fact 1)`, ..., `|2`). It exports
+  `trace-lambda`, `trace-case-lambda`, `trace-define`, `trace-let`, `trace` and `untrace` for
+  top-level procedures your program, library, or session defines, `trace-procedure` for any
+  procedure value, and the parameters `trace-output-port` and `trace-print`. Trace lines go to
+  standard error by default, and the same program traces identically under `emit repl`,
+  `emit run`, and an `emit build` executable. A program that does not import the library
+  contains none of it. See `docs/TRACING.md`.
+- An `emit repl` session now has `trace` and `untrace` without an import, next to `load`.
+  Programs, libraries, and files loaded by `emit run` still import `(emit trace)`.
+
 ## 0.18.0
 
 ### BREAKING

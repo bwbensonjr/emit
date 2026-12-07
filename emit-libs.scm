@@ -42,6 +42,7 @@
   (library (emit char) (source "lib/emit/char.sld"))
   (library (emit list) (source "lib/emit/list.sld"))
   (library (emit write) (source "lib/emit/write.sld"))
+  (library (emit trace) (source "lib/emit/trace.sld"))
   (library (emit filesystem) (source "lib/emit/filesystem.sld"))
   (library (emit process) (source "lib/emit/process.sld"))
   (library (emit pkg) (source "lib/emit/pkg.sld"))
