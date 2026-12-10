@@ -2801,6 +2801,35 @@
 
 (define (%load-evaluate text path) (%load-result (%load-request 1 text path) text path))
 
+;;; Where each loaded form begins (change: add-static-error-context, design D5).  `load`
+;;; hands the compiler a re-rendered form, which has lost its position, so the position
+;;; is taken from the port: the index the next `read` will start at, past the atmosphere
+;;; between forms.  A throwaway reader state keeps a directive seen here from changing the
+;;; port's own case folding twice.  #f at end of input or an unterminated comment, which
+;;; `read` itself is about to report.
+(define (%load-form-start port)
+  (let* ((s (%port-buf port))
+         (n (string-length s))
+         (i (rd-skip-ws s n (%record-ref port 3) (rd-state #f))))
+    (and (not (rd-fail? i)) (< i n) i)))
+
+(define (%load-count-lines s from to line) ; LINE plus the newlines in s[from, to)
+  (if (>= from to)
+      line
+      (%load-count-lines s
+                         (+ from 1)
+                         to
+                         (if (char=? (string-ref s from) #\newline) (+ line 1) line))))
+
+;;; The form as the host compiles it, led by the marker that records which top-level form
+;;; is running.  `begin` keeps it ONE form: the session splices a top-level begin and runs
+;;; its pieces in order.  Declarations, which do not run, get no marker.
+(define (%load-render-located form path line)
+  (%load-render
+    (if (or (not line) (and (pair? form) (memq (car form) '(import define-library))))
+        form
+        (list 'begin (list '%form-location path line) form))))
+
 (define (%load-reraise path obj)
   ;; Error kinds survive file context, while arbitrary raised Scheme values keep
   ;; their identity.  A caller may deliberately use a symbol or heap object as an
@@ -2825,11 +2854,21 @@
                   (set! %load-path path))
                 (lambda ()
                   (set! port (open-input-file path))
-                  (let loop ()
-                    (let ((form (read port)))
+                  ;; AT/LINE: how far the newline count has got, so each form's line
+                  ;; costs only the text since the previous one.
+                  (let loop ((at 0) (line 1))
+                    (let* ((start (%load-form-start port))
+                           (line (if start
+                                     (%load-count-lines (%port-buf port) at start line)
+                                     line))
+                           (form (read port)))
                       (if (eof-object? form)
                           (if #f #f)
-                          (begin (%load-evaluate (%load-render form) path) (loop))))))
+                          (begin
+                            (%load-evaluate
+                              (%load-render-located form path (and start line))
+                              path)
+                            (loop (or start at) line))))))
                 (lambda ()
                   (if port (close-input-port port))
                   (set! %load-path saved-path)

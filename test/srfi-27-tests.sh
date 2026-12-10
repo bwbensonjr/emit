@@ -66,7 +66,9 @@ SCM
   "$EMIT" repl -L "$ROOT/lib" < "$TMP/assertion-negative.scm" \
     > "$TMP/negative.out" 2> "$TMP/negative.err"
   grep -Fxq '(srfi-27-negative 0)' "$TMP/negative.out"
-  grep -Fq 'SRFI 27 assertion mismatch' "$TMP/negative.err"
+  # the session reports a trap once, on stdout as its !trap: line (change:
+  # add-static-error-context, design D6)
+  grep -q '^!trap: .*SRFI 27 assertion mismatch' "$TMP/negative.out"
   say "run SRFI 27 fixtures -> $TMP/run.out"
   "$EMIT" run -L "$ROOT/lib" "$PROGRAM" > "$TMP/run.out" 2> "$TMP/run.err" || { cat "$TMP/run.err" >&2; exit 1; }
   check_output run "$TMP/run.out"

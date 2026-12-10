@@ -248,7 +248,9 @@ if command -v chez >/dev/null 2>&1; then
 
   # program-module byte-identity (modulo the driver's target header, which the
   # embedded --emit omits by convention -- clang supplies the triple).
-  $RUN --manifest "$min" --emit < "$MOD/prog-mylib.scm" > "$TMP/run.emit"
+  # The file is named, not piped: the program records its source file (change:
+  # add-static-error-context), and the AOT side compiles it by this same path.
+  $RUN --manifest "$min" --emit "$MOD/prog-mylib.scm" > "$TMP/run.emit" </dev/null
   awk -v d="$TMP" 'BEGIN{n=0;f=sprintf("%s/ru.%02d.ll",d,0)}
      /^; ==EMIT-UNIT-BOUNDARY==$/{n++;f=sprintf("%s/ru.%02d.ll",d,n);next}{print > f}' "$TMP/run.emit"
   run_prog="$(ls "$TMP"/ru.*.ll | tail -1)"

@@ -70,6 +70,7 @@
 |(after-raise)
 |fine
 |(one-arg)
+|(named-one)
 |(area # #)
 |#
 |(cyclic #0=(1 2 . #0#))

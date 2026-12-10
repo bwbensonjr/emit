@@ -51,7 +51,12 @@
 (define sym-table '())
 
 (define sym-n 0)
-(define (reset-symbols!) (set! sym-globals '()) (set! sym-table '()) (set! sym-n 0))
+(define loc-table '()) ; file name -> its private C-string global (design D3)
+(define (reset-symbols!)
+  (set! sym-globals '())
+  (set! sym-table '())
+  (set! loc-table '())
+  (set! sym-n 0))
 (define (symbol-globals) (apply string-append (reverse sym-globals)))
 
 ;; --- C-string escaping, expressed in the self-hostable subset -------------
@@ -114,6 +119,15 @@
     (set! sym-n (+ sym-n 1))
     (set! sym-globals (cons def sym-globals))
     (list g (- len 1))))
+
+;; A source file name as a C string, emitted once per module however many forms and
+;; procedures name it (change: add-static-error-context, design D3).
+(define (location-file-global file)
+  (cond
+    [(assoc file loc-table) => cdr]
+    [else (let ([g (car (emit-cstring-global "@.str.loc." file))])
+            (set! loc-table (cons (cons file g) loc-table))
+            g)]))
 
 (define (symbol-global name) ; dedup the name's global, return its @operand
   (cond
@@ -601,6 +615,16 @@
       (let* ([ops (map-lr (lambda (b) (ev (cadr b) env cp tc?)) binds)]
              [env2 (append (map (lambda (b op) (cons (car b) op)) binds ops) env)])
         (ev body env2 cp tc?))]
+    ;; The running-form marker (change: add-static-error-context, design D3): its two
+    ;; operands are literals the driver wrote, so the file becomes a static string and
+    ;; the line an immediate -- no allocation, one call per top-level form.
+    [(primcall %form-location (const ,file) (const ,line))
+      (emit! (string-append "call void @rt_set_form(ptr "
+                            (location-file-global file)
+                            ", i64 "
+                            (number->string line)
+                            ")"))
+      (encode-const-unspec)]
     [(primcall ,op . ,args)
       ;; A flonum-evident numeric region is unboxed in native f64 (change:
       ;; flonum-unboxing); otherwise the existing per-op lowering, byte-identical.
@@ -1368,10 +1392,10 @@
 
 ;; --- top-level assembly ---
 (define (max-arity defs) ; K = max fixed-param count across all code defs
-  (fold-left
-    (lambda (m d) (match d [(code ,l ,s ,fixed ,rest ,b) (max m (length fixed))]))
-    0
-    defs))
+  (fold-left (lambda (m d)
+               (match d [(code ,l ,s ,fixed ,rest ,b . ,info) (max m (length fixed))]))
+             0
+             defs))
 
 (define (rt-declarations)
   (string-append
@@ -1486,6 +1510,7 @@
     "declare i64 @rt_no_prelude_p()\n"
     "declare i64 @rt_dump_level()\n"
     "declare i64 @rt_stderr_write(i64, i64)\n"
+    "declare void @rt_set_form(ptr, i64)\n"
     "declare i64 @rt_load_request(i64, i64, i64)\n"
     "declare i64 @rt_load_invoke(i64)\n"
     "declare i64 @rt_repl_mode()\n"
@@ -1530,7 +1555,7 @@
     "declare i64 @rt_list_length(i64)\n"
     "declare i64 @rt_build_rest(i64, i64, i64, ptr, ptr)\n"
     "declare ptr @rt_apply_argv(i64, ptr, i64, i64)\n"
-    "declare void @rt_arity_error(i64, i64)\n"
+    "declare void @rt_arity_error(i64, i64, ptr)\n"
     ;; the operator tag test, called before every INDIRECT call (design D6)
     "declare void @rt_check_callable(i64)\n"
     "declare i64 @rt_error(i64, i64)\n"
@@ -1565,6 +1590,28 @@
     "declare {i64, i1} @llvm.ssub.with.overflow.i64(i64, i64)\n"
     "declare {i64, i1} @llvm.smul.with.overflow.i64(i64, i64)\n\n"))
 
+;; --- procedure descriptors (change: add-static-error-context, design D2) --------
+;; A named code block's { name, file, line } as a private constant, so an arity error
+;; can say whose arity it was and where that procedure is defined.  Only the error branch
+;; references it; the successful path is unchanged.  FILE is NULL for source with no file.
+;; The descriptor of the code def being emitted, or #f (anonymous: pass null).
+(define *code-descriptor* #f)
+(define (procedure-descriptor-global info)
+  (let* ([name (car (emit-cstring-global "@.str.proc." (car info)))]
+         [file (if (cadr info) (location-file-global (cadr info)) "null")]
+         [g (string-append "@.proc." (number->string sym-n))]
+         [def (string-append g
+                             " = private unnamed_addr constant { ptr, ptr, i64 } { ptr "
+                             name
+                             ", ptr "
+                             file
+                             ", i64 "
+                             (number->string (caddr info))
+                             " }\n")])
+    (set! sym-n (+ sym-n 1))
+    (set! sym-globals (cons def sym-globals))
+    g))
+
 ;; entry arity check: fixed callee requires argc == f, variadic requires
 ;; argc >= f; a mismatch calls rt_arity_error (which aborts).  Leaves emission
 ;; positioned in a fresh "ok" block.
@@ -1579,7 +1626,9 @@
     (start-bb errbb)
     (emit! (string-append "call void @rt_arity_error(i64 "
                           (number->string f)
-                          ", i64 %argc)"))
+                          ", i64 %argc, ptr "
+                          (or *code-descriptor* "null")
+                          ")"))
     (emit! "unreachable")
     (start-bb okbb)))
 
@@ -1663,7 +1712,9 @@
 
 (define (emit-code-def def k)
   (match def
-    [(code ,label ,self ,fixed ,rest ,body)
+    [(code ,label ,self ,fixed ,rest ,body . ,info)
+      (set! *code-descriptor*
+        (and (pair? info) (procedure-descriptor-global (car info))))
       (let* ([ordinary (emit-code-entry label label fixed rest body k #f)]
              [minimum (if rest
                           (emit-code-entry (minimum-entry-label label)
@@ -1763,8 +1814,9 @@
         [(known-app ,label ,f ,args) (S f) (for-each S args)]))
     (match prog
       [(program ,cdefs ,entry)
-        (for-each (lambda (d) (match d [(code ,l ,self ,fixed ,rest ,body) (S body)]))
-                  cdefs)
+        (for-each
+          (lambda (d) (match d [(code ,l ,self ,fixed ,rest ,body . ,info) (S body)]))
+          cdefs)
         (S entry)])
     (list defd refd)))
 
@@ -1816,7 +1868,7 @@
           [(program ,cdefs ,entry)
             (for-each (lambda (d)
                         (match d
-                          [(code ,l ,self ,fixed ,rest ,body)
+                          [(code ,l ,self ,fixed ,rest ,body . ,info)
                             (set! defined
                               (if rest
                                   (cons (minimum-entry-label l) (cons l defined))
@@ -2054,7 +2106,30 @@
 ;; qualified @"L:__init_N" (no cross-library collision); the aggregate entry is a
 ;; one-shot @"L:__init" guarded by @"L:__inited"; and there is NO @scheme_entry.
 ;; Globals get default (external) linkage so importers resolve them by name.
-(define (emit-library-batch progs library-name)
+;; A body's location marker lowers to a prog of its own, which would cost an __init_N
+;; thunk and its call per form.  Fold each one into the entry of the prog after it, so the
+;; marker runs first in that form's thunk (change: add-static-error-context).  A marker
+;; with no form after it, or followed by another marker -- its form was shaken out --
+;; locates nothing and is dropped.
+(define (location-only-prog? p)
+  (match p
+    [(program ,cdefs (primcall %form-location (const ,f) (const ,l))) (null? cdefs)]
+    [,_ #f]))
+(define (fold-location-progs progs)
+  (cond
+    [(null? progs) (quote ())]
+    [(not (location-only-prog? (car progs)))
+      (cons (car progs) (fold-location-progs (cdr progs)))]
+    [(or (null? (cdr progs)) (location-only-prog? (cadr progs)))
+      (fold-location-progs (cdr progs))]
+    [else (let ([marker (caddr (car progs))])
+            (match (cadr progs)
+              [(program ,cdefs ,e)
+                (cons (list (quote program) cdefs (list (quote seq) marker e))
+                      (fold-location-progs (cddr progs)))]))]))
+
+(define (emit-library-batch progs0 library-name)
+  (define progs (fold-location-progs progs0))
   (reset-emit!)
   (reset-symbols!)
   (set! *emit-unit* library-name)

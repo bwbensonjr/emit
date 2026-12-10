@@ -86,6 +86,12 @@
 ;; An arity error still shows the call.
 (define one-arg (trace-lambda one-arg (x) x))
 (show (guard (e (#t 'arity-error)) (one-arg)))
+;; ...and it is the untraced procedure's own error, which names it (change:
+;; add-static-error-context).
+(define (named-one x) x)
+(show (guard (e (#t (error-object-message e))) (apply named-one '())))
+(trace named-one)
+(show (guard (e (#t (error-object-message e))) (apply named-one '())))
 
 ;; trace-print selects how data are rendered.
 (show (parameterize ((trace-print (lambda (x p) (display "#" p)))) (area 1 2)))

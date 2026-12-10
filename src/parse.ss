@@ -68,7 +68,11 @@
     ;; change: emit-pkg -- directory creation/removal and the spawn/read/wait
     ;; edges behind the ordinary (emit process) library.
     %filesystem-create-directory %filesystem-delete-directory %process-spawn
-    %process-read-all %process-wait %random-entropy %load-request %load-invoke))
+    %process-read-all %process-wait %random-entropy %load-request %load-invoke
+    ;; change: add-static-error-context -- the marker a driver puts before each
+    ;; top-level form read from a file, recording which form is running (design D3).
+    ;; Never written by a user; the emitter lowers it to a call of rt_set_form.
+    %form-location))
 (define (prim? op) (and (memq op *prims*) #t))
 
 ;; ---- primitives as first-class values ----

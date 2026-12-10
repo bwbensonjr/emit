@@ -198,7 +198,9 @@ if command -v chez >/dev/null 2>&1; then
   # embedded: the program module is the LAST part -- everything after the last boundary
   # marker.  With a partitioned baked set there is one marker per member, so "after the
   # first" would hand back a library (change: scheme-base-partition).
-  build/emit run --emit < "$TMP/p.scm" \
+  # named, not piped, so both drivers record the same source file (change:
+  # add-static-error-context)
+  build/emit run --emit "$TMP/p.scm" </dev/null \
     | awk '/^; ==EMIT-UNIT-BOUNDARY==$/ { n = 0; delete L; next } { L[++n] = $0 }
            END { for (i = 1; i <= n; i++) print L[i] }' > "$TMP/p.emit.ll"
   # driver: build-modular-program writes <out>.ll (program module) beside the exe.

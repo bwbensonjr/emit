@@ -108,6 +108,7 @@ declare i64 @rt_read_all_stdin()
 declare i64 @rt_no_prelude_p()
 declare i64 @rt_dump_level()
 declare i64 @rt_stderr_write(i64, i64)
+declare void @rt_set_form(ptr, i64)
 declare i64 @rt_load_request(i64, i64, i64)
 declare i64 @rt_load_invoke(i64)
 declare i64 @rt_repl_mode()
@@ -152,7 +153,7 @@ declare i64 @rt_process_emergency_exit(i64)
 declare i64 @rt_list_length(i64)
 declare i64 @rt_build_rest(i64, i64, i64, ptr, ptr)
 declare ptr @rt_apply_argv(i64, ptr, i64, i64)
-declare void @rt_arity_error(i64, i64)
+declare void @rt_arity_error(i64, i64, ptr)
 declare void @rt_check_callable(i64)
 declare i64 @rt_error(i64, i64)
 declare i64 @rt_raise(i64)
@@ -184,42 +185,124 @@ declare {i64, i1} @llvm.sadd.with.overflow.i64(i64, i64)
 declare {i64, i1} @llvm.ssub.with.overflow.i64(i64, i64)
 declare {i64, i1} @llvm.smul.with.overflow.i64(i64, i64)
 
-@.str.lit.0 = private unnamed_addr constant [3 x i8] c": \00"
-@.str.sym.1 = private unnamed_addr constant [5 x i8] c"read\00"
-@.str.lit.2 = private unnamed_addr constant [30 x i8] c"hash-table-ref: key not found\00"
-@.str.sym.3 = private unnamed_addr constant [17 x i8] c"rd-block-comment\00"
-@.str.lit.4 = private unnamed_addr constant [46 x i8] c"unterminated block comment #| opened at index\00"
-@.str.sym.5 = private unnamed_addr constant [7 x i8] c"rd-bar\00"
-@.str.lit.6 = private unnamed_addr constant [42 x i8] c"unterminated |identifier| opened at index\00"
-@.str.sym.7 = private unnamed_addr constant [21 x i8] c"rd-unterminated-list\00"
-@.str.lit.8 = private unnamed_addr constant [14 x i8] c"unterminated \00"
-@.str.lit.9 = private unnamed_addr constant [7 x i8] c"list [\00"
-@.str.lit.10 = private unnamed_addr constant [16 x i8] c"bytevector #u8(\00"
-@.str.lit.11 = private unnamed_addr constant [10 x i8] c"vector #(\00"
-@.str.lit.12 = private unnamed_addr constant [7 x i8] c"list (\00"
-@.str.lit.13 = private unnamed_addr constant [17 x i8] c" opened at index\00"
-@.str.sym.14 = private unnamed_addr constant [23 x i8] c"rd-unterminated-string\00"
-@.str.lit.15 = private unnamed_addr constant [38 x i8] c"unterminated string \22 opened at index\00"
-@.str.sym.16 = private unnamed_addr constant [13 x i8] c"rd-char-name\00"
-@.str.lit.17 = private unnamed_addr constant [23 x i8] c"unknown character name\00"
-@.str.sym.18 = private unnamed_addr constant [14 x i8] c"rd-hash-token\00"
-@.str.lit.19 = private unnamed_addr constant [45 x i8] c"not a boolean; write #t, #true, #f or #false\00"
-@.str.sym.20 = private unnamed_addr constant [19 x i8] c"rd-label-duplicate\00"
-@.str.lit.21 = private unnamed_addr constant [22 x i8] c"duplicate datum label\00"
-@.str.sym.22 = private unnamed_addr constant [20 x i8] c"rd-label-unresolved\00"
-@.str.lit.23 = private unnamed_addr constant [48 x i8] c"datum label reference has no earlier definition\00"
-@.str.sym.24 = private unnamed_addr constant [14 x i8] c"rd-label-self\00"
-@.str.lit.25 = private unnamed_addr constant [56 x i8] c"datum label cannot be defined as only its own reference\00"
-@.str.sym.26 = private unnamed_addr constant [9 x i8] c"rd-label\00"
-@.str.lit.27 = private unnamed_addr constant [22 x i8] c"malformed datum label\00"
-@.str.sym.28 = private unnamed_addr constant [7 x i8] c"rd-eof\00"
-@.str.lit.29 = private unnamed_addr constant [50 x i8] c"end of input where a datum was expected, at index\00"
-@.str.sym.30 = private unnamed_addr constant [14 x i8] c"rd-unexpected\00"
-@.str.lit.31 = private unnamed_addr constant [24 x i8] c"no datum here, at index\00"
-@.str.sym.32 = private unnamed_addr constant [12 x i8] c"rd-rational\00"
-@.str.lit.33 = private unnamed_addr constant [57 x i8] c"rational literal syntax is not supported -- Emit has no \00"
-@.str.lit.34 = private unnamed_addr constant [39 x i8] c"exact rationals; write 0.5, or (/ 1 2)\00"
-@.str.lit.35 = private unnamed_addr constant [20 x i8] c"unrecognized syntax\00"
+@.str.proc.0 = private unnamed_addr constant [10 x i8] c"fold-left\00"
+@.proc.1 = private unnamed_addr constant { ptr, ptr, i64 } { ptr @.str.proc.0, ptr null, i64 0 }
+@.str.proc.2 = private unnamed_addr constant [7 x i8] c"andmap\00"
+@.proc.3 = private unnamed_addr constant { ptr, ptr, i64 } { ptr @.str.proc.2, ptr null, i64 0 }
+@.str.proc.4 = private unnamed_addr constant [5 x i8] c"memp\00"
+@.proc.5 = private unnamed_addr constant { ptr, ptr, i64 } { ptr @.str.proc.4, ptr null, i64 0 }
+@.str.proc.6 = private unnamed_addr constant [10 x i8] c"list-head\00"
+@.proc.7 = private unnamed_addr constant { ptr, ptr, i64 } { ptr @.str.proc.6, ptr null, i64 0 }
+@.str.proc.8 = private unnamed_addr constant [14 x i8] c"%raise-kinded\00"
+@.proc.9 = private unnamed_addr constant { ptr, ptr, i64 } { ptr @.str.proc.8, ptr null, i64 0 }
+@.str.lit.10 = private unnamed_addr constant [3 x i8] c": \00"
+@.str.proc.11 = private unnamed_addr constant [12 x i8] c"%read-error\00"
+@.proc.12 = private unnamed_addr constant { ptr, ptr, i64 } { ptr @.str.proc.11, ptr null, i64 0 }
+@.str.sym.13 = private unnamed_addr constant [5 x i8] c"read\00"
+@.str.proc.14 = private unnamed_addr constant [16 x i8] c"with-parameters\00"
+@.proc.15 = private unnamed_addr constant { ptr, ptr, i64 } { ptr @.str.proc.14, ptr null, i64 0 }
+@.str.proc.16 = private unnamed_addr constant [16 x i8] c"make-hash-table\00"
+@.proc.17 = private unnamed_addr constant { ptr, ptr, i64 } { ptr @.str.proc.16, ptr null, i64 0 }
+@.str.proc.18 = private unnamed_addr constant [19 x i8] c"make-eq-hash-table\00"
+@.proc.19 = private unnamed_addr constant { ptr, ptr, i64 } { ptr @.str.proc.18, ptr null, i64 0 }
+@.str.proc.20 = private unnamed_addr constant [12 x i8] c"hash-table?\00"
+@.proc.21 = private unnamed_addr constant { ptr, ptr, i64 } { ptr @.str.proc.20, ptr null, i64 0 }
+@.str.proc.22 = private unnamed_addr constant [10 x i8] c"%ht-count\00"
+@.proc.23 = private unnamed_addr constant { ptr, ptr, i64 } { ptr @.str.proc.22, ptr null, i64 0 }
+@.str.proc.24 = private unnamed_addr constant [12 x i8] c"%ht-buckets\00"
+@.proc.25 = private unnamed_addr constant { ptr, ptr, i64 } { ptr @.str.proc.24, ptr null, i64 0 }
+@.str.proc.26 = private unnamed_addr constant [14 x i8] c"%ht-identity?\00"
+@.proc.27 = private unnamed_addr constant { ptr, ptr, i64 } { ptr @.str.proc.26, ptr null, i64 0 }
+@.str.proc.28 = private unnamed_addr constant [15 x i8] c"%ht-set-count!\00"
+@.proc.29 = private unnamed_addr constant { ptr, ptr, i64 } { ptr @.str.proc.28, ptr null, i64 0 }
+@.str.proc.30 = private unnamed_addr constant [17 x i8] c"%ht-set-buckets!\00"
+@.proc.31 = private unnamed_addr constant { ptr, ptr, i64 } { ptr @.str.proc.30, ptr null, i64 0 }
+@.str.proc.32 = private unnamed_addr constant [9 x i8] c"%ht-hash\00"
+@.proc.33 = private unnamed_addr constant { ptr, ptr, i64 } { ptr @.str.proc.32, ptr null, i64 0 }
+@.str.proc.34 = private unnamed_addr constant [10 x i8] c"%ht-key=?\00"
+@.proc.35 = private unnamed_addr constant { ptr, ptr, i64 } { ptr @.str.proc.34, ptr null, i64 0 }
+@.str.proc.36 = private unnamed_addr constant [10 x i8] c"%ht-index\00"
+@.proc.37 = private unnamed_addr constant { ptr, ptr, i64 } { ptr @.str.proc.36, ptr null, i64 0 }
+@.str.proc.38 = private unnamed_addr constant [10 x i8] c"%ht-assoc\00"
+@.proc.39 = private unnamed_addr constant { ptr, ptr, i64 } { ptr @.str.proc.38, ptr null, i64 0 }
+@.str.proc.40 = private unnamed_addr constant [11 x i8] c"%ht-remove\00"
+@.proc.41 = private unnamed_addr constant { ptr, ptr, i64 } { ptr @.str.proc.40, ptr null, i64 0 }
+@.str.proc.42 = private unnamed_addr constant [23 x i8] c"hash-table-ref/default\00"
+@.proc.43 = private unnamed_addr constant { ptr, ptr, i64 } { ptr @.str.proc.42, ptr null, i64 0 }
+@.str.proc.44 = private unnamed_addr constant [21 x i8] c"hash-table-contains?\00"
+@.proc.45 = private unnamed_addr constant { ptr, ptr, i64 } { ptr @.str.proc.44, ptr null, i64 0 }
+@.str.proc.46 = private unnamed_addr constant [15 x i8] c"hash-table-ref\00"
+@.proc.47 = private unnamed_addr constant { ptr, ptr, i64 } { ptr @.str.proc.46, ptr null, i64 0 }
+@.str.lit.48 = private unnamed_addr constant [30 x i8] c"hash-table-ref: key not found\00"
+@.str.proc.49 = private unnamed_addr constant [16 x i8] c"hash-table-set!\00"
+@.proc.50 = private unnamed_addr constant { ptr, ptr, i64 } { ptr @.str.proc.49, ptr null, i64 0 }
+@.str.proc.51 = private unnamed_addr constant [19 x i8] c"hash-table-delete!\00"
+@.proc.52 = private unnamed_addr constant { ptr, ptr, i64 } { ptr @.str.proc.51, ptr null, i64 0 }
+@.str.proc.53 = private unnamed_addr constant [6 x i8] c"bloop\00"
+@.proc.54 = private unnamed_addr constant { ptr, ptr, i64 } { ptr @.str.proc.53, ptr null, i64 0 }
+@.str.proc.55 = private unnamed_addr constant [5 x i8] c"loop\00"
+@.proc.56 = private unnamed_addr constant { ptr, ptr, i64 } { ptr @.str.proc.55, ptr null, i64 0 }
+@.str.proc.57 = private unnamed_addr constant [10 x i8] c"%ht-grow!\00"
+@.proc.58 = private unnamed_addr constant { ptr, ptr, i64 } { ptr @.str.proc.57, ptr null, i64 0 }
+@.str.proc.59 = private unnamed_addr constant [16 x i8] c"hash-table-size\00"
+@.proc.60 = private unnamed_addr constant { ptr, ptr, i64 } { ptr @.str.proc.59, ptr null, i64 0 }
+@.str.proc.61 = private unnamed_addr constant [17 x i8] c"%ht-fold-buckets\00"
+@.proc.62 = private unnamed_addr constant { ptr, ptr, i64 } { ptr @.str.proc.61, ptr null, i64 0 }
+@.str.proc.63 = private unnamed_addr constant [5 x i8] c"loop\00"
+@.proc.64 = private unnamed_addr constant { ptr, ptr, i64 } { ptr @.str.proc.63, ptr null, i64 0 }
+@.str.proc.65 = private unnamed_addr constant [18 x i8] c"hash-table->alist\00"
+@.proc.66 = private unnamed_addr constant { ptr, ptr, i64 } { ptr @.str.proc.65, ptr null, i64 0 }
+@.str.proc.67 = private unnamed_addr constant [16 x i8] c"hash-table-keys\00"
+@.proc.68 = private unnamed_addr constant { ptr, ptr, i64 } { ptr @.str.proc.67, ptr null, i64 0 }
+@.str.proc.69 = private unnamed_addr constant [18 x i8] c"hash-table-values\00"
+@.proc.70 = private unnamed_addr constant { ptr, ptr, i64 } { ptr @.str.proc.69, ptr null, i64 0 }
+@.str.proc.71 = private unnamed_addr constant [10 x i8] c"rd-report\00"
+@.proc.72 = private unnamed_addr constant { ptr, ptr, i64 } { ptr @.str.proc.71, ptr null, i64 0 }
+@.str.sym.73 = private unnamed_addr constant [17 x i8] c"rd-block-comment\00"
+@.str.lit.74 = private unnamed_addr constant [46 x i8] c"unterminated block comment #| opened at index\00"
+@.str.sym.75 = private unnamed_addr constant [7 x i8] c"rd-bar\00"
+@.str.lit.76 = private unnamed_addr constant [42 x i8] c"unterminated |identifier| opened at index\00"
+@.str.sym.77 = private unnamed_addr constant [21 x i8] c"rd-unterminated-list\00"
+@.str.lit.78 = private unnamed_addr constant [14 x i8] c"unterminated \00"
+@.str.lit.79 = private unnamed_addr constant [7 x i8] c"list [\00"
+@.str.lit.80 = private unnamed_addr constant [16 x i8] c"bytevector #u8(\00"
+@.str.lit.81 = private unnamed_addr constant [10 x i8] c"vector #(\00"
+@.str.lit.82 = private unnamed_addr constant [7 x i8] c"list (\00"
+@.str.lit.83 = private unnamed_addr constant [17 x i8] c" opened at index\00"
+@.str.sym.84 = private unnamed_addr constant [23 x i8] c"rd-unterminated-string\00"
+@.str.lit.85 = private unnamed_addr constant [38 x i8] c"unterminated string \22 opened at index\00"
+@.str.sym.86 = private unnamed_addr constant [13 x i8] c"rd-char-name\00"
+@.str.lit.87 = private unnamed_addr constant [23 x i8] c"unknown character name\00"
+@.str.sym.88 = private unnamed_addr constant [14 x i8] c"rd-hash-token\00"
+@.str.lit.89 = private unnamed_addr constant [45 x i8] c"not a boolean; write #t, #true, #f or #false\00"
+@.str.sym.90 = private unnamed_addr constant [19 x i8] c"rd-label-duplicate\00"
+@.str.lit.91 = private unnamed_addr constant [22 x i8] c"duplicate datum label\00"
+@.str.sym.92 = private unnamed_addr constant [20 x i8] c"rd-label-unresolved\00"
+@.str.lit.93 = private unnamed_addr constant [48 x i8] c"datum label reference has no earlier definition\00"
+@.str.sym.94 = private unnamed_addr constant [14 x i8] c"rd-label-self\00"
+@.str.lit.95 = private unnamed_addr constant [56 x i8] c"datum label cannot be defined as only its own reference\00"
+@.str.sym.96 = private unnamed_addr constant [9 x i8] c"rd-label\00"
+@.str.lit.97 = private unnamed_addr constant [22 x i8] c"malformed datum label\00"
+@.str.sym.98 = private unnamed_addr constant [7 x i8] c"rd-eof\00"
+@.str.lit.99 = private unnamed_addr constant [50 x i8] c"end of input where a datum was expected, at index\00"
+@.str.sym.100 = private unnamed_addr constant [14 x i8] c"rd-unexpected\00"
+@.str.lit.101 = private unnamed_addr constant [24 x i8] c"no datum here, at index\00"
+@.str.sym.102 = private unnamed_addr constant [12 x i8] c"rd-rational\00"
+@.str.lit.103 = private unnamed_addr constant [57 x i8] c"rational literal syntax is not supported -- Emit has no \00"
+@.str.lit.104 = private unnamed_addr constant [39 x i8] c"exact rationals; write 0.5, or (/ 1 2)\00"
+@.str.lit.105 = private unnamed_addr constant [20 x i8] c"unrecognized syntax\00"
+@.str.proc.106 = private unnamed_addr constant [17 x i8] c"read-from-string\00"
+@.proc.107 = private unnamed_addr constant { ptr, ptr, i64 } { ptr @.str.proc.106, ptr null, i64 0 }
+@.str.proc.108 = private unnamed_addr constant [21 x i8] c"read-all-from-string\00"
+@.proc.109 = private unnamed_addr constant { ptr, ptr, i64 } { ptr @.str.proc.108, ptr null, i64 0 }
+@.str.proc.110 = private unnamed_addr constant [24 x i8] c"read-all-from-string-ci\00"
+@.proc.111 = private unnamed_addr constant { ptr, ptr, i64 } { ptr @.str.proc.110, ptr null, i64 0 }
+@.str.proc.112 = private unnamed_addr constant [5 x i8] c"loop\00"
+@.proc.113 = private unnamed_addr constant { ptr, ptr, i64 } { ptr @.str.proc.112, ptr null, i64 0 }
+@.str.proc.114 = private unnamed_addr constant [7 x i8] c"rd-all\00"
+@.proc.115 = private unnamed_addr constant { ptr, ptr, i64 } { ptr @.str.proc.114, ptr null, i64 0 }
+@.str.proc.116 = private unnamed_addr constant [13 x i8] c"port-closed?\00"
+@.proc.117 = private unnamed_addr constant { ptr, ptr, i64 } { ptr @.str.proc.116, ptr null, i64 0 }
 @"scheme.base:zero?" = external global i64
 @"scheme.base:raise" = external global i64
 @"scheme.base:for-each" = external global i64
@@ -297,7 +380,7 @@ entry:
   %t1 = icmp eq i64 %argc, 3
   br i1 %t1, label %argok2, label %arityerr1
 arityerr1:
-  call void @rt_arity_error(i64 3, i64 %argc)
+  call void @rt_arity_error(i64 3, i64 %argc, ptr @.proc.1)
   unreachable
 argok2:
   %t2 = call i64 @rt_null_p(i64 %a2)
@@ -329,7 +412,7 @@ entry:
   %t21 = icmp eq i64 %argc, 2
   br i1 %t21, label %argok6, label %arityerr5
 arityerr5:
-  call void @rt_arity_error(i64 2, i64 %argc)
+  call void @rt_arity_error(i64 2, i64 %argc, ptr @.proc.3)
   unreachable
 argok6:
   %t22 = call i64 @rt_null_p(i64 %a1)
@@ -366,7 +449,7 @@ entry:
   %t42 = icmp eq i64 %argc, 2
   br i1 %t42, label %argok12, label %arityerr11
 arityerr11:
-  call void @rt_arity_error(i64 2, i64 %argc)
+  call void @rt_arity_error(i64 2, i64 %argc, ptr @.proc.5)
   unreachable
 argok12:
   %t43 = call i64 @rt_null_p(i64 %a1)
@@ -403,7 +486,7 @@ entry:
   %t63 = icmp eq i64 %argc, 2
   br i1 %t63, label %argok18, label %arityerr17
 arityerr17:
-  call void @rt_arity_error(i64 2, i64 %argc)
+  call void @rt_arity_error(i64 2, i64 %argc, ptr @.proc.7)
   unreachable
 argok18:
   %t64 = load i64, ptr @"scheme.base:zero?"
@@ -445,7 +528,7 @@ entry:
   %t88 = icmp eq i64 %argc, 3
   br i1 %t88, label %argok25, label %arityerr24
 arityerr24:
-  call void @rt_arity_error(i64 3, i64 %argc)
+  call void @rt_arity_error(i64 3, i64 %argc, ptr @.proc.9)
   unreachable
 argok25:
   %t89 = call i64 @rt_string_p(i64 %a1)
@@ -458,7 +541,7 @@ then26:
   ret i64 %t93
 else27:
   %t94 = call i64 @rt_symbol_to_string(i64 %a1)
-  %t95 = call i64 @rt_make_string(ptr @.str.lit.0, i64 2)
+  %t95 = call i64 @rt_make_string(ptr @.str.lit.10, i64 2)
   %t96 = call i64 @rt_car(i64 %a2)
   %t97 = call i64 @rt_string_append(i64 %t95, i64 %t96)
   %t98 = call i64 @rt_string_append(i64 %t94, i64 %t97)
@@ -474,7 +557,7 @@ entry:
   %t107 = icmp sge i64 %argc, 1
   br i1 %t107, label %argok29, label %arityerr28
 arityerr28:
-  call void @rt_arity_error(i64 1, i64 %argc)
+  call void @rt_arity_error(i64 1, i64 %argc, ptr @.proc.12)
   unreachable
 argok29:
   %t108 = call ptr @rt_alloc_words(i64 8)
@@ -495,7 +578,7 @@ argok29:
   %t116 = getelementptr i64, ptr %t108, i64 7
   store i64 %a7, ptr %t116
   %t117 = call i64 @rt_build_rest(i64 %argc, i64 1, i64 8, ptr %t108, ptr %overflow)
-  %t118 = call i64 @rt_intern(ptr @.str.sym.1)
+  %t118 = call i64 @rt_intern(ptr @.str.sym.13)
   %t119 = load i64, ptr @"emit.base:%raise-kinded"
   call void @rt_check_callable(i64 %t119)
   %t120 = and i64 %t119, -8
@@ -508,7 +591,7 @@ argok29:
 
 define fastcc i64 @"min-entry:$emit.base$ccode$c%read-error"(i64 %self, i64 %argc, i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6, i64 %a7, ptr %overflow) {
 entry:
-  %t125 = call i64 @rt_intern(ptr @.str.sym.1)
+  %t125 = call i64 @rt_intern(ptr @.str.sym.13)
   %t126 = load i64, ptr @"emit.base:%raise-kinded"
   call void @rt_check_callable(i64 %t126)
   %t127 = and i64 %t126, -8
@@ -524,7 +607,7 @@ entry:
   %t136 = icmp eq i64 %argc, 1
   br i1 %t136, label %argok31, label %arityerr30
 arityerr30:
-  call void @rt_arity_error(i64 1, i64 %argc)
+  call void @rt_arity_error(i64 1, i64 %argc, ptr null)
   unreachable
 argok31:
   call void @rt_check_callable(i64 %a0)
@@ -541,7 +624,7 @@ entry:
   %t142 = icmp eq i64 %argc, 2
   br i1 %t142, label %argok33, label %arityerr32
 arityerr32:
-  call void @rt_arity_error(i64 2, i64 %argc)
+  call void @rt_arity_error(i64 2, i64 %argc, ptr null)
   unreachable
 argok33:
   call void @rt_check_callable(i64 %a0)
@@ -558,7 +641,7 @@ entry:
   %t148 = icmp eq i64 %argc, 0
   br i1 %t148, label %argok35, label %arityerr34
 arityerr34:
-  call void @rt_arity_error(i64 0, i64 %argc)
+  call void @rt_arity_error(i64 0, i64 %argc, ptr null)
   unreachable
 argok35:
   %t149 = call ptr @rt_alloc_words(i64 1)
@@ -583,7 +666,7 @@ entry:
   %t162 = icmp eq i64 %argc, 2
   br i1 %t162, label %argok37, label %arityerr36
 arityerr36:
-  call void @rt_arity_error(i64 2, i64 %argc)
+  call void @rt_arity_error(i64 2, i64 %argc, ptr null)
   unreachable
 argok37:
   call void @rt_check_callable(i64 %a0)
@@ -600,7 +683,7 @@ entry:
   %t168 = icmp eq i64 %argc, 0
   br i1 %t168, label %argok39, label %arityerr38
 arityerr38:
-  call void @rt_arity_error(i64 0, i64 %argc)
+  call void @rt_arity_error(i64 0, i64 %argc, ptr null)
   unreachable
 argok39:
   %t169 = call ptr @rt_alloc_words(i64 1)
@@ -625,7 +708,7 @@ entry:
   %t182 = icmp eq i64 %argc, 3
   br i1 %t182, label %argok41, label %arityerr40
 arityerr40:
-  call void @rt_arity_error(i64 3, i64 %argc)
+  call void @rt_arity_error(i64 3, i64 %argc, ptr @.proc.15)
   unreachable
 argok41:
   %t183 = call ptr @rt_alloc_words(i64 1)
@@ -660,7 +743,7 @@ entry:
   %t206 = icmp eq i64 %argc, 0
   br i1 %t206, label %argok43, label %arityerr42
 arityerr42:
-  call void @rt_arity_error(i64 0, i64 %argc)
+  call void @rt_arity_error(i64 0, i64 %argc, ptr @.proc.17)
   unreachable
 argok43:
   %t207 = load i64, ptr @"emit.base:%ht-initial-buckets"
@@ -676,7 +759,7 @@ entry:
   %t216 = icmp eq i64 %argc, 0
   br i1 %t216, label %argok45, label %arityerr44
 arityerr44:
-  call void @rt_arity_error(i64 0, i64 %argc)
+  call void @rt_arity_error(i64 0, i64 %argc, ptr @.proc.19)
   unreachable
 argok45:
   %t217 = load i64, ptr @"emit.base:%ht-initial-buckets"
@@ -692,7 +775,7 @@ entry:
   %t226 = icmp eq i64 %argc, 1
   br i1 %t226, label %argok47, label %arityerr46
 arityerr46:
-  call void @rt_arity_error(i64 1, i64 %argc)
+  call void @rt_arity_error(i64 1, i64 %argc, ptr @.proc.21)
   unreachable
 argok47:
   %t227 = call i64 @rt_hash_table_p(i64 %a0)
@@ -704,7 +787,7 @@ entry:
   %t232 = icmp eq i64 %argc, 1
   br i1 %t232, label %argok49, label %arityerr48
 arityerr48:
-  call void @rt_arity_error(i64 1, i64 %argc)
+  call void @rt_arity_error(i64 1, i64 %argc, ptr @.proc.23)
   unreachable
 argok49:
   %t233 = call i64 @rt_hash_table_spine(i64 %a0)
@@ -717,7 +800,7 @@ entry:
   %t239 = icmp eq i64 %argc, 1
   br i1 %t239, label %argok51, label %arityerr50
 arityerr50:
-  call void @rt_arity_error(i64 1, i64 %argc)
+  call void @rt_arity_error(i64 1, i64 %argc, ptr @.proc.25)
   unreachable
 argok51:
   %t240 = call i64 @rt_hash_table_spine(i64 %a0)
@@ -730,7 +813,7 @@ entry:
   %t246 = icmp eq i64 %argc, 1
   br i1 %t246, label %argok53, label %arityerr52
 arityerr52:
-  call void @rt_arity_error(i64 1, i64 %argc)
+  call void @rt_arity_error(i64 1, i64 %argc, ptr @.proc.27)
   unreachable
 argok53:
   %t247 = call i64 @rt_hash_table_spine(i64 %a0)
@@ -743,7 +826,7 @@ entry:
   %t253 = icmp eq i64 %argc, 2
   br i1 %t253, label %argok55, label %arityerr54
 arityerr54:
-  call void @rt_arity_error(i64 2, i64 %argc)
+  call void @rt_arity_error(i64 2, i64 %argc, ptr @.proc.29)
   unreachable
 argok55:
   %t254 = call i64 @rt_hash_table_spine(i64 %a0)
@@ -756,7 +839,7 @@ entry:
   %t260 = icmp eq i64 %argc, 2
   br i1 %t260, label %argok57, label %arityerr56
 arityerr56:
-  call void @rt_arity_error(i64 2, i64 %argc)
+  call void @rt_arity_error(i64 2, i64 %argc, ptr @.proc.31)
   unreachable
 argok57:
   %t261 = call i64 @rt_hash_table_spine(i64 %a0)
@@ -769,7 +852,7 @@ entry:
   %t267 = icmp eq i64 %argc, 2
   br i1 %t267, label %argok59, label %arityerr58
 arityerr58:
-  call void @rt_arity_error(i64 2, i64 %argc)
+  call void @rt_arity_error(i64 2, i64 %argc, ptr @.proc.33)
   unreachable
 argok59:
   %t268 = load i64, ptr @"emit.base:%ht-identity?"
@@ -794,7 +877,7 @@ entry:
   %t281 = icmp eq i64 %argc, 3
   br i1 %t281, label %argok63, label %arityerr62
 arityerr62:
-  call void @rt_arity_error(i64 3, i64 %argc)
+  call void @rt_arity_error(i64 3, i64 %argc, ptr @.proc.35)
   unreachable
 argok63:
   %t282 = load i64, ptr @"emit.base:%ht-identity?"
@@ -819,7 +902,7 @@ entry:
   %t295 = icmp eq i64 %argc, 3
   br i1 %t295, label %argok67, label %arityerr66
 arityerr66:
-  call void @rt_arity_error(i64 3, i64 %argc)
+  call void @rt_arity_error(i64 3, i64 %argc, ptr @.proc.37)
   unreachable
 argok67:
   %t296 = load i64, ptr @"emit.base:%ht-hash"
@@ -838,7 +921,7 @@ entry:
   %t307 = icmp eq i64 %argc, 3
   br i1 %t307, label %argok69, label %arityerr68
 arityerr68:
-  call void @rt_arity_error(i64 3, i64 %argc)
+  call void @rt_arity_error(i64 3, i64 %argc, ptr @.proc.39)
   unreachable
 argok69:
   %t308 = call i64 @rt_null_p(i64 %a2)
@@ -878,7 +961,7 @@ entry:
   %t331 = icmp eq i64 %argc, 3
   br i1 %t331, label %argok75, label %arityerr74
 arityerr74:
-  call void @rt_arity_error(i64 3, i64 %argc)
+  call void @rt_arity_error(i64 3, i64 %argc, ptr @.proc.41)
   unreachable
 argok75:
   %t332 = call i64 @rt_null_p(i64 %a2)
@@ -920,7 +1003,7 @@ entry:
   %t357 = icmp eq i64 %argc, 3
   br i1 %t357, label %argok81, label %arityerr80
 arityerr80:
-  call void @rt_arity_error(i64 3, i64 %argc)
+  call void @rt_arity_error(i64 3, i64 %argc, ptr @.proc.43)
   unreachable
 argok81:
   %t358 = load i64, ptr @"emit.base:%ht-buckets"
@@ -960,7 +1043,7 @@ entry:
   %t384 = icmp eq i64 %argc, 2
   br i1 %t384, label %argok85, label %arityerr84
 arityerr84:
-  call void @rt_arity_error(i64 2, i64 %argc)
+  call void @rt_arity_error(i64 2, i64 %argc, ptr @.proc.45)
   unreachable
 argok85:
   %t385 = load i64, ptr @"emit.base:%ht-buckets"
@@ -999,7 +1082,7 @@ entry:
   %t410 = icmp eq i64 %argc, 2
   br i1 %t410, label %argok89, label %arityerr88
 arityerr88:
-  call void @rt_arity_error(i64 2, i64 %argc)
+  call void @rt_arity_error(i64 2, i64 %argc, ptr @.proc.47)
   unreachable
 argok89:
   %t411 = load i64, ptr @"emit.base:%ht-buckets"
@@ -1031,7 +1114,7 @@ then90:
   %t432 = call i64 @rt_cdr(i64 %t430)
   ret i64 %t432
 else91:
-  %t433 = call i64 @rt_make_string(ptr @.str.lit.2, i64 29)
+  %t433 = call i64 @rt_make_string(ptr @.str.lit.48, i64 29)
   %t434 = load i64, ptr @"scheme.base:error"
   %t435 = musttail call fastcc i64 @"scheme.base:code:error"(i64 %t434, i64 2, i64 %t433, i64 %a1, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t435
@@ -1042,7 +1125,7 @@ entry:
   %t440 = icmp eq i64 %argc, 3
   br i1 %t440, label %argok93, label %arityerr92
 arityerr92:
-  call void @rt_arity_error(i64 3, i64 %argc)
+  call void @rt_arity_error(i64 3, i64 %argc, ptr @.proc.50)
   unreachable
 argok93:
   %t441 = load i64, ptr @"emit.base:%ht-buckets"
@@ -1175,7 +1258,7 @@ entry:
   %t527 = icmp eq i64 %argc, 2
   br i1 %t527, label %argok111, label %arityerr110
 arityerr110:
-  call void @rt_arity_error(i64 2, i64 %argc)
+  call void @rt_arity_error(i64 2, i64 %argc, ptr @.proc.52)
   unreachable
 argok111:
   %t528 = load i64, ptr @"emit.base:%ht-buckets"
@@ -1250,7 +1333,7 @@ entry:
   %t580 = icmp eq i64 %argc, 1
   br i1 %t580, label %argok118, label %arityerr117
 arityerr117:
-  call void @rt_arity_error(i64 1, i64 %argc)
+  call void @rt_arity_error(i64 1, i64 %argc, ptr @.proc.54)
   unreachable
 argok118:
   %t581 = call i64 @rt_null_p(i64 %a0)
@@ -1297,7 +1380,7 @@ entry:
   %t612 = icmp eq i64 %argc, 1
   br i1 %t612, label %argok122, label %arityerr121
 arityerr121:
-  call void @rt_arity_error(i64 1, i64 %argc)
+  call void @rt_arity_error(i64 1, i64 %argc, ptr @.proc.56)
   unreachable
 argok122:
   %t613 = and i64 %self, -8
@@ -1376,7 +1459,7 @@ entry:
   %t660 = icmp eq i64 %argc, 1
   br i1 %t660, label %argok132, label %arityerr131
 arityerr131:
-  call void @rt_arity_error(i64 1, i64 %argc)
+  call void @rt_arity_error(i64 1, i64 %argc, ptr @.proc.58)
   unreachable
 argok132:
   %t661 = load i64, ptr @"emit.base:%ht-buckets"
@@ -1433,7 +1516,7 @@ entry:
   %t697 = icmp eq i64 %argc, 1
   br i1 %t697, label %argok137, label %arityerr136
 arityerr136:
-  call void @rt_arity_error(i64 1, i64 %argc)
+  call void @rt_arity_error(i64 1, i64 %argc, ptr @.proc.60)
   unreachable
 argok137:
   %t698 = load i64, ptr @"emit.base:%ht-count"
@@ -1451,7 +1534,7 @@ entry:
   %t708 = icmp eq i64 %argc, 2
   br i1 %t708, label %argok139, label %arityerr138
 arityerr138:
-  call void @rt_arity_error(i64 2, i64 %argc)
+  call void @rt_arity_error(i64 2, i64 %argc, ptr @.proc.62)
   unreachable
 argok139:
   %t709 = call i64 @rt_null_p(i64 %a0)
@@ -1482,7 +1565,7 @@ entry:
   %t728 = icmp eq i64 %argc, 2
   br i1 %t728, label %argok143, label %arityerr142
 arityerr142:
-  call void @rt_arity_error(i64 2, i64 %argc)
+  call void @rt_arity_error(i64 2, i64 %argc, ptr @.proc.64)
   unreachable
 argok143:
   %t729 = and i64 %self, -8
@@ -1543,7 +1626,7 @@ entry:
   %t762 = icmp eq i64 %argc, 1
   br i1 %t762, label %argok153, label %arityerr152
 arityerr152:
-  call void @rt_arity_error(i64 1, i64 %argc)
+  call void @rt_arity_error(i64 1, i64 %argc, ptr @.proc.66)
   unreachable
 argok153:
   %t763 = load i64, ptr @"emit.base:%ht-buckets"
@@ -1570,7 +1653,7 @@ entry:
   %t779 = icmp eq i64 %argc, 1
   br i1 %t779, label %argok155, label %arityerr154
 arityerr154:
-  call void @rt_arity_error(i64 1, i64 %argc)
+  call void @rt_arity_error(i64 1, i64 %argc, ptr null)
   unreachable
 argok155:
   %t780 = call i64 @rt_car(i64 %a0)
@@ -1582,7 +1665,7 @@ entry:
   %t781 = icmp eq i64 %argc, 1
   br i1 %t781, label %argok157, label %arityerr156
 arityerr156:
-  call void @rt_arity_error(i64 1, i64 %argc)
+  call void @rt_arity_error(i64 1, i64 %argc, ptr @.proc.68)
   unreachable
 argok157:
   %t782 = call ptr @rt_alloc_words(i64 1)
@@ -1606,7 +1689,7 @@ entry:
   %t797 = icmp eq i64 %argc, 1
   br i1 %t797, label %argok159, label %arityerr158
 arityerr158:
-  call void @rt_arity_error(i64 1, i64 %argc)
+  call void @rt_arity_error(i64 1, i64 %argc, ptr null)
   unreachable
 argok159:
   %t798 = call i64 @rt_cdr(i64 %a0)
@@ -1618,7 +1701,7 @@ entry:
   %t799 = icmp eq i64 %argc, 1
   br i1 %t799, label %argok161, label %arityerr160
 arityerr160:
-  call void @rt_arity_error(i64 1, i64 %argc)
+  call void @rt_arity_error(i64 1, i64 %argc, ptr @.proc.70)
   unreachable
 argok161:
   %t800 = call ptr @rt_alloc_words(i64 1)
@@ -1642,20 +1725,20 @@ entry:
   %t815 = icmp eq i64 %argc, 3
   br i1 %t815, label %argok163, label %arityerr162
 arityerr162:
-  call void @rt_arity_error(i64 3, i64 %argc)
+  call void @rt_arity_error(i64 3, i64 %argc, ptr @.proc.72)
   unreachable
 argok163:
   %t816 = call i64 @rt_car(i64 %a2)
   %t817 = call i64 @rt_cdr(i64 %a2)
   %t818 = load i64, ptr @"emit.internal:rd-fail-pos"
   %t819 = call fastcc i64 @"emit.internal:code:rd-fail-pos"(i64 %t818, i64 1, i64 %t817, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
-  %t820 = call i64 @rt_intern(ptr @.str.sym.3)
+  %t820 = call i64 @rt_intern(ptr @.str.sym.73)
   %t821 = call i64 @rt_eq_p(i64 %t816, i64 %t820)
   %t822 = icmp ne i64 %t821, 1
   br i1 %t822, label %then164, label %else165
 then164:
-  %t823 = call i64 @rt_intern(ptr @.str.sym.1)
-  %t824 = call i64 @rt_make_string(ptr @.str.lit.4, i64 45)
+  %t823 = call i64 @rt_intern(ptr @.str.sym.13)
+  %t824 = call i64 @rt_make_string(ptr @.str.lit.74, i64 45)
   %t825 = load i64, ptr @"emit.base:%read-error"
   call void @rt_check_callable(i64 %t825)
   %t826 = and i64 %t825, -8
@@ -1665,13 +1748,13 @@ then164:
   %t830 = musttail call fastcc i64 %t829(i64 %t825, i64 3, i64 %t823, i64 %t824, i64 %t819, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t830
 else165:
-  %t831 = call i64 @rt_intern(ptr @.str.sym.5)
+  %t831 = call i64 @rt_intern(ptr @.str.sym.75)
   %t832 = call i64 @rt_eq_p(i64 %t816, i64 %t831)
   %t833 = icmp ne i64 %t832, 1
   br i1 %t833, label %then166, label %else167
 then166:
-  %t834 = call i64 @rt_intern(ptr @.str.sym.1)
-  %t835 = call i64 @rt_make_string(ptr @.str.lit.6, i64 41)
+  %t834 = call i64 @rt_intern(ptr @.str.sym.13)
+  %t835 = call i64 @rt_make_string(ptr @.str.lit.76, i64 41)
   %t836 = load i64, ptr @"emit.base:%read-error"
   call void @rt_check_callable(i64 %t836)
   %t837 = and i64 %t836, -8
@@ -1681,13 +1764,13 @@ then166:
   %t841 = musttail call fastcc i64 %t840(i64 %t836, i64 3, i64 %t834, i64 %t835, i64 %t819, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t841
 else167:
-  %t842 = call i64 @rt_intern(ptr @.str.sym.7)
+  %t842 = call i64 @rt_intern(ptr @.str.sym.77)
   %t843 = call i64 @rt_eq_p(i64 %t816, i64 %t842)
   %t844 = icmp ne i64 %t843, 1
   br i1 %t844, label %then168, label %else169
 then168:
-  %t845 = call i64 @rt_intern(ptr @.str.sym.1)
-  %t846 = call i64 @rt_make_string(ptr @.str.lit.8, i64 13)
+  %t845 = call i64 @rt_intern(ptr @.str.sym.13)
+  %t846 = call i64 @rt_make_string(ptr @.str.lit.78, i64 13)
   %t847 = call i64 @rt_string_ref(i64 %a0, i64 %t819)
   %t848 = call i64 @rt_char_to_integer(i64 %t847)
   %t849 = or i64 %t848, 728
@@ -1706,7 +1789,7 @@ fixmerge172:
   %t856 = icmp ne i64 %t855, 1
   br i1 %t856, label %then173, label %else174
 then173:
-  %t857 = call i64 @rt_make_string(ptr @.str.lit.9, i64 6)
+  %t857 = call i64 @rt_make_string(ptr @.str.lit.79, i64 6)
   br label %merge175
 else174:
   %t858 = or i64 %t848, 280
@@ -1797,7 +1880,7 @@ merge181:
   %t901 = icmp ne i64 %t900, 1
   br i1 %t901, label %then197, label %else198
 then197:
-  %t902 = call i64 @rt_make_string(ptr @.str.lit.10, i64 15)
+  %t902 = call i64 @rt_make_string(ptr @.str.lit.80, i64 15)
   br label %merge199
 else198:
   %t903 = or i64 %t848, 280
@@ -1816,10 +1899,10 @@ fixmerge202:
   %t910 = icmp ne i64 %t909, 1
   br i1 %t910, label %then203, label %else204
 then203:
-  %t911 = call i64 @rt_make_string(ptr @.str.lit.11, i64 9)
+  %t911 = call i64 @rt_make_string(ptr @.str.lit.81, i64 9)
   br label %merge205
 else204:
-  %t912 = call i64 @rt_make_string(ptr @.str.lit.12, i64 6)
+  %t912 = call i64 @rt_make_string(ptr @.str.lit.82, i64 6)
   br label %merge205
 merge205:
   %t913 = phi i64 [ %t911, %then203 ], [ %t912, %else204 ]
@@ -1830,7 +1913,7 @@ merge199:
 merge175:
   %t915 = phi i64 [ %t857, %then173 ], [ %t914, %merge199 ]
   %t916 = call i64 @rt_string_append(i64 %t846, i64 %t915)
-  %t917 = call i64 @rt_make_string(ptr @.str.lit.13, i64 16)
+  %t917 = call i64 @rt_make_string(ptr @.str.lit.83, i64 16)
   %t918 = call i64 @rt_string_append(i64 %t916, i64 %t917)
   %t919 = load i64, ptr @"emit.base:%read-error"
   call void @rt_check_callable(i64 %t919)
@@ -1841,13 +1924,13 @@ merge175:
   %t924 = musttail call fastcc i64 %t923(i64 %t919, i64 3, i64 %t845, i64 %t918, i64 %t819, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t924
 else169:
-  %t925 = call i64 @rt_intern(ptr @.str.sym.14)
+  %t925 = call i64 @rt_intern(ptr @.str.sym.84)
   %t926 = call i64 @rt_eq_p(i64 %t816, i64 %t925)
   %t927 = icmp ne i64 %t926, 1
   br i1 %t927, label %then206, label %else207
 then206:
-  %t928 = call i64 @rt_intern(ptr @.str.sym.1)
-  %t929 = call i64 @rt_make_string(ptr @.str.lit.15, i64 37)
+  %t928 = call i64 @rt_intern(ptr @.str.sym.13)
+  %t929 = call i64 @rt_make_string(ptr @.str.lit.85, i64 37)
   %t930 = load i64, ptr @"emit.base:%read-error"
   call void @rt_check_callable(i64 %t930)
   %t931 = and i64 %t930, -8
@@ -1857,13 +1940,13 @@ then206:
   %t935 = musttail call fastcc i64 %t934(i64 %t930, i64 3, i64 %t928, i64 %t929, i64 %t819, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t935
 else207:
-  %t936 = call i64 @rt_intern(ptr @.str.sym.16)
+  %t936 = call i64 @rt_intern(ptr @.str.sym.86)
   %t937 = call i64 @rt_eq_p(i64 %t816, i64 %t936)
   %t938 = icmp ne i64 %t937, 1
   br i1 %t938, label %then208, label %else209
 then208:
-  %t939 = call i64 @rt_intern(ptr @.str.sym.1)
-  %t940 = call i64 @rt_make_string(ptr @.str.lit.17, i64 22)
+  %t939 = call i64 @rt_intern(ptr @.str.sym.13)
+  %t940 = call i64 @rt_make_string(ptr @.str.lit.87, i64 22)
   %t941 = load i64, ptr @"emit.internal:rd-token-at"
   %t942 = call fastcc i64 @"emit.internal:code:rd-token-at"(i64 %t941, i64 3, i64 %a0, i64 %a1, i64 %t819, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   %t943 = load i64, ptr @"emit.base:%read-error"
@@ -1875,13 +1958,13 @@ then208:
   %t948 = musttail call fastcc i64 %t947(i64 %t943, i64 3, i64 %t939, i64 %t940, i64 %t942, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t948
 else209:
-  %t949 = call i64 @rt_intern(ptr @.str.sym.18)
+  %t949 = call i64 @rt_intern(ptr @.str.sym.88)
   %t950 = call i64 @rt_eq_p(i64 %t816, i64 %t949)
   %t951 = icmp ne i64 %t950, 1
   br i1 %t951, label %then210, label %else211
 then210:
-  %t952 = call i64 @rt_intern(ptr @.str.sym.1)
-  %t953 = call i64 @rt_make_string(ptr @.str.lit.19, i64 44)
+  %t952 = call i64 @rt_intern(ptr @.str.sym.13)
+  %t953 = call i64 @rt_make_string(ptr @.str.lit.89, i64 44)
   %t954 = load i64, ptr @"emit.internal:rd-token-at"
   %t955 = call fastcc i64 @"emit.internal:code:rd-token-at"(i64 %t954, i64 3, i64 %a0, i64 %a1, i64 %t819, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   %t956 = load i64, ptr @"emit.base:%read-error"
@@ -1893,13 +1976,13 @@ then210:
   %t961 = musttail call fastcc i64 %t960(i64 %t956, i64 3, i64 %t952, i64 %t953, i64 %t955, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t961
 else211:
-  %t962 = call i64 @rt_intern(ptr @.str.sym.20)
+  %t962 = call i64 @rt_intern(ptr @.str.sym.90)
   %t963 = call i64 @rt_eq_p(i64 %t816, i64 %t962)
   %t964 = icmp ne i64 %t963, 1
   br i1 %t964, label %then212, label %else213
 then212:
-  %t965 = call i64 @rt_intern(ptr @.str.sym.1)
-  %t966 = call i64 @rt_make_string(ptr @.str.lit.21, i64 21)
+  %t965 = call i64 @rt_intern(ptr @.str.sym.13)
+  %t966 = call i64 @rt_make_string(ptr @.str.lit.91, i64 21)
   %t967 = load i64, ptr @"emit.internal:rd-token-at"
   %t968 = call fastcc i64 @"emit.internal:code:rd-token-at"(i64 %t967, i64 3, i64 %a0, i64 %a1, i64 %t819, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   %t969 = load i64, ptr @"emit.base:%read-error"
@@ -1911,13 +1994,13 @@ then212:
   %t974 = musttail call fastcc i64 %t973(i64 %t969, i64 3, i64 %t965, i64 %t966, i64 %t968, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t974
 else213:
-  %t975 = call i64 @rt_intern(ptr @.str.sym.22)
+  %t975 = call i64 @rt_intern(ptr @.str.sym.92)
   %t976 = call i64 @rt_eq_p(i64 %t816, i64 %t975)
   %t977 = icmp ne i64 %t976, 1
   br i1 %t977, label %then214, label %else215
 then214:
-  %t978 = call i64 @rt_intern(ptr @.str.sym.1)
-  %t979 = call i64 @rt_make_string(ptr @.str.lit.23, i64 47)
+  %t978 = call i64 @rt_intern(ptr @.str.sym.13)
+  %t979 = call i64 @rt_make_string(ptr @.str.lit.93, i64 47)
   %t980 = load i64, ptr @"emit.internal:rd-token-at"
   %t981 = call fastcc i64 @"emit.internal:code:rd-token-at"(i64 %t980, i64 3, i64 %a0, i64 %a1, i64 %t819, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   %t982 = load i64, ptr @"emit.base:%read-error"
@@ -1929,13 +2012,13 @@ then214:
   %t987 = musttail call fastcc i64 %t986(i64 %t982, i64 3, i64 %t978, i64 %t979, i64 %t981, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t987
 else215:
-  %t988 = call i64 @rt_intern(ptr @.str.sym.24)
+  %t988 = call i64 @rt_intern(ptr @.str.sym.94)
   %t989 = call i64 @rt_eq_p(i64 %t816, i64 %t988)
   %t990 = icmp ne i64 %t989, 1
   br i1 %t990, label %then216, label %else217
 then216:
-  %t991 = call i64 @rt_intern(ptr @.str.sym.1)
-  %t992 = call i64 @rt_make_string(ptr @.str.lit.25, i64 55)
+  %t991 = call i64 @rt_intern(ptr @.str.sym.13)
+  %t992 = call i64 @rt_make_string(ptr @.str.lit.95, i64 55)
   %t993 = load i64, ptr @"emit.internal:rd-token-at"
   %t994 = call fastcc i64 @"emit.internal:code:rd-token-at"(i64 %t993, i64 3, i64 %a0, i64 %a1, i64 %t819, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   %t995 = load i64, ptr @"emit.base:%read-error"
@@ -1947,13 +2030,13 @@ then216:
   %t1000 = musttail call fastcc i64 %t999(i64 %t995, i64 3, i64 %t991, i64 %t992, i64 %t994, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t1000
 else217:
-  %t1001 = call i64 @rt_intern(ptr @.str.sym.26)
+  %t1001 = call i64 @rt_intern(ptr @.str.sym.96)
   %t1002 = call i64 @rt_eq_p(i64 %t816, i64 %t1001)
   %t1003 = icmp ne i64 %t1002, 1
   br i1 %t1003, label %then218, label %else219
 then218:
-  %t1004 = call i64 @rt_intern(ptr @.str.sym.1)
-  %t1005 = call i64 @rt_make_string(ptr @.str.lit.27, i64 21)
+  %t1004 = call i64 @rt_intern(ptr @.str.sym.13)
+  %t1005 = call i64 @rt_make_string(ptr @.str.lit.97, i64 21)
   %t1006 = load i64, ptr @"emit.internal:rd-token-at"
   %t1007 = call fastcc i64 @"emit.internal:code:rd-token-at"(i64 %t1006, i64 3, i64 %a0, i64 %a1, i64 %t819, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   %t1008 = load i64, ptr @"emit.base:%read-error"
@@ -1965,13 +2048,13 @@ then218:
   %t1013 = musttail call fastcc i64 %t1012(i64 %t1008, i64 3, i64 %t1004, i64 %t1005, i64 %t1007, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t1013
 else219:
-  %t1014 = call i64 @rt_intern(ptr @.str.sym.28)
+  %t1014 = call i64 @rt_intern(ptr @.str.sym.98)
   %t1015 = call i64 @rt_eq_p(i64 %t816, i64 %t1014)
   %t1016 = icmp ne i64 %t1015, 1
   br i1 %t1016, label %then220, label %else221
 then220:
-  %t1017 = call i64 @rt_intern(ptr @.str.sym.1)
-  %t1018 = call i64 @rt_make_string(ptr @.str.lit.29, i64 49)
+  %t1017 = call i64 @rt_intern(ptr @.str.sym.13)
+  %t1018 = call i64 @rt_make_string(ptr @.str.lit.99, i64 49)
   %t1019 = load i64, ptr @"emit.base:%read-error"
   call void @rt_check_callable(i64 %t1019)
   %t1020 = and i64 %t1019, -8
@@ -1981,13 +2064,13 @@ then220:
   %t1024 = musttail call fastcc i64 %t1023(i64 %t1019, i64 3, i64 %t1017, i64 %t1018, i64 %t819, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t1024
 else221:
-  %t1025 = call i64 @rt_intern(ptr @.str.sym.30)
+  %t1025 = call i64 @rt_intern(ptr @.str.sym.100)
   %t1026 = call i64 @rt_eq_p(i64 %t816, i64 %t1025)
   %t1027 = icmp ne i64 %t1026, 1
   br i1 %t1027, label %then222, label %else223
 then222:
-  %t1028 = call i64 @rt_intern(ptr @.str.sym.1)
-  %t1029 = call i64 @rt_make_string(ptr @.str.lit.31, i64 23)
+  %t1028 = call i64 @rt_intern(ptr @.str.sym.13)
+  %t1029 = call i64 @rt_make_string(ptr @.str.lit.101, i64 23)
   %t1030 = load i64, ptr @"emit.base:%read-error"
   call void @rt_check_callable(i64 %t1030)
   %t1031 = and i64 %t1030, -8
@@ -1997,14 +2080,14 @@ then222:
   %t1035 = musttail call fastcc i64 %t1034(i64 %t1030, i64 3, i64 %t1028, i64 %t1029, i64 %t819, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t1035
 else223:
-  %t1036 = call i64 @rt_intern(ptr @.str.sym.32)
+  %t1036 = call i64 @rt_intern(ptr @.str.sym.102)
   %t1037 = call i64 @rt_eq_p(i64 %t816, i64 %t1036)
   %t1038 = icmp ne i64 %t1037, 1
   br i1 %t1038, label %then224, label %else225
 then224:
-  %t1039 = call i64 @rt_intern(ptr @.str.sym.1)
-  %t1040 = call i64 @rt_make_string(ptr @.str.lit.33, i64 56)
-  %t1041 = call i64 @rt_make_string(ptr @.str.lit.34, i64 38)
+  %t1039 = call i64 @rt_intern(ptr @.str.sym.13)
+  %t1040 = call i64 @rt_make_string(ptr @.str.lit.103, i64 56)
+  %t1041 = call i64 @rt_make_string(ptr @.str.lit.104, i64 38)
   %t1042 = call i64 @rt_string_append(i64 %t1040, i64 %t1041)
   %t1043 = load i64, ptr @"emit.internal:rd-token-at"
   %t1044 = call fastcc i64 @"emit.internal:code:rd-token-at"(i64 %t1043, i64 3, i64 %a0, i64 %a1, i64 %t819, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
@@ -2017,8 +2100,8 @@ then224:
   %t1050 = musttail call fastcc i64 %t1049(i64 %t1045, i64 3, i64 %t1039, i64 %t1042, i64 %t1044, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   ret i64 %t1050
 else225:
-  %t1051 = call i64 @rt_intern(ptr @.str.sym.1)
-  %t1052 = call i64 @rt_make_string(ptr @.str.lit.35, i64 19)
+  %t1051 = call i64 @rt_intern(ptr @.str.sym.13)
+  %t1052 = call i64 @rt_make_string(ptr @.str.lit.105, i64 19)
   %t1053 = load i64, ptr @"emit.internal:rd-token-at"
   %t1054 = call fastcc i64 @"emit.internal:code:rd-token-at"(i64 %t1053, i64 3, i64 %a0, i64 %a1, i64 %t819, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   %t1055 = load i64, ptr @"emit.base:%read-error"
@@ -2036,7 +2119,7 @@ entry:
   %t1065 = icmp eq i64 %argc, 1
   br i1 %t1065, label %argok227, label %arityerr226
 arityerr226:
-  call void @rt_arity_error(i64 1, i64 %argc)
+  call void @rt_arity_error(i64 1, i64 %argc, ptr @.proc.107)
   unreachable
 argok227:
   %t1066 = call i64 @rt_string_length(i64 %a0)
@@ -2072,7 +2155,7 @@ entry:
   %t1090 = icmp eq i64 %argc, 1
   br i1 %t1090, label %argok231, label %arityerr230
 arityerr230:
-  call void @rt_arity_error(i64 1, i64 %argc)
+  call void @rt_arity_error(i64 1, i64 %argc, ptr @.proc.109)
   unreachable
 argok231:
   %t1091 = load i64, ptr @"emit.base:rd-all"
@@ -2090,7 +2173,7 @@ entry:
   %t1101 = icmp eq i64 %argc, 1
   br i1 %t1101, label %argok233, label %arityerr232
 arityerr232:
-  call void @rt_arity_error(i64 1, i64 %argc)
+  call void @rt_arity_error(i64 1, i64 %argc, ptr @.proc.111)
   unreachable
 argok233:
   %t1102 = load i64, ptr @"emit.base:rd-all"
@@ -2108,7 +2191,7 @@ entry:
   %t1112 = icmp eq i64 %argc, 2
   br i1 %t1112, label %argok235, label %arityerr234
 arityerr234:
-  call void @rt_arity_error(i64 2, i64 %argc)
+  call void @rt_arity_error(i64 2, i64 %argc, ptr @.proc.113)
   unreachable
 argok235:
   %t1113 = load i64, ptr @"emit.internal:rd-fail?"
@@ -2124,7 +2207,7 @@ then236:
   %t1121 = inttoptr i64 %t1120 to ptr
   %t1122 = getelementptr i64, ptr %t1121, i64 2
   %t1123 = load i64, ptr %t1122
-  %t1124 = call i64 @rt_intern(ptr @.str.sym.3)
+  %t1124 = call i64 @rt_intern(ptr @.str.sym.73)
   %t1125 = call i64 @rt_cons(i64 %t1124, i64 %a0)
   %t1126 = load i64, ptr @"emit.base:rd-report"
   call void @rt_check_callable(i64 %t1126)
@@ -2226,7 +2309,7 @@ entry:
   %t1200 = icmp eq i64 %argc, 2
   br i1 %t1200, label %argok246, label %arityerr245
 arityerr245:
-  call void @rt_arity_error(i64 2, i64 %argc)
+  call void @rt_arity_error(i64 2, i64 %argc, ptr @.proc.115)
   unreachable
 argok246:
   %t1201 = call i64 @rt_string_length(i64 %a0)
@@ -2255,7 +2338,7 @@ entry:
   %t1218 = icmp eq i64 %argc, 1
   br i1 %t1218, label %argok248, label %arityerr247
 arityerr247:
-  call void @rt_arity_error(i64 1, i64 %argc)
+  call void @rt_arity_error(i64 1, i64 %argc, ptr @.proc.117)
   unreachable
 argok248:
   %t1219 = call i64 @rt_record_ref(i64 %a0, i64 40)

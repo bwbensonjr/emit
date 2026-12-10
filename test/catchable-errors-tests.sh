@@ -128,7 +128,7 @@ check "the caught arity object is an error object with the arity message" \
   '(begin (define (f a b) a)
           (guard (e (#t (list (error-object? e) (error-object-message e))))
             (apply f (list 1))))' \
-  '(#t "arity error: expected 2 argument(s), got 1")'
+  '(#t "f: arity error: expected 2 argument(s), got 1")'
 # ...and with NO handler the report and the exit status are exactly as before
 aborts "an uncaught arity error still reports and aborts" \
   '(begin (define (f a b) a) (apply f (list 1)))' \

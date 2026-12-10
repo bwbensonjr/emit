@@ -20,6 +20,284 @@
 ;; program the compiler compiles, including the compiler's own source).
 (define (read-forms-from-string str) (read-all-from-string str))
 
+;; --- top-level form lines (change: add-static-error-context, design D3) -------
+;; The 1-based line on which each top-level datum of STR begins, in source order.  This
+;; is a SCANNER, not a reader: it finds datum boundaries -- brackets, strings, |...|
+;; symbols, character literals, datum labels, and the four kinds of atmosphere (white
+;; space, `;` and `#|...|#` comments, `#;` datum comments, `#!` directives) -- and
+;; builds nothing.  It lives here rather than beside `rd-all` because the compiler may
+;; only call a prelude name the previous bootstrap already exports; a new reader entry
+;; point would need a staged two-pass regen.
+;;
+;; It is used only BESIDE the real reader: `forms-with-lines` trusts its answer only when
+;; it found exactly as many data as `read-all-from-string` returned, and otherwise
+;; records no locations at all.  So a construct this scanner misjudges costs a missing
+;; context line, never a wrong one.
+(define (tfl-ws? k) (or (= k 32) (= k 9) (= k 10) (= k 13) (= k 12) (= k 11)))
+(define (tfl-delim? k) ; ws ( ) [ ] " ;
+  (or (tfl-ws? k) (= k 40) (= k 41) (= k 91) (= k 93) (= k 34) (= k 59)))
+(define (tfl-code s i) (char->integer (string-ref s i)))
+(define (tfl-at? s n i k) (and (< i n) (= (tfl-code s i) k)))
+
+;; index just past the end of the `#|` comment whose body starts at I (depth 1)
+(define (tfl-skip-block s n i depth)
+  (cond
+    [(>= i n) n]
+    [(and (tfl-at? s n i 124) (tfl-at? s n (+ i 1) 35))
+      (if (= depth 1) (+ i 2) (tfl-skip-block s n (+ i 2) (- depth 1)))]
+    [(and (tfl-at? s n i 35) (tfl-at? s n (+ i 1) 124))
+      (tfl-skip-block s n (+ i 2) (+ depth 1))]
+    [else (tfl-skip-block s n (+ i 1) depth)]))
+
+;; index just past a delimited token body: a string ("...") or |symbol| closed by
+;; CLOSE, honoring backslash escapes
+(define (tfl-skip-quoted s n i close)
+  (cond
+    [(>= i n) n]
+    [(= (tfl-code s i) 92) (tfl-skip-quoted s n (+ i 2) close)]
+    [(= (tfl-code s i) close) (+ i 1)]
+    [else (tfl-skip-quoted s n (+ i 1) close)]))
+
+;; index of the first character at or after I that ends an atom
+(define (tfl-skip-atom s n i)
+  (if (or (>= i n) (tfl-delim? (tfl-code s i))) i (tfl-skip-atom s n (+ i 1))))
+
+;; index of the next datum's first character at or after I, or N
+(define (tfl-skip-atmosphere s n i)
+  (if
+    (>= i n)
+    n
+    (let ([k (tfl-code s i)])
+      (cond
+        [(tfl-ws? k) (tfl-skip-atmosphere s n (+ i 1))]
+        [(= k 59) (let line ([j i])
+                    (if (or (>= j n) (= (tfl-code s j) 10))
+                        (tfl-skip-atmosphere s n j)
+                        (line (+ j 1))))]
+        [(and (= k 35) (tfl-at? s n (+ i 1) 124))
+          (tfl-skip-atmosphere s n (tfl-skip-block s n (+ i 2) 1))]
+        [(and (= k 35) (tfl-at? s n (+ i 1) 59)) ; #; comments out the next datum
+          (tfl-skip-atmosphere s
+                               n
+                               (tfl-skip-datum s n (tfl-skip-atmosphere s n (+ i 2))))]
+        [(and (= k 35) (tfl-at? s n (+ i 1) 33)) ; #!fold-case and friends
+          (tfl-skip-atmosphere s n (tfl-skip-atom s n (+ i 2)))]
+        [else i]))))
+
+;; index just past the elements of a list whose opening bracket preceded I
+(define (tfl-skip-elements s n i)
+  (let ([j (tfl-skip-atmosphere s n i)])
+    (cond
+      [(>= j n) n]
+      [(or (= (tfl-code s j) 41) (= (tfl-code s j) 93)) (+ j 1)]
+      [else (tfl-skip-elements s n (tfl-skip-datum s n j))])))
+
+;; index just past the datum beginning at I (I is at a non-atmosphere character)
+(define (tfl-skip-datum s n i)
+  (if
+    (>= i n)
+    n
+    (let ([k (tfl-code s i)])
+      (cond
+        [(or (= k 40) (= k 91)) (tfl-skip-elements s n (+ i 1))]
+        [(= k 34) (tfl-skip-quoted s n (+ i 1) 34)]
+        [(= k 124) (tfl-skip-atom s n (tfl-skip-quoted s n (+ i 1) 124))]
+        [(or (= k 39) (= k 96)) (tfl-skip-datum s n (tfl-skip-atmosphere s n (+ i 1)))]
+        [(= k 44) (let ([j (if (tfl-at? s n (+ i 1) 64) (+ i 2) (+ i 1))]) ; , or ,@
+                    (tfl-skip-datum s n (tfl-skip-atmosphere s n j)))]
+        [(= k 35) (tfl-skip-hash s n i)]
+        [else (tfl-skip-atom s n i)]))))
+
+;; a datum beginning with # at I: vector, bytevector, character, datum label, or atom
+(define (tfl-skip-hash s n i)
+  (cond
+    [(tfl-at? s n (+ i 1) 40) (tfl-skip-elements s n (+ i 2))] ; #(
+    [(tfl-at? s n (+ i 1) 92)
+      (tfl-skip-atom s n (min n (+ i 3)))] ; #\x -- one char, then more
+    [(and (tfl-at? s n (+ i 1) 117) (tfl-at? s n (+ i 2) 56) (tfl-at? s n (+ i 3) 40))
+      (tfl-skip-elements s n (+ i 4))] ; #u8(
+    [else (let digits ([j (+ i 1)])
+            (cond
+              [(and (< j n) (let ([d (tfl-code s j)]) (and (> d 47) (< d 58))))
+                (digits (+ j 1))]
+              [(and (> j (+ i 1)) (tfl-at? s n j 61)) ; #N= labels the next datum
+                (tfl-skip-datum s n (tfl-skip-atmosphere s n (+ j 1)))]
+              [else (tfl-skip-atom s n (+ i 1))]))]))
+
+;; -> the index of every top-level datum's first character in S
+(define (toplevel-form-starts s)
+  (let ([n (string-length s)])
+    (let scan ([i (tfl-skip-atmosphere s n 0)] [acc '()])
+      (if (>= i n)
+          (reverse acc)
+          (scan (tfl-skip-atmosphere s n (tfl-skip-datum s n i)) (cons i acc))))))
+
+;; -> the index of each element's first character in the list whose opening bracket is
+;; at I, or #f when I is not at a list
+(define (list-element-starts s i)
+  (let ([n (string-length s)])
+    (and (< i n)
+         (or (= (tfl-code s i) 40) (= (tfl-code s i) 91))
+         (let scan ([j (tfl-skip-atmosphere s n (+ i 1))] [acc '()])
+           (cond
+             [(>= j n) (reverse acc)]
+             [(or (= (tfl-code s j) 41) (= (tfl-code s j) 93)) (reverse acc)]
+             [else (scan (tfl-skip-atmosphere s n (tfl-skip-datum s n j))
+                         (cons j acc))])))))
+
+;; -> the 1-based line of each index in IDXS, which must be in ascending order
+(define (index-lines s idxs)
+  (let loop ([idxs idxs] [j 0] [line 1] [acc '()])
+    (cond
+      [(null? idxs) (reverse acc)]
+      [(< j (car idxs))
+        (loop idxs (+ j 1) (if (= (tfl-code s j) 10) (+ line 1) line) acc)]
+      [else (loop (cdr idxs) j line (cons line acc))])))
+
+;; -> the starting line of every top-level datum in S
+(define (toplevel-form-lines s) (index-lines s (toplevel-form-starts s)))
+
+;; FORMS read from S, paired with their starting lines: a list of (line . form), or #f
+;; when the scanner and the reader disagree on how many forms there are.
+(define (forms-with-lines s forms)
+  (let ([lines (toplevel-form-lines s)])
+    (and (= (length lines) (length forms)) (map cons lines forms))))
+
+;; The file a unit's own source came from, as a diagnostic should name it: the host's
+;; source home, `<stdin>` for source read from standard input, or #f when the host
+;; installed none (the compiler's own self-compile, the baked libraries).
+(define (source-location-file)
+  (let ([home (*source-home-reader*)])
+    (cond [(not home) #f] [(string=? home "") "<stdin>"] [else home])))
+
+;; The marker that records which top-level form is running (design D3).
+(define (form-location-marker file line) (list (quote %form-location) file line))
+(define (form-location-marker? f) (and (pair? f) (eq? (car f) (quote %form-location))))
+(define (unlocated-form? f) ; declarations, not code that runs
+  (and (pair? f) (memq (car f) (quote (import define-library))) #t))
+
+;; FORMS, read from TEXT, with a marker before each top-level form that runs.  Unchanged
+;; when the source has no file or the scanner disagrees with the reader.
+(define (locate-program-forms text forms)
+  (let* ([file (source-location-file)]
+         [located (and file (forms-with-lines text forms))])
+    (if (not located)
+        forms
+        (let loop ([ps located] [acc (quote ())])
+          (if (null? ps)
+              (reverse acc)
+              (loop (cdr ps)
+                    (if (unlocated-form? (cdar ps))
+                        (cons (cdar ps) acc)
+                        (cons (cdar ps)
+                              (cons (form-location-marker file (caar ps)) acc)))))))))
+
+;; A lone `define-library` FORM read from TEXT, with a marker before each form of each of
+;; its `(begin ...)` declarations, so a library's procedures know their lines and its
+;; initializing forms record themselves as they run (design D3).  Declarations are
+;; matched to their source positions one for one; any disagreement -- a reader directive
+;; the scanner reads differently, more than one datum in TEXT -- leaves FORM unchanged.
+;;
+;; The file is named from the LIBRARY NAME, `(aoc grid)` -> "aoc/grid.sld": the source's
+;; path relative to a conventional library root (design D4).  The path the host resolved
+;; is not used, because it depends on how the root was spelled -- and on which host --
+;; while this name is the same on both compilers, on every machine, and in every cached
+;; artifact.  The standard library's partition members record nothing: they are generated
+;; from the prelude, whose positions they do not keep.
+(define (library-location-file name)
+  (let loop ([parts (cdr name)] [acc (library-name-component->string (car name))])
+    (if (null? parts)
+        (string-append acc ".sld")
+        (loop (cdr parts)
+              (string-append acc "/" (library-name-component->string (car parts)))))))
+
+(define (locate-library-form text form)
+  (let ([file (and (pair? form)
+                   (eq? (car form) (quote define-library))
+                   (pair? (cdr form))
+                   (library-name-datum? (cadr form))
+                   (not (assoc (cadr form) *prelude-libraries*)) ; the standard library
+                   (library-location-file (cadr form)))]
+        [starts (toplevel-form-starts text)])
+    (if (not (and file (pair? starts) (null? (cdr starts))))
+        form
+        (let ([decl-starts (list-element-starts text (car starts))])
+          (if
+            (not (and decl-starts (list? form) (= (length decl-starts) (length form))))
+            form
+            (map (lambda (decl at) (locate-library-begin text file decl at))
+                 form
+                 decl-starts))))))
+
+(define (locate-library-begin text file decl at)
+  (if (not (and (pair? decl) (eq? (car decl) (quote begin)) (list? decl)))
+      decl
+      (let ([elts (list-element-starts text at)])
+        (if
+          (not (and elts (= (length elts) (length decl))))
+          decl
+          (cons
+            (quote begin)
+            (let loop ([fs (cdr decl)] [lines (index-lines text (cdr elts))] [acc '()])
+              (if (null? fs)
+                  (reverse acc)
+                  (loop (cdr fs)
+                        (cdr lines)
+                        (cons (car fs)
+                              (cons (form-location-marker file (car lines))
+                                    acc))))))))))
+
+;; name -> (file line) for the procedures in already-expanded FORMS, taking each one's
+;; location from the marker before its top-level form.  A batch program is lowered as one
+;; letrec, and simplify may inline a procedure into another, so by the time lowering runs
+;; neither the form a procedure came from nor the procedure that enclosed it is visible;
+;; this table, built before renaming, is how lowering still knows (design D3).  Two kinds
+;; of key:
+;;   - a top-level definition's SOURCE name, e.g. "g";
+;;   - a local procedure's expander target, e.g. "%binding.1.step", which is unique to its
+;;     binder, so an inner `step` gets its own enclosing top-level form even after the
+;;     procedure around it was inlined away.
+(define (toplevel-form-locations forms)
+  (let loop ([fs forms] [loc #f] [acc (quote ())])
+    (cond
+      [(null? fs) acc]
+      [(form-location-marker? (car fs))
+        (loop (cdr fs) (list (cadr (car fs)) (caddr (car fs))) acc)]
+      [(not loc) (loop (cdr fs) loc acc)]
+      [else (let* ([f (car fs)]
+                   [name (define-name f)]
+                   [source (and name (source-name name #f))]
+                   [acc (if source (cons (cons source loc) acc) acc)])
+              (loop (cdr fs) loc (local-procedure-locations f loc acc)))])))
+
+;; Add every `%binding.` target bound to a lambda anywhere inside X: a `(TARGET (lambda
+;; ...))` binding pair or a `(define TARGET (lambda ...))`.
+(define (local-procedure-locations x loc acc)
+  (cond
+    [(not (pair? x)) acc]
+    [(eq? (car x) (quote quote)) acc]
+    [else (let ([acc (let ([target (lambda-binding-target x)])
+                       (if target (cons (cons (symbol->string target) loc) acc) acc))])
+            (let walk ([p x] [acc acc])
+              (if (pair? p)
+                  (walk (cdr p) (local-procedure-locations (car p) loc acc))
+                  acc)))]))
+
+(define (lambda-binding-target x)
+  (let ([named (lambda (sym rhs)
+                 (and (symbol? sym)
+                      (pair? rhs)
+                      (eq? (car rhs) (quote lambda))
+                      (let ([s (symbol->string sym)])
+                        (and (> (string-length s) 9)
+                             (string=? (substring s 0 9) "%binding.")))
+                      sym))])
+    (cond
+      [(and (eq? (car x) (quote define)) (pair? (cdr x)) (pair? (cddr x)))
+        (named (cadr x) (caddr x))]
+      [(and (pair? (cdr x)) (null? (cddr x))) (named (car x) (cadr x))]
+      [else #f])))
+
 ;; --- prelude assembly (pure list ops over already-read forms) ------------
 
 ;; name defined by a top-level (define ...) form, or #f for a non-define form
@@ -2307,6 +2585,10 @@
     ;; phase 1: register every top-level define (plain names) for mutual reference.
     ;; A command defines nothing, so it registers nothing and is simply skipped.
     (for-each (lambda (f) (when (define-form? f) (unit-register-define! env f))) body)
+    ;; where each body procedure is defined, from the body's markers (change:
+    ;; add-static-error-context, design D3); empty for a library that has none
+    (set-form-location! #f)
+    (set-toplevel-locations! (toplevel-form-locations body))
     ;; phase 2: lower each define body as one mutually-recursive group (register? #f).
     ;; Use fold-left (left-to-right in BOTH hosts), not map: the gensym counter is
     ;; mutated per form, and Chez's map vs the prelude's map apply in different
@@ -2496,7 +2778,12 @@
            [b (convert-assignments a)]
            [s (simplify b)]
            [c (convert-closures s)]
-           [d (lower-program c program-unit)])
+           ;; where each top-level procedure is defined, for its arity-error descriptor
+           [ignored (begin
+                      (set-form-location! #f)
+                      (set-toplevel-locations! (toplevel-form-locations runtime)))]
+           [d (lower-program c program-unit)]
+           [ignored2 (set-toplevel-locations! (quote ()))])
       ;; every stage, not just the four this path used to show: it runs the same
       ;; recognize-let/convert-assignments/simplify/convert-closures ladder as
       ;; compile-forms, and this is the shared path every compilation path takes once (scheme base) is

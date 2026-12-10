@@ -101,6 +101,13 @@ extern "C" {
   extern jmp_buf *rt_trap;                    // runtime trap escape hook
   extern char rt_trap_msg[];                  // last trap's message
   void rt_guard_reset(void);                  // clear guard frames after a trap
+  // The one uncaught-error formatter (change: add-static-error-context, design D6): the
+  // message and its context lines, or the context lines alone after a message the host
+  // frames itself.  The runtime no longer prints a trap a host catches, so each hosted
+  // error is reported once, here.
+  void rt_report_uncaught(FILE *out);
+  void rt_report_context(FILE *out, const char *msg);
+  void rt_set_form(const char *file, intptr_t line);  // which top-level form is running
   // Run a stretch of code as the HOST's library instance, so a trap inside the compiler
   // reaches the COMPILER's handler chain rather than a JIT'd session's (issue #97).
   intptr_t rt_raiser_enter_host(void);
@@ -953,6 +960,9 @@ static std::string manifest_mode_text(int mode, const std::string &mtext,
   if (setjmp(jb) != 0) {
     rt_guard_reset();          // a trap may have bypassed rt_run_guarded's frame pop
     rt_trap = saved;
+    // This host caught the trap, so it reports the message: the runtime no longer prints
+    // one when a host is catching (change: add-static-error-context, design D6).
+    std::cerr << rt_trap_msg << "\n";
     std::cerr << "emit: in manifest " << manifest << "\n";
     if (bad) { *bad = true; return ""; }
     exit(1);
@@ -3052,7 +3062,10 @@ static int emit_run(int argc, char **argv) {
     std::fflush(stdout);
   } else {
     rt_guard_reset();   // a trap may have bypassed rt_run_guarded's frame pop
-    std::cerr << "emit run: trap: " << rt_trap_msg << "\n";
+    // The bytes a built executable writes for the same error, and no line of our own:
+    // `emit run` and `emit build` agree on stderr (spec: "Run and build agree").
+    std::fflush(stdout);
+    rt_report_uncaught(stderr);
     rt_trap = nullptr;
     return 1;
   }
@@ -3113,10 +3126,19 @@ static ThunkResult execute_thunk(const std::string &name) {
   return {ok, false, value, ok ? "" : rt_trap_msg};
 }
 static void run_thunk(const std::string &name) {
+  // A form typed at the prompt has no file, so it starts with no running-form location;
+  // a `load` inside it sets its own as its forms run.
+  rt_set_form(nullptr, 0);
   ThunkResult result = execute_thunk(name);
   if (!result.ok) {
     std::cout << (result.lookup_error ? "!lookup error: " : "!trap: ")
               << result.error << "\n" << std::flush;
+    // ...followed by where it happened, on the same stream so the two stay in order.
+    if (!result.lookup_error) {
+      std::fflush(stdout);
+      rt_report_context(stdout, result.error.c_str());
+      std::fflush(stdout);
+    }
   } else if (!rt_is_unspec(result.value)) {
     // A custom writer executes Scheme after evaluation has returned. Keep its
     // callbacks inside a host trap boundary just like the evaluated thunk.
@@ -3131,6 +3153,8 @@ static void run_thunk(const std::string &name) {
     } else {
       rt_guard_restore(checkpoint);
       std::cout << "!trap: " << rt_trap_msg << "\n" << std::flush;
+      rt_report_context(stdout, rt_trap_msg);
+      std::fflush(stdout);
     }
     rt_trap = saved_trap;
   }

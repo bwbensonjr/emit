@@ -88,7 +88,7 @@ check error-recovery --no-prelude "$(printf '25\n36')" <<'EOF'
 (sq 6)
 EOF
 
-check arity-trap-survives --no-prelude "$(printf '!trap: arity error: expected 1 argument(s), got 2\n81')" <<'EOF'
+check arity-trap-survives --no-prelude "$(printf '!trap: f: arity error: expected 1 argument(s), got 2\n81')" <<'EOF'
 (define (f n) (* n n))
 (f 1 2)
 (f 9)

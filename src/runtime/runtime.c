@@ -61,6 +61,65 @@ typedef intptr_t val;
 jmp_buf *rt_trap = NULL;
 char rt_trap_msg[128] = "";
 
+/* Static error context (change: add-static-error-context).  Everything here is written
+ * by compiled code from compile-time constants; nothing is computed at trap time except
+ * the report itself.
+ *
+ * rt_current_form_*: the top-level form now running, set by the `%form-location` marker
+ * the compiler puts before each top-level form read from a file (design D3).  A file of
+ * NULL means "no file", which is what a form typed at the REPL prompt leaves behind,
+ * because the host clears it before running each prompt form.
+ *
+ * rt_trap_callee: the procedure an arity error was raised for, as the static descriptor
+ * the emitter wrote beside its code (design D2), or NULL when the callee is anonymous or
+ * the error is not an arity error. */
+typedef struct rt_proc_desc {
+  const char *name;
+  const char *file;   /* NULL: no source file (prelude, baked libraries, the prompt) */
+  intptr_t line;
+} rt_proc_desc;
+const char *rt_current_form_file = NULL;
+intptr_t rt_current_form_line = 0;
+const rt_proc_desc *rt_trap_callee = NULL;
+
+void rt_set_form(const char *file, intptr_t line) {
+  rt_current_form_file = file;
+  rt_current_form_line = line;
+}
+
+/* The context lines of an uncaught error's report (design D6), after its message:
+ *
+ *     f: arity error: expected 3 argument(s), got 2
+ *       f is defined at day-06.scm:3
+ *       while evaluating the top-level form at day-06.scm:8
+ *
+ * The callee line is written only while the message still names that callee's arity
+ * error.  rt_trap_callee is set when an arity error is raised and is not cleared when a
+ * handler takes the condition, so without this test an unrelated error raised later
+ * could inherit a stale "defined at".  The test also holds through `load`, which
+ * re-raises with its own "load: PATH: " prefix in front of the same message. */
+void rt_report_context(FILE *out, const char *msg) {
+  const rt_proc_desc *c = rt_trap_callee;
+  if (c && c->name && c->file) {
+    char needle[96];
+    snprintf(needle, sizeof needle, "%s: arity error:", c->name);
+    if (strstr(msg, needle))
+      fprintf(out, "  %s is defined at %s:%ld\n", c->name, c->file, (long)c->line);
+  }
+  if (rt_current_form_file)
+    fprintf(out, "  while evaluating the top-level form at %s:%ld\n",
+            rt_current_form_file, (long)rt_current_form_line);
+}
+
+/* The whole report: the message, then its context.  The one formatter every execution
+ * path uses -- a built executable here, `emit run` and the REPL in the host -- which is
+ * what keeps their reports in agreement by construction. */
+void rt_report_uncaught(FILE *out) {
+  fprintf(out, "%s\n", rt_trap_msg);
+  rt_report_context(out, rt_trap_msg);
+  fflush(out);
+}
+
 /* Is a trap currently being DELIVERED to a Scheme handler (change:
  * catchable-errors-with-kinds, design D4)?  While set, a further trap skips the
  * raiser in rt_trap_deliver and takes the print-and-abort path instead, so a handler
@@ -794,10 +853,24 @@ val *rt_apply_argv(intptr_t n, val *pre, val lst, intptr_t K) {
  *
  * A `guard` around a known-arity DIRECT call still sees nothing: the compiler rejects those
  * statically, so no call is emitted.  This governs indirect and `apply` calls. */
-void rt_arity_error(intptr_t expected, intptr_t got) {
-  snprintf(rt_trap_msg, sizeof rt_trap_msg,
-           "arity error: expected %ld argument(s), got %ld",
+/* CALLEE is the static descriptor the emitter wrote beside the failing procedure's code,
+ * or NULL for an anonymous one (change: add-static-error-context, design D2).  A named
+ * callee leads the message, `f: arity error: ...`, and is kept in rt_trap_callee for the
+ * uncaught-error report's "defined at" line.  The counts are formatted FIRST and the
+ * name is cut to whatever room is left, so a long name can never push the `got N` tail
+ * out of the fixed-size message buffer. */
+void rt_arity_error(intptr_t expected, intptr_t got, const rt_proc_desc *callee) {
+  char counts[96];
+  snprintf(counts, sizeof counts, "arity error: expected %ld argument(s), got %ld",
            (long)expected, (long)got);
+  if (callee && callee->name) {
+    int room = (int)(sizeof rt_trap_msg) - (int)strlen(counts) - 3;   /* ": " and NUL */
+    if (room < 1) room = 1;
+    snprintf(rt_trap_msg, sizeof rt_trap_msg, "%.*s: %s", room, callee->name, counts);
+  } else {
+    snprintf(rt_trap_msg, sizeof rt_trap_msg, "%s", counts);
+  }
+  rt_trap_callee = callee;
   rt_trap_deliver();
 }
 
@@ -3127,8 +3200,12 @@ val rt_error_object_irritants(val v) {
 val rt_raise(val obj) {
   size_t off = 0;
   err_write(rt_trap_msg, sizeof rt_trap_msg, &off, obj);
-  fprintf(stderr, "%s\n", rt_trap_msg);
+  /* WHOEVER CATCHES IT REPORTS IT (change: add-static-error-context, design D6).  A host
+   * that set rt_trap reports from rt_trap_msg itself; printing here as well is what made
+   * every hosted error appear twice.  Only the hostless path -- a built executable --
+   * reports from the runtime. */
   if (rt_trap) longjmp(*rt_trap, 1);
+  rt_report_uncaught(stderr);
   exit(1);
   return NIL_V;   /* unreachable; keeps the i64-returning call site well-typed */
 }
@@ -3246,8 +3323,9 @@ static void rt_trap_deliver(void) {
      * function non-returning by construction. */
     rt_trap_in_flight = 0;
   }
-  fprintf(stderr, "%s\n", rt_trap_msg);
+  /* Same ownership rule as rt_raise: a host that will catch the trap reports it. */
   if (rt_trap) longjmp(*rt_trap, 1);
+  rt_report_uncaught(stderr);
   exit(1);
 }
 
@@ -4046,6 +4124,11 @@ static int rt_main(int argc, char **argv) {
   if (setjmp(jb) != 0) {
     rt_guard_reset();
     rt_trap = NULL;
+    /* This main is a host like any other: it caught the error, so it reports it, once,
+     * with the formatter `emit run` uses (design D6).  Program output first, so the
+     * report follows what the program had written by the time it failed. */
+    fflush(stdout);
+    rt_report_uncaught(stderr);
     return 1;
   }
 #ifdef RT_FILTER_MAIN

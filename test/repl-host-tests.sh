@@ -76,7 +76,7 @@ check symbol-eq-persist "#t" <<'EOF'
 (eq? (quote a) s)
 EOF
 
-check trap-isolation "$(printf '25\n!trap: arity error: expected 1 argument(s), got 2\n81')" <<'EOF'
+check trap-isolation "$(printf '25\n!trap: f: arity error: expected 1 argument(s), got 2\n81')" <<'EOF'
 (define (f n) (* n n))
 (f 5)
 (f 1 2)

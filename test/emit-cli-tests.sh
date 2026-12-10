@@ -525,13 +525,23 @@ else bad "late #!/ line error"; sed 's/^/         /' "$TMP/e"; fi
 got="$(EMIT_VERBOSITY=quiet "$EMIT" run - a <"$TOOL" 2>"$TMP/si.err")"
 [ "$got" = '("-" "a")' ] && ok "stdin source accepts an interpreter line" \
   || { bad "stdin interpreter line => [$got]"; sed 's/^/         /' "$TMP/si.err"; }
-tail -n +2 "$TOOL" > "$TMP/bare.scm"
-EMIT_VERBOSITY=quiet "$EMIT" run --emit "$TOOL" >"$TMP/with.ll" 2>/dev/null </dev/null
-EMIT_VERBOSITY=quiet "$EMIT" run --emit "$TMP/bare.scm" >"$TMP/without.ll" 2>/dev/null </dev/null
+# The program records its file and each form's line (change: add-static-error-context), so
+# the comparison copy keeps the name and replaces the interpreter line with an empty one:
+# the line reads as a blank line, and every form keeps its line number.
+mkdir -p "$TMP/bare"
+ROOT_EMIT="$PWD/$EMIT"
+ROOT_LIB="$PWD/lib"
+{ echo; tail -n +2 "$TOOL"; } > "$TMP/bare/tool.scm"
+# Both run from outside the checkout, so they name its library root explicitly.
+(cd "$TMP" && EMIT_VERBOSITY=quiet "$ROOT_EMIT" run -L "$ROOT_LIB" --emit tool.scm \
+  >"$TMP/with.ll" 2>/dev/null </dev/null)
+(cd "$TMP/bare" && EMIT_VERBOSITY=quiet "$ROOT_EMIT" run -L "$ROOT_LIB" --emit tool.scm \
+  >"$TMP/without.ll" 2>/dev/null </dev/null)
 [ -s "$TMP/with.ll" ] && cmp -s "$TMP/with.ll" "$TMP/without.ll" \
-  && ok "the interpreter line leaves the emitted IR byte-identical" \
+  && ok "the interpreter line leaves the emitted IR byte-identical to a blank line" \
   || bad "IR differs with the interpreter line"
-"$EMIT" run --emit "$TMP/bare.scm" >"$TMP/default.ll" 2>"$TMP/default-emit.err" </dev/null
+(cd "$TMP/bare" && "$ROOT_EMIT" run -L "$ROOT_LIB" --emit tool.scm \
+  >"$TMP/default.ll" 2>"$TMP/default-emit.err" </dev/null)
 [ -s "$TMP/default-emit.err" ] && cmp -s "$TMP/default.ll" "$TMP/without.ll" \
   && ok "emit run --emit retains narration and byte-identical IR" \
   || bad "default --emit narration or IR changed"
