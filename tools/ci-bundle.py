@@ -97,9 +97,17 @@ def safe_members(archive):
     return members
 
 
+class IdentityMismatch(ValueError):
+    """A sound bundle prepared for another runner, such as another runner-image SDK."""
+
+
 def validate_manifest(manifest, expected, expected_producer):
-    if manifest.get("identity") != expected:
-        raise ValueError("bundle OS/architecture/SDK/version/recipe/layout identity differs")
+    found = manifest.get("identity")
+    if found != expected:
+        found = found if isinstance(found, dict) else {}
+        keys = sorted(key for key in set(found) | set(expected) if found.get(key) != expected.get(key))
+        detail = ", ".join(f"{key} {found.get(key)!r} != runner {expected.get(key)!r}" for key in keys)
+        raise IdentityMismatch("bundle OS/architecture/SDK/version/recipe/layout identity differs: " + detail)
     if manifest.get("producer") != expected_producer:
         raise ValueError("bundle producer differs from approved run")
 
@@ -198,4 +206,5 @@ if __name__ == "__main__":
         main()
     except (ValueError, OSError, tarfile.TarError, subprocess.CalledProcessError) as error:
         print("ci: bundle rejected: " + str(error), file=sys.stderr)
-        sys.exit(1)
+        # Exit 3 lets a consumer prepare for its own runner; every other rejection is fatal.
+        sys.exit(3 if isinstance(error, IdentityMismatch) else 1)
