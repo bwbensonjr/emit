@@ -424,7 +424,8 @@
 ;;; helpers are private to that library, including the active nested source path.
 (define *scheme-load-private*
   '(%load-path %load-resolve %load-check %load-render %load-result %load-evaluate
-    %load-reraise %load-form-start %load-count-lines %load-render-located))
+    %load-reraise %load-form-start %load-count-lines %load-render-located
+    %load-file-prefix))
 
 (define *scheme-read-procs* '(read))
 (define *scheme-file-procs*
@@ -461,17 +462,24 @@
 ;;; small one: (scheme base) already publishes the non-folding twin as an extension.
 (define *reader-report-shared-with-read* '(rd-report))
 
+;;; `%read-port` is `read` over a port, with the file its error is located in (change:
+;;; locate-read-errors, design D3).  (scheme read)'s `read` passes #f; (scheme load)'s
+;;; `load` passes the file it is loading, which is why load now reports with its own copy
+;;; of rd-report, and so of the two kinded raisers below it.  It raises, so it is copied
+;;; rather than placed in the substrate, on exactly rd-report's terms.
+(define *read-port-shared-with-load* '(%read-port))
+
 ;;; The KINDED raisers are the same story again (change: catchable-errors-with-kinds).
 ;;; They raise, so design D10 keeps them out of the substrate, and each has to be a
 ;;; private copy in every member that reports with it:
 ;;;
-;;;   %raise-kinded  -- (scheme base) for `error`, (scheme read) for rd-report's copy,
-;;;                     (scheme file) for %file-error's copy.  All three folds must
-;;;                     produce the same message text, and being one definition emitted
-;;;                     three times is what guarantees that (it is stateless, so the
-;;;                     copies cannot disagree -- the argument %check-input-port already
-;;;                     rests on).
-;;;   %read-error    -- follows rd-report exactly: base and read.
+;;;   %raise-kinded  -- (scheme base) for `error`, (scheme read) and (scheme load) for
+;;;                     their rd-report copies, (scheme file) for %file-error's copy.
+;;;                     Every fold must produce the same message text, and being one
+;;;                     definition emitted into each is what guarantees that (it is
+;;;                     stateless, so the copies cannot disagree -- the argument
+;;;                     %check-input-port already rests on).
+;;;   %read-error    -- follows rd-report exactly: base, read, and load.
 ;;;   %file-error    -- (scheme file) only.  Nothing in (scheme base) raises a FILE
 ;;;                     error; the file entry points all live over there since the
 ;;;                     partition relocated them.
@@ -543,7 +551,9 @@
   '(fold-left andmap memp list-head port-closed? make-hash-table make-eq-hash-table
     hash-table? hash-table-ref/default hash-table-contains? hash-table-ref
     hash-table-set! hash-table-delete! hash-table-size hash-table->alist hash-table-keys
-    hash-table-values read-from-string read-all-from-string read-all-from-string-ci))
+    hash-table-values read-from-string read-all-from-string read-all-from-string-ci
+    ;; NEW (change: locate-read-errors): the whole-source read told which file it is.
+    read-all-from-source read-all-from-source-ci))
 (define *emit-base-private*
   '(%ht-initial-buckets %ht-load-factor %ht-count %ht-buckets %ht-identity?
     %ht-set-count! %ht-set-buckets! %ht-hash %ht-key=? %ht-index %ht-assoc %ht-remove
@@ -573,13 +583,16 @@
                      '(((scheme base) private) ((scheme read) private)))
     (prelude-assign* *reader-report-shared-with-read*
                      '(((scheme base) private) ((scheme read) private)
-                       ((emit base) private)))
+                       ((emit base) private) ((scheme load) private)))
+    (prelude-assign* *read-port-shared-with-load*
+                     '(((scheme read) private) ((scheme load) private)))
     (prelude-assign* *kinded-raise-fold*
                      '(((scheme base) private) ((scheme read) private)
-                       ((scheme file) private) ((emit base) private)))
+                       ((scheme file) private) ((emit base) private)
+                       ((scheme load) private)))
     (prelude-assign* *read-error-shared-with-read*
                      '(((scheme base) private) ((scheme read) private)
-                       ((emit base) private)))
+                       ((emit base) private) ((scheme load) private)))
     (prelude-assign* *file-error-raiser* '(((scheme file) private)))))
 
 ;;; Prelude definitions that (scheme base) does NOT export because ANOTHER member of the
@@ -617,6 +630,10 @@
     ;; Source-loading procedure and its library-private implementation.
     load %load-path %load-resolve %load-check %load-render %load-result %load-evaluate
     %load-reraise %load-form-start %load-count-lines %load-render-located
+    %load-file-prefix
+    ;; `read` over a port with a file to locate its errors in, private to (scheme read)
+    ;; and (scheme load) (change: locate-read-errors).
+    %read-port
     ;; Emit-specific list helpers live in (emit internal) for compiler use and are
     ;; re-exported by the opt-in (emit list), not by (scheme base).
     filter fold-right iota
@@ -628,7 +645,9 @@
     port-closed? make-hash-table make-eq-hash-table hash-table? hash-table-ref/default
     hash-table-contains? hash-table-ref hash-table-set! hash-table-delete!
     hash-table-size hash-table->alist hash-table-keys hash-table-values read-from-string
-    read-all-from-string read-all-from-string-ci))
+    read-all-from-string read-all-from-string-ci
+    ;; NEW in (emit base) (change: locate-read-errors), never in (scheme base).
+    read-all-from-source read-all-from-source-ci))
 
 ;;; The library a HOME names, its marker (if any), and the two independent questions a
 ;;; home answers: does that library's BODY define the name, and does its EXPORT list

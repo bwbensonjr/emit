@@ -68,7 +68,12 @@ char rt_trap_msg[128] = "";
  * rt_current_form_*: the top-level form now running, set by the `%form-location` marker
  * the compiler puts before each top-level form read from a file (design D3).  A file of
  * NULL means "no file", which is what a form typed at the REPL prompt leaves behind,
- * because the host clears it before running each prompt form.
+ * because the host clears it before running each prompt form.  An EMPTY file name means
+ * the same: it is what `load` writes before each read (change: locate-read-errors, design
+ * D4), because reading is not evaluating and a read error must not name the form that ran
+ * last.  The marker's operands are literals, and a string literal is what the emitter
+ * already lowers, so "" clears the cell with no new emitter case; no real file is named
+ * "", since the compiler reports an empty source home as <stdin>.
  *
  * rt_trap_callee: the procedure an arity error was raised for, as the static descriptor
  * the emitter wrote beside its code (design D2), or NULL when the callee is anonymous or
@@ -106,7 +111,7 @@ void rt_report_context(FILE *out, const char *msg) {
     if (strstr(msg, needle))
       fprintf(out, "  %s is defined at %s:%ld\n", c->name, c->file, (long)c->line);
   }
-  if (rt_current_form_file)
+  if (rt_current_form_file && rt_current_form_file[0])
     fprintf(out, "  while evaluating the top-level form at %s:%ld\n",
             rt_current_form_file, (long)rt_current_form_line);
 }

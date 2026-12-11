@@ -10,6 +10,11 @@
     (let loop ([out '()])
       (let ([f (read p)])
         (if (eof-object? f) (reverse out) (loop (cons f out)))))))
+
+;; (emit base)'s located whole-source read, which `read-source-forms` calls with the file a
+;; read error should name (change: locate-read-errors).  Chez reports its own errors, so
+;; the file is unused here.
+(define (read-all-from-source s file) (read-all-from-string s))
 (define (source-text path)
   (call-with-input-file path get-string-all))
 (define source

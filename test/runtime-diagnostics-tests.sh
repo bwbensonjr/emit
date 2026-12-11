@@ -280,5 +280,161 @@ expect "a prompt form is located only by its callee, and has no form line" promp
 if grep -q 'not a pair\|arity error' prompt.err; then bad "prompt errors copied to stderr"; cat prompt.err >&2
 else ok "a prompt error is reported once"; fi
 
+# --- read errors name their file, line, and column (change: locate-read-errors) -------
+# A read error happens before any form runs, so it names the place reading failed, as
+# FILE:LINE:COL, and never a "while evaluating" line.  Text with no file keeps the old
+# "at index N" message.
+cat > readerr.scm <<'EOF'
+(import (scheme base) (scheme write))
+(display "hi")
+(display 1))
+EOF
+"$EMIT" run "${LIBS[@]}" readerr.scm > readerr.run.out 2> readerr.run.err
+status=$?
+expect "emit run locates a stray closing parenthesis" readerr.run.err \
+'emit: readerr.scm:3:12: read: no datum here
+'
+if [ "$status" != 0 ] && [ ! -s readerr.run.out ]; then ok "a read error runs nothing and exits non-zero"
+else bad "read error: exit $status, stdout:"; cat readerr.run.out >&2; fi
+rm -f readerr.bin
+"$EMIT" build "${LIBS[@]}" -o readerr.bin readerr.scm > readerr.build.out 2> readerr.build.err
+status=$?
+if [ "$status" != 0 ] && [ ! -e readerr.bin ] \
+    && grep -qx 'emit: readerr.scm:3:12: read: no datum here' readerr.build.err; then
+  ok "emit build reports the same location and writes no executable"
+else bad "emit build read error (exit $status)"; cat readerr.build.err >&2; fi
+
+cat > unterm.scm <<'EOF'
+(import (scheme base))
+(define x 1)
+(define y 2)
+(display x)
+(define (f x)
+  (+ x 1)
+EOF
+"$EMIT" run "${LIBS[@]}" unterm.scm > /dev/null 2> unterm.err
+expect "an unterminated list is located at its opening" unterm.err \
+'emit: unterm.scm:5:1: read: unterminated list (
+'
+
+cat > token.scm <<'EOF'
+(import (scheme base) (scheme write))
+(display #\alarmm)
+EOF
+"$EMIT" run "${LIBS[@]}" token.scm > /dev/null 2> token.err
+expect "a token error is located at the token and still names it" token.err \
+'emit: token.scm:2:10: read: unknown character name #\alarmm
+'
+
+cat > lib/aoc/bad.sld <<'EOF'
+(define-library (aoc bad)
+  (import (scheme base))
+  (export b)
+  (begin (define b 1))))
+EOF
+cat > usebad.scm <<'EOF'
+(import (scheme base) (aoc bad))
+b
+EOF
+"$EMIT" run "${LIBS[@]}" usebad.scm > /dev/null 2> usebad.err
+if grep -q 'aoc/bad\.sld:4:24: read: no datum here' usebad.err \
+    && ! grep -q 'usebad\.scm' usebad.err; then
+  ok "an imported library's read error names the .sld file"
+else bad "library read error location"; cat usebad.err >&2; fi
+mkdir -p badlib
+"$EMIT" lib lib/aoc/bad.sld -o badlib "${LIBS[@]}" > /dev/null 2> badlib.err
+status=$?
+if [ "$status" != 0 ] && grep -q 'aoc/bad\.sld:4:24: read: no datum here' badlib.err; then
+  ok "emit lib locates a library's read error"
+else bad "emit lib read error (exit $status)"; cat badlib.err >&2; fi
+rm -f lib/aoc/bad.sld
+
+cat > part.scm <<'EOF'
+(define p1 1)
+(define p2 2)
+(define p3 3)
+(define p4 4)
+(define p5 5)
+(define p6 6)
+(display 2))
+EOF
+cat > incl.scm <<'EOF'
+(import (scheme base) (scheme write))
+(include "part.scm")
+EOF
+"$EMIT" run "${LIBS[@]}" incl.scm > /dev/null 2> incl.err
+if grep -q 'part\.scm:7:12: read: no datum here' incl.err && ! grep -q 'incl\.scm:' incl.err; then
+  ok "an included file's read error names the included file"
+else bad "include read error location"; cat incl.err >&2; fi
+
+cat > loadbad.scm <<'EOF'
+(import (scheme base) (scheme write))
+(display "before")
+(newline)
+(define x 1))
+EOF
+printf '(load "loadbad.scm")\n(+ 1 2)\n' | repl loadbad
+expect "a loaded file's read error is located, with no stale form line" loadbad.out \
+'before
+!trap: load: loadbad.scm:4:13: read: no datum here
+3
+'
+
+printf '())\n' > bad1.scm
+cat > guardload.scm <<'EOF'
+(import (scheme base) (scheme write) (scheme load))
+(display (guard (e ((read-error? e) (error-object-message e))) (load "bad1.scm")))
+(newline)
+EOF
+"$EMIT" run "${LIBS[@]}" guardload.scm > guardload.out 2> guardload.err
+expect "a guard around load sees a located read-error" guardload.out \
+'load: bad1.scm:1:3: read: no datum here
+'
+
+printf ' )' > stray.txt
+cat > ownport.scm <<'EOF'
+(import (scheme base) (scheme write) (scheme file) (scheme read))
+(define (report thunk)
+  (guard (e (#t (list (error-object-message e) (error-object-irritants e)))) (thunk)))
+(write (report (lambda () (read (open-input-file "stray.txt")))))
+(newline)
+(write (report (lambda () (read (open-input-string " )")))))
+(newline)
+EOF
+"$EMIT" run "${LIBS[@]}" ownport.scm > ownport.out 2> ownport.err
+expect "a program's own file port reports like a string port, by index" ownport.out \
+'("read: no datum here, at index" (1))
+("read: no datum here, at index" (1))
+'
+
+printf ')\n(+ 1 2)\n' | repl promptread
+if [ "$(cat promptread.out)" = 3 ] && grep -q 'error: malformed input' promptread.err \
+    && ! grep -q ':[0-9]*:[0-9]*: read:' promptread.err; then
+  ok "a prompt read error is unchanged and the session continues"
+else bad "prompt read error"; cat promptread.out promptread.err >&2; fi
+
+cat > fromsource.scm <<'EOF'
+(import (scheme base) (scheme write) (emit base))
+(define (report thunk)
+  (guard (e ((read-error? e) (error-object-message e))) (thunk)))
+(write (report (lambda () (read-all-from-source "(a)\n  )" "f.scm"))))
+(newline)
+(write (read-all-from-source-ci "(A B)" "f.scm"))
+(newline)
+(write (report (lambda () (read-all-from-source "(a) )" #f))))
+(newline)
+EOF
+"$EMIT" run "${LIBS[@]}" fromsource.scm > fromsource.out 2> fromsource.err
+expect "(emit base) read-all-from-source locates in the file it is given" fromsource.out \
+'"f.scm:2:3: read: no datum here"
+((a b))
+"read: no datum here, at index"
+'
+
+printf '(begin (load "quiet.scm") (car 1))\n' | repl doneload
+expect "a completed load leaves no stale form location" doneload.out \
+'!trap: car: not a pair: got a fixnum
+'
+
 say "runtime diagnostics: $pass passed, $fail failed"
 [ "$fail" = 0 ]

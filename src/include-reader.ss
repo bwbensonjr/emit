@@ -89,10 +89,12 @@
           ;; Recorded only on a successful read: a file that could not be opened raises
           ;; below, and a failed registration has no artifacts to key.
           (note-include-read! path)
+          ;; A read error names the INCLUDED file, as this reader resolved it (change:
+          ;; locate-read-errors, design D2), not the unit that asked for it.
           (cons path
                 (if (eq? who 'include-ci)
-                    (read-all-from-string-ci text)
-                    (read-forms-from-string text))))
+                    (read-all-from-source-ci text path)
+                    (read-all-from-source text path))))
         (error who
                (string-append "cannot read "
                               (render-datum filename)

@@ -458,5 +458,71 @@
   (car (caught (lambda () (read-all-from-string "#;#0=(a) #0#"))))
   'read-report)
 
+;;; Every arm's UNLOCATED text, pinned whole (change: locate-read-errors).  That change
+;;; gives rd-report a file argument; with none, each arm must raise exactly what it raised
+;;; before, so the cases above pin the unterminated and token arms and these pin the rest.
+(printf "unlocated read-error text (locate-read-errors)\n")
+(check 'unlocated-no-datum
+  (caught (lambda () (read-from-string " )")))
+  '(read-report read "no datum here, at index" 1))
+(check 'unlocated-no-datum-whole-source
+  (caught (lambda () (read-all-from-string "(a)\n(b))")))
+  '(read-report read "no datum here, at index" 7))
+(check 'unlocated-no-datum-ci
+  (caught (lambda () (read-all-from-string-ci "(A) )")))
+  '(read-report read "no datum here, at index" 4))
+(check 'unlocated-label-duplicate
+  (caught (lambda () (read-from-string "(#0=(a) #0=(b))")))
+  '(read-report read "duplicate datum label" "#0="))
+(check 'unlocated-label-unresolved
+  (caught (lambda () (read-all-from-string "#0=(a) #0#")))
+  '(read-report read "datum label reference has no earlier definition" "#0#"))
+(check 'unlocated-label-malformed
+  (caught (lambda () (read-from-string "#12x")))
+  '(read-report read "malformed datum label" "#12x"))
+
+;;; The LOCATED text: the same arms, given the file the text came from (change:
+;;; locate-read-errors, design D1).  FILE:LINE:COL comes first, the index phrase goes, and
+;;; a token arm keeps its token.  Column counts characters: the "\xe9;" below is one.
+(printf "located read-error text (locate-read-errors)\n")
+(check 'located-stray-close
+  (caught (lambda () (rd-all "(a)\n(b c))\n" #f "f.scm")))
+  '(read-report "f.scm:2:6: read: no datum here"))
+(check 'located-unterminated-list-at-opening
+  (caught (lambda () (rd-all "(a)\n\n  [b c" #f "f.scm")))
+  '(read-report "f.scm:3:3: read: unterminated list ["))
+(check 'located-unterminated-string
+  (caught (lambda () (rd-all "(a \"\xe9;\")\n(b \"x" #f "dir/f.scm")))
+  '(read-report "dir/f.scm:2:4: read: unterminated string \""))
+(check 'located-column-counts-characters
+  (caught (lambda () (rd-all "\"\xe9;\xe9;\" )" #f "f.scm")))
+  '(read-report "f.scm:1:6: read: no datum here"))
+(check 'located-token-keeps-token
+  (caught (lambda () (rd-all "(a)\n(display #\\alarmm)" #f "f.scm")))
+  '(read-report "f.scm:2:10: read: unknown character name" "#\\alarmm"))
+(check 'located-block-comment
+  (caught (lambda () (rd-all "(a) #| open" #f "f.scm")))
+  '(read-report "f.scm:1:5: read: unterminated block comment #|"))
+(check 'located-end-of-input
+  (caught (lambda () (rd-all "(a) #;" #f "f.scm")))
+  '(read-report "f.scm:1:7: read: end of input where a datum was expected"))
+(check 'located-ci-entry
+  (caught (lambda () (rd-all "(A)\n)" #t "f.scm")))
+  '(read-report "f.scm:2:1: read: no datum here"))
+(check 'located-reads-clean-text
+  (rd-all "(a)\n(B c)" #t "f.scm")
+  '((a) (b c)))
+
+(check 'source-entry-locates
+  (caught (lambda () (read-all-from-source "(a)\n  )" "f.scm")))
+  '(read-report "f.scm:2:3: read: no datum here"))
+(check 'source-entry-without-file-is-unlocated
+  (caught (lambda () (read-all-from-source "(a) )" #f)))
+  '(read-report read "no datum here, at index" 4))
+(check 'source-ci-entry-folds-and-locates
+  (list (read-all-from-source-ci "(A B)" "f.scm")
+        (caught (lambda () (read-all-from-source-ci "(A)\n#\\Nope" "g.scm"))))
+  '(((a b)) (read-report "g.scm:2:1: read: unknown character name" "#\\Nope")))
+
 (printf "\n  ~a passed, ~a failed\n" pass fail)
 (exit (if (= fail 0) 0 1))

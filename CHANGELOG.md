@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.21.0
+
+- A syntax error in a source file now says where it is. `emit run`, `emit build`, and
+  `emit lib` used to report only a character index, such as
+  `emit: read: no datum here, at index 6274`. They now name the file, line, and column:
+
+  ```
+  emit: day-06.scm:204:40: read: no datum here
+  ```
+
+  This covers the program, a library's `.sld`, and a file brought in by `include` or
+  `include-ci`, each named by its own path. An unterminated list, string, `#|` comment, or
+  `|identifier|` is located where it opens. A token error, such as `#\alarmm`, is located at
+  the token and still names it. The condition is still a `read-error?`. (#241)
+- `load` reports a read error the same way, as `load: day-06.scm:204:40: read: no datum here`,
+  after running the forms before it. It no longer adds a `while evaluating the top-level form`
+  line naming the last form that ran, because no form was running. A completed load also no
+  longer leaves its last form's location behind for an error raised later in the same form.
+- `(emit base)` exports `read-all-from-source` and `read-all-from-source-ci`. They read every
+  form of a source text, as `read-all-from-string` does, and report a read error located in the
+  file name you give them. The compiler now reads source files through them.
+- Text with no file reads exactly as before, `at index` and all: `read-from-string`,
+  `read-all-from-string`, a string port, a file port the program opened itself, and a form typed
+  at the REPL prompt.
+
 ## 0.20.0
 
 ### BREAKING

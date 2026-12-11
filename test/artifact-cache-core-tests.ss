@@ -29,6 +29,11 @@
   (let ([p (open-input-string s)])
     (let loop ([acc '()])
       (let ([d (read p)]) (if (eof-object? d) (reverse acc) (loop (cons d acc)))))))
+
+;; (emit base)'s located whole-source read, which `read-source-forms` calls with the file a
+;; read error should name (change: locate-read-errors).  Chez reports its own errors, so
+;; the file is unused here.
+(define (read-all-from-source s file) (read-all-from-string s))
 (define (rd-skip-ws s i) i)
 (define (rd-token-end s i) i)
 (define (error-object? e) (condition? e))

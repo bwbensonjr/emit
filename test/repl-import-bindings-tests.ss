@@ -17,6 +17,11 @@
     (let loop ([forms '()])
       (let ([f (read p)])
         (if (eof-object? f) (reverse forms) (loop (cons f forms)))))))
+
+;; (emit base)'s located whole-source read, which `read-source-forms` calls with the file a
+;; read error should name (change: locate-read-errors).  Chez reports its own errors, so
+;; the file is unused here.
+(define (read-all-from-source s file) (read-all-from-string s))
 (define (error-object? e) (condition? e))
 (define (error-object-message e)
   (if (message-condition? e) (condition-message e) "error"))
