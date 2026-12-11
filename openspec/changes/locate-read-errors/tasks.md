@@ -29,7 +29,7 @@
 ## 5. Documentation and release
 
 - [x] 5.1 In `docs/PROJECTS.md`, under "When a program fails", add a paragraph on syntax errors: the `FILE:LINE:COL: read:` shape, that it holds for `emit run`/`build`/`lib`, libraries, includes, and `load`, and that a read error has no "while evaluating" line. List the two new exports in `docs/MODULES.md`. Verify that the documented example matches the fixture output.
-- [ ] 5.2 Bump `VERSION` to `0.21.0` (minor: the new exports) and add a `CHANGELOG.md` section describing the located read errors, the new exports, the unchanged anonymous-text messages, and the stale-line fix (`Fixes #241`). Verify that `release-handoff.sh preflight` accepts the version and changelog pair.
+- [x] 5.2 Bump `VERSION` to `0.21.0` (minor: the new exports) and add a `CHANGELOG.md` section describing the located read errors, the new exports, the unchanged anonymous-text messages, and the stale-line fix (`Fixes #241`). Verify that `release-handoff.sh preflight` accepts the version and changelog pair.
 - [x] 5.3 Run `make format-check` on the touched Scheme sources. Verify that it is clean, and that any reformat was made before the pass it belongs to, never interleaved with a regen.
 
 ## Workflow follow-up
