@@ -770,6 +770,14 @@
                            out)))]
         [else x]))))
 (define (syntax-name x) (if (syntax-id? x) (vector-ref x 1) x))
+
+;; May a binder's source name be carried in its generated `%binding.N.NAME` target?  Not
+;; when it contains a colon, the unit-qualified namespace's separator (see new-target).
+(define (target-name-safe? s)
+  (let ([n (string-length s)])
+    (and (> n 0)
+         (let loop ([i 0])
+           (or (= i n) (and (not (char=? (string-ref s i) #\:)) (loop (+ i 1))))))))
 (define (syntax-key x) (if (syntax-id? x) (vector-ref x 2) x))
 (define (syntax-identifier? x) (or (symbol? x) (syntax-id? x)))
 (define (syntax-binding-key row)
@@ -1151,20 +1159,27 @@
                                    (not (integrable? (syntax-name name)))
                                    (not (memq (syntax-name name) known)))
                               (syntax-name name)
-                              (new-target))])
+                              (new-target name))])
               (set! top-targets (cons (cons key target) top-targets))
               target))))
     ;; Lowered locals must not share the colon-bearing namespace of imported
     ;; globals, including after alpha-renaming appends its numeric suffix.
-    (define (new-target)
-      (let loop ()
-        (let* ([n target-serial]
-               [candidate (string->symbol
-                            (string-append "%binding." (number->string n)))])
-          (set! target-serial (+ n 1))
-          (if (memq candidate reserved)
-              (loop)
-              (begin (set! reserved (cons candidate reserved)) candidate)))))
+    ;;
+    ;; The binder's SOURCE name rides along after the serial, `%binding.N.step`, so that
+    ;; lowering can name the procedure in an arity error (change: add-static-error-context,
+    ;; design D1).  A name that itself contains a colon is left off rather than escaped:
+    ;; the colon is the one character this namespace exists to keep out.
+    (define (new-target name)
+      (let ([suffix (let ([s (symbol->string (syntax-name name))])
+                      (if (target-name-safe? s) (string-append "." s) ""))])
+        (let loop ()
+          (let* ([n target-serial]
+                 [candidate (string->symbol
+                              (string-append "%binding." (number->string n) suffix))])
+            (set! target-serial (+ n 1))
+            (if (memq candidate reserved)
+                (loop)
+                (begin (set! reserved (cons candidate reserved)) candidate))))))
     (define (note-top-target! name target)
       (if (equal? (syntax-key name) (syntax-name name))
           (begin
@@ -1220,7 +1235,7 @@
           (let* ([x (car xs)] [key (syntax-key x)])
             (identifier! x 'binding)
             (when (member key seen) (error 'expand "duplicate binding" (syntax-name x)))
-            (let ([target (new-target)])
+            (let ([target (new-target x)])
               (loop
                 (cdr xs)
                 (cons
@@ -1428,7 +1443,7 @@
                  (map-lr
                    (lambda (x)
                      (let* ([origin (list 'macro unit (new-key (syntax-name x)))]
-                            [target (new-target)])
+                            [target (new-target x)])
                        (set! macro-targets (cons (cons origin target) macro-targets))
                        (list (syntax-name x)
                              'macro
@@ -1495,7 +1510,7 @@
                                                    (cdr (cdddr f))))))])
                   (for-each
                     (lambda (name)
-                      (let* ([target (if top? (top-target name) (new-target))]
+                      (let* ([target (if top? (top-target name) (new-target name))]
                              [row (list (syntax-name name)
                                         'runtime
                                         (list (if top? 'global 'lexical) unit target)
@@ -1530,7 +1545,7 @@
                                      (equal? (syntax-key name) (syntax-binding-key r)))
                                    group))
                     (error 'expand "duplicate internal definition" (syntax-name name)))
-                  (let* ([target (if top? (top-target name) (new-target))]
+                  (let* ([target (if top? (top-target name) (new-target name))]
                          [origin (if (eq? h 'define-syntax)
                                      (list 'macro
                                            unit

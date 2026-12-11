@@ -159,6 +159,22 @@
             (loop (cons (string-append ln "\n") acc))]
           [else (loop acc)])))))
 
+;; A program's source text as the shipped driver hands it to the core: an interpreter
+;; line is dropped and its newline kept, so every later line keeps its number (change:
+;; shebang-scripts), and the form-line scanner sees what the reader saw.
+(define (program-source-text path)
+  (let* ([p (open-input-file path)] [text (get-string-all p)])
+    (close-port p)
+    (if (and (>= (string-length text) 3)
+             (char=? (string-ref text 0) #\#)
+             (char=? (string-ref text 1) #\!)
+             (memv (string-ref text 2) '(#\/ #\space)))
+        (let find ([i 0])
+          (if (or (= i (string-length text)) (char=? (string-ref text i) #\newline))
+              (substring text i (string-length text))
+              (find (+ i 1))))
+        text)))
+
 (define (read-program path) ; -> ordered list of all top-level forms (file I/O)
   (let* ([p (open-input-file path)] [forms (read-forms p)]) (close-port p) forms))
 
@@ -734,7 +750,10 @@
     (set-source-home! path)
     (reset-includes-read!)
     (reset-library-answers-used!)
-    (let ([dl (parse-define-library (car (read-program path)))])
+    (let ([dl (parse-define-library
+                ;; the same body-form markers the shipped driver inserts (design D3)
+                (locate-library-form (program-source-text path)
+                                     (car (read-program path))))])
       (set! *library-includes* (cons (cons name (includes-read)) *library-includes*))
       ;; ...and the (library NAME) answers its cond-expands consulted, which the unit's
       ;; freshness also depends on (change: portable-library-surface, design D7).
@@ -975,11 +994,14 @@
                  ;; The program is the unit under inspection; the library units above
                  ;; keep no-dump, matching the shipped paths' default (design D7 --
                  ;; the driver has no --dump-all).
-                 [prog-ir (compile-program-with-imports prelude-forms
-                                                        user-forms
-                                                        direct-tables
-                                                        order
-                                                        *dumpf*)]
+                 [prog-ir (compile-program-with-imports
+                            prelude-forms
+                            ;; the same markers the shipped
+                            ;; driver inserts (design D3)
+                            (locate-program-forms (program-source-text src) user-forms)
+                            direct-tables
+                            order
+                            *dumpf*)]
                  ;; No name->ll map here any more: the shake produces a .ll for EVERY unit,
                  ;; so nothing falls back to the full artifact (import-dag-tree-shaking).
                  [prog-text (string-append header prog-ir)])

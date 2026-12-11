@@ -429,8 +429,10 @@ Port errors use the same handler chain as other catchable runtime errors:
   works.
 - **Primitive type errors are catchable too.** A port-directed primitive handed
   an invalid port and an arithmetic call such as `(+ 1 "a")` deliver runtime
-  error objects to an installed handler. Without a handler they report and abort.
-  Runtime arity errors from indirect calls use the same mechanism. Allocation
+  error objects to an installed handler. Without a handler they report once, with the
+  context lines described in [`PROJECTS.md`](PROJECTS.md#when-a-program-fails), and abort.
+  Runtime arity errors from indirect calls use the same mechanism; their message leads with the
+  procedure's name when it has one (`f: arity error: ...`). Allocation
   failure and exhaustion of the escape/guard frame stack remain fatal.
 
 ### Documented limitation — input ports slurp at open

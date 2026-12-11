@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.20.0
+
+### BREAKING
+
+- The message of an arity error now begins with the procedure's name when it has one:
+  `f: arity error: expected 3 argument(s), got 2`. The condition's kind and irritants are
+  unchanged; a `guard` handler that matches the exact message text must allow the prefix. A
+  procedure with no name, such as a `lambda` passed directly to `apply`, keeps the old message.
+- `emit run` no longer prints its own `emit run: trap: <message>` line, and no longer repeats
+  the message. Its standard error for an uncaught error is now byte-identical to what the
+  `emit build` executable of the same program writes. The exit status is still non-zero.
+  Scripts that matched `emit run: trap:` should match the message instead.
+
+### Changes
+
+- An uncaught error now says where it happened. After the message, `emit run`, an `emit build`
+  executable, and `emit repl` add context lines naming the top-level form that was running and,
+  for an arity error, where the procedure is defined:
+
+  ```
+  f: arity error: expected 3 argument(s), got 2
+    f is defined at day-06.scm:3
+    while evaluating the top-level form at day-06.scm:8
+  ```
+
+  The line is that of the top-level form containing the code, not the exact call. Procedures
+  defined by `define`, internal `define`, `letrec`, and named `let` are named, including one
+  later assigned with `set!` or wrapped by `trace`, which reports the same error as when
+  untraced. A library's procedures are located by the library's path under its root, such as
+  `aoc/grid.sld`. Files read with `load` report their own path and line.
+- Each uncaught error is reported once. The REPL used to print a loaded file's error twice, once
+  on standard error and once as its `!trap:` line; it now prints only the `!trap:` line, with the
+  context lines after it.
+
 ## 0.19.0
 
 ### Changes

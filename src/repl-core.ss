@@ -170,6 +170,15 @@
 ;;   (error  . message-string)           host reports on stderr; session continues
 ;;   (syntax . registered-name)          a define-syntax was registered
 (define (compile-one-form form)
+  ;; A `load`ed form arrives as (begin MARKER FORM) and is compiled piece by piece; the
+  ;; marker names the location every procedure in the pieces after it is defined at
+  ;; (change: add-static-error-context, design D5).
+  (let ([marker (and (pair? form)
+                     (eq? (car form) (quote begin))
+                     (pair? (cdr form))
+                     (form-location-marker? (cadr form))
+                     (cadr form))])
+    (when marker (set-form-location! (list (cadr marker) (caddr marker)))))
   (let ([s0 (vector-ref *repl-env* 0)]
         [s1 (vector-ref *repl-env* 1)]
         [sme *repl-macro-env*]
@@ -380,6 +389,10 @@
           (cons (quote error) "empty form")
           (begin
             (set! *repl-reader-fold?* *repl-reader-next-fold?*)
+            ;; each submission starts with no location: a form typed at the prompt has
+            ;; none, and a loaded one sets its own from its marker
+            (set-form-location! #f)
+            (set-toplevel-locations! (quote ()))
             (compile-one-form (car forms)))))))
 
 ;; --- prelude as one startup batch (run-repl's load-prelude!) ----------------
@@ -528,22 +541,30 @@
 ;; Source spellings are public aliases, while storage and transformer registries
 ;; retain actual targets. A new alias never changes a previously captured slot.
 (define (repl-session-bindings)
-  (append (map (lambda (alias)
-                 (let ([m (assq (cdr alias) *repl-own-macros*)])
-                   (list (car alias) 'macro (transformer-origin m) m)))
-               (filter (lambda (alias)
-                         (and (memq (cdr alias) *repl-source-names*)
-                              (assq (cdr alias) *repl-own-macros*)))
-                       *repl-source-aliases*))
-          (map (lambda (alias)
-                 (let ([sym (repl-env-lookup *repl-env* (cdr alias))])
-                   (list (car alias) 'runtime (list 'session sym) sym)))
-               (filter (lambda (alias)
-                         (and (memq (cdr alias) *repl-source-names*)
-                              (memq (cdr alias) *repl-own-names*)))
-                       *repl-source-aliases*))
-          (import-tables->bindings *repl-import-views*)
-          (if *repl-implicit-base?* (quote ()) (compiler-builtin-bindings))))
+  (append
+    (map (lambda (alias)
+           (let ([m (assq (cdr alias) *repl-own-macros*)])
+             (list (car alias) 'macro (transformer-origin m) m)))
+         (filter (lambda (alias)
+                   (and (memq (cdr alias) *repl-source-names*)
+                        (assq (cdr alias) *repl-own-macros*)))
+                 *repl-source-aliases*))
+    (map (lambda (alias)
+           (let ([sym (repl-env-lookup *repl-env* (cdr alias))])
+             (list (car alias) 'runtime (list 'session sym) sym)))
+         (filter (lambda (alias)
+                   (and (memq (cdr alias) *repl-source-names*)
+                        (memq (cdr alias) *repl-own-names*)))
+                 *repl-source-aliases*))
+    (import-tables->bindings *repl-import-views*)
+    (if *repl-implicit-base?* (quote ()) (compiler-builtin-bindings))
+    ;; The one raw primitive every session sees: the marker `load` puts before each
+    ;; form it reads (change: add-static-error-context, design D5).  Calling it
+    ;; only sets which top-level form the next report names.
+    (list (list (quote %form-location)
+                (quote primitive)
+                (list (quote builtin) (quote primitive) (quote %form-location))
+                (quote %form-location)))))
 
 (define (repl-install-import-views! specs views)
   (let* ([own-env (filter (lambda (p)
@@ -678,7 +699,8 @@
            ;; manifest-entries.
            [dl (if (null? forms)
                    (error 'library "source holds no define-library form")
-                   (parse-define-library (car forms)))]
+                   ;; markers in its body forms (change: add-static-error-context)
+                   (parse-define-library (locate-library-form text (car forms))))]
            [name (car dl)]
            [tables (repl-import-tables (cadr dl))]) ; #f if a dep is not loaded yet
       (cond
@@ -1455,7 +1477,9 @@
                                                              *baked-library-source*)))
                  (if (string=? src "")
                      (error "no source text for library" name)
-                     (parse-define-library (car (read-all-from-string src)))))]
+                     ;; the same markers its whole unit got (add-static-error-context)
+                     (parse-define-library
+                       (locate-library-form src (car (read-all-from-string src))))))]
          [_ (shake-at! "imports")]
          [tables (repl-import-tables (cadr dl))]
          [_ (shake-at! "candidates")]
@@ -1498,8 +1522,9 @@
         ;; (change: baked-set-on-every-door).
         [(single-define-library user-forms)
           =>
-          (lambda (lib)
-            (let ([tables (lone-library-tables lib)])
+          (lambda (unlocated)
+            (let* ([lib (locate-library-form text unlocated)]
+                   [tables (lone-library-tables lib)])
               (if (not tables)
                   (cons (quote error) (lone-library-unresolved-msg lib))
                   (cons (quote library)
@@ -1516,7 +1541,9 @@
                 (cons (quote ok)
                       (cons (compile-program-with-imports
                               '()
-                              user-forms
+                              ;; a marker before each form, naming its file and line
+                              ;; (change: add-static-error-context, design D3)
+                              (locate-program-forms text user-forms)
                               tables
                               (run-closure-order direct)
                               (make-dumper #f)) ; the program: the unit under inspection

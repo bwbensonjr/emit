@@ -240,7 +240,8 @@ Emit 0.2.0 (embedded compiler, ORC/LLJIT, LLVM 22.1.0).  ^D to exit.
   `(my report)` is untouched until its first import, when Emit resolves and registers its
   dependency closure, then initializes each member once.
 - A **compile error** is reported and the session rolls back, so a typo does not end your session.
-  A **runtime trap** (say an arity error) is isolated the same way.
+  A **runtime trap** (say an arity error) is isolated the same way, and reported once as a
+  `!trap:` line (see [When a program fails](#when-a-program-fails)).
 - **Redefinition works**: a later `define` of the same name shadows the earlier one for subsequent
   forms.
 - References resolve to **earlier forms only** — mutually recursive top-level definitions entered
@@ -257,6 +258,49 @@ session holds the unit it selected.
 To watch a computation, `(trace name)` reports every call of a procedure you defined, with its
 arguments, and every return, with its values; `(untrace name)` stops it. The same tracing works in
 programs that `(import (emit trace))`. See [`TRACING.md`](TRACING.md).
+
+## When a program fails
+
+An uncaught error prints its message, then up to two lines saying where it happened. Say
+`day-06.scm` defines `(define (f a b c) ...)` on line 3 and line 8 calls it with two arguments:
+
+```sh
+emit run day-06.scm
+```
+```
+f: arity error: expected 3 argument(s), got 2
+  f is defined at day-06.scm:3
+  while evaluating the top-level form at day-06.scm:8
+```
+
+- **The first context line** appears for an arity error. It names the procedure and the line of
+  the top-level form that defines it. A procedure defined inside another one, by an internal
+  `define`, `letrec`, or a named `let`, reports the line of the top-level form around it.
+- **The second context line** names the top-level form that was running when the error happened.
+  It is that form's first line, not the line of the exact call inside it. That is enough to find
+  the form, but in a long `define` you still read the body to find the call.
+- **Paths** are written as you gave them on the command line or to `load`. A procedure from one
+  of your libraries is located under its library root, such as `aoc/grid.sld:7` for
+  `(aoc grid)`. Standard-library procedures are named but not located, and source read from
+  standard input is reported as `<stdin>`.
+- **The same report everywhere**: `emit run` writes exactly the bytes the `emit build`
+  executable of the same program writes, and exits non-zero. In `emit repl` the message is the
+  `!trap:` line, the context lines follow it, and the session carries on. A form typed at the
+  prompt has no file, so it gets no second line. A procedure that came from a loaded file still
+  gets the first line:
+
+  ```
+  > (load "day-06.scm")
+  > (f 1 2)
+  !trap: f: arity error: expected 3 argument(s), got 2
+    f is defined at day-06.scm:3
+  ```
+
+- **A handled error prints nothing.** A `guard` sees the condition as before;
+  `error-object-message` of an arity error includes the procedure's name.
+
+There is no backtrace: Emit does not record the chain of calls that led to the error. To see the
+calls themselves, trace the procedures involved (see [`TRACING.md`](TRACING.md)).
 
 ## Delivering an executable
 

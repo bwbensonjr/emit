@@ -866,6 +866,25 @@
 #     import also declares (emit base)'s public one.  scheme.base 847,684 -> 755,623
 #     bytes per demo, emit.internal 435,023 -> 452,340; scheme.file's one changed demo
 #     moves 33,450 -> 33,498; aggregate capture 106,894,259 -> 109,643,241.
+#   add-static-error-context -- every procedure carries a static descriptor (name, file,
+#     line) that its arity check passes to rt_arity_error, and every top-level program form
+#     is preceded by a location marker that lowers to `call void @rt_set_form`.  A capture
+#     from a build/emit made in a detached worktree of main 3d43ac5 reproduces all 82
+#     committed hashes.  Against the regenerated tree all 82 demos change.  Comparing line
+#     multisets per demo with digit suffixes normalized (%tN, code_N, __init_N, and the
+#     @.str.sym/@.str.lit/@.proc/@.str.proc/@.str.loc numbering): removed are exactly the
+#     36,230 two-argument rt_arity_error calls and their 332 declares; added are the same
+#     36,230 calls with a third `ptr` operand (a descriptor, or null for an anonymous
+#     procedure), the 332 three-argument declares, 332 rt_set_form declares, 32,728
+#     descriptor constants with their 32,728 name strings, one "<stdin>" file string per
+#     demo (82, because the harness pipes each demo on stdin), and 166 rt_set_form calls,
+#     one per top-level form.  The only other lines are 10 rt_box/rt_set_box pairs in four
+#     demos (char-intern, macro-user, redefine-function, symbol-gc): a program that
+#     assigns a top-level name splits its letrec, and the marker bindings in the assigned
+#     group are boxed with it -- one allocation per marker at start-up, never on a call.
+#     Library markers fold into the __init_N thunk of the form they precede, so the thunk
+#     count is unchanged.  All 82 demos' stdout and exit status are byte-identical before
+#     and after.  Aggregate capture 109,643,241 -> 115,929,097 bytes.
 #
 # Needs an LLVM discoverable via llvm-config + libgc (to link build/emit); no Chez.  Run from anywhere.
 set -u

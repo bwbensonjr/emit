@@ -2881,6 +2881,51 @@
       "legacy": []
     },
     {
+      "id": "static-error-context-units-chez",
+      "label": "static error context source units",
+      "command": [
+        "chez",
+        "--libdirs",
+        "src",
+        "--script",
+        "test/static-error-context-tests.ss"
+      ],
+      "profiles": [
+        "units"
+      ],
+      "categories": [
+        "compiler"
+      ],
+      "isolation": "readonly",
+      "chez": true,
+      "coverage": [
+        "static-error-context-units-chez"
+      ],
+      "legacy": []
+    },
+    {
+      "id": "runtime-diagnostics",
+      "label": "Runtime diagnostics across run, build, and the REPL",
+      "command": [
+        "bash",
+        "test/runtime-diagnostics-tests.sh"
+      ],
+      "profiles": [
+        "full"
+      ],
+      "categories": [
+        "runtime",
+        "host",
+        "compiler"
+      ],
+      "isolation": "workspace",
+      "chez": false,
+      "coverage": [
+        "runtime-diagnostics"
+      ],
+      "legacy": []
+    },
+    {
       "id": "custom-writers",
       "label": "Custom record writers, graph contexts and host recovery",
       "command": [

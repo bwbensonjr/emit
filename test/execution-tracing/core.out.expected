@@ -31,6 +31,8 @@ fine
 caught
 fine
 arity-error
+"named-one: arity error: expected 1 argument(s), got 0"
+"named-one: arity error: expected 1 argument(s), got 0"
 2
 ok
 (b c)

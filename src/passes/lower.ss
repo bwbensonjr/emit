@@ -170,6 +170,87 @@
 (define (unit-procs)
   (reverse (filter (lambda (p) (not (unit-assigned? (car p)))) *unit-procs*)))
 
+;; --- procedure names and source locations (change: add-static-error-context) ---
+;; Every lifted code block bound to a NAME carries that name, and where it is defined,
+;; as an optional seventh element of its `code` def: (NAME FILE LINE), or (NAME #f 0)
+;; when its source has no file.  The emitter turns it into the static descriptor an
+;; arity error reports (design D2).  Anonymous lambdas carry nothing.
+;;
+;; Where a procedure is defined is the line of the TOP-LEVEL form containing it (design
+;; D3), found one of three ways:
+;;   *toplevel-locations*  name -> (file line) for a batch program's top-level defines.
+;;                         A program reaches this pass as ONE letrec, so the form a
+;;                         top-level procedure came from is no longer visible here; the
+;;                         driver records it before renaming, keyed by source name.
+;;   *form-location*       (file line) of the single form being lowered, set by the
+;;                         per-form drivers (library bodies, REPL forms).
+;;   *enclosing-location*  the location of the procedure whose body is being lowered,
+;;                         so an inner procedure inherits its top-level form's line.
+(define *toplevel-locations* '())
+(define (set-toplevel-locations! alist) (set! *toplevel-locations* alist))
+(define *form-location* #f)
+(define (set-form-location! loc) (set! *form-location* loc))
+(define *enclosing-location* #f)
+(define *hoist-depth* 0)
+
+;; The source name behind a compiler-renamed one, or #f when it has none.  Two renamings
+;; stack up on a local:
+;;   - the expander gives every local binder a fresh `%binding.N.NAME` target, carrying
+;;     the source NAME after its serial (or `%binding.N` alone, when NAME has a colon);
+;;   - alpha-renaming then appends ".N" to a local, and the REPL's generations append
+;;     ".gN" to a global, each exactly once.
+;; So exactly one such suffix is removed when `renamed?`, then the expander's prefix.  A
+;; name the user spelled with a dot, like `foo.min`, has no all-digit tail and survives.
+;; A library unit's own globals are not alpha-renamed, so their callers pass #f.
+(define (strip-rename-suffix s)
+  (let ([n (string-length s)])
+    (let scan ([i (- n 1)])
+      (cond
+        [(< i 0) s]
+        [(let ([k (char->integer (string-ref s i))]) (and (> k 47) (< k 58)))
+          (scan (- i 1))]
+        [(= i (- n 1)) s] ; no digits at all
+        [(char=? (string-ref s i) #\.) (substring s 0 i)]
+        [(and (char=? (string-ref s i) #\g) (> i 0) (char=? (string-ref s (- i 1)) #\.))
+          (substring s 0 (- i 1))]
+        [else s]))))
+
+;; "%binding.N.NAME" -> "NAME", "%binding.N" -> #f, anything else unchanged.
+(define (strip-binding-prefix s)
+  (let ([n (string-length s)] [p "%binding."])
+    (if (not (and (> n 9) (string=? (substring s 0 9) p)))
+        s
+        (let digits ([i 9])
+          (cond
+            [(and (< i n)
+                  (let ([k (char->integer (string-ref s i))]) (and (> k 47) (< k 58))))
+              (digits (+ i 1))]
+            [(and (< (+ i 1) n) (char=? (string-ref s i) #\.)) (substring s (+ i 1) n)]
+            [else #f])))))
+
+(define (source-name sym renamed?)
+  (let ([s (symbol->string sym)])
+    (strip-binding-prefix (if renamed? (strip-rename-suffix s) s))))
+
+;; The location a procedure defined right here would report.
+(define (current-definition-location) (or *enclosing-location* *form-location*))
+
+;; -> the (NAME FILE LINE) info for a procedure bound to SYM.  A top-level binding (not
+;; inside any lifted body) is looked up in the program's table first.
+;; A binder with no source name (the expander's bare `%binding.N`) gets #f: anonymous.
+(define (code-info sym renamed?)
+  (let* ([raw (symbol->string sym)]
+         [target (if renamed? (strip-rename-suffix raw) raw)]
+         [name (strip-binding-prefix target)])
+    (and name
+         (let ([loc (or (recorded-location target)
+                        (and (= *hoist-depth* 0) (recorded-location name))
+                        (current-definition-location))])
+           (if loc (list name (car loc) (cadr loc)) (list name #f 0))))))
+
+(define (recorded-location key)
+  (let ([e (assoc key *toplevel-locations*)]) (and e (cdr e))))
+
 ;; `unit` is the compilation unit's library name (a list of symbol parts); the
 ;; program unit is `program-unit` (empty prefix).  It is optional so the pass
 ;; tests that call (lower-program e) still get the program unit.
@@ -184,6 +265,8 @@
   (set! *code-defs* '())
   (set! *known-closures* '())
   (set! *unit* (if (null? opt) program-unit (car opt)))
+  (set! *enclosing-location* #f)
+  (set! *hoist-depth* 0)
   (let* ([definition? (or (null? opt) (null? (cdr opt)) (cadr opt))]
          [entry
            (lower-top e definition?)]) ; top level: no locals, no free vars, no self
@@ -239,6 +322,22 @@
     ;; independently of the source language's operand evaluation rules.
     [(if ,a ,b ,c) (let* ([a (L a)] [b (L b)] [c (L c)]) `(if ,a ,b ,c))]
     [(seq ,a ,b) (let* ([a (L a)] [b (L b)]) `(seq ,a ,b))]
+    ;; A lambda stored into an assigned variable's box -- a procedure binding that is
+    ;; also `set!` somewhere, as `(trace f)` does -- is named for that variable, as a
+    ;; letrec-bound one is below (change: add-static-error-context).  Same visitation
+    ;; order as the general primcall arm: the box operand, then the lambda.
+    [(primcall set-box! ,x (lambda ,params ,body))
+      (guard (symbol? x))
+      (let* ([box (L x)]
+             [lam (cadddr e)]
+             [fvs (free-vars lam)]
+             [label (fresh-code-label)])
+        (hoist-code! label params body fvs #f (code-info x #t))
+        `(primcall set-box!
+                   ,box
+                   (make-closure ,label
+                                 ,(map-lr (lambda (v) (lower v locals fmap self))
+                                          fvs))))]
     [(primcall ,op . ,args) `(primcall ,op ,@(map-lr L args))]
     [(let ,binds ,body)
       (let ([xs (map car binds)]
@@ -268,7 +367,8 @@
                                       params
                                       lbody
                                       fvs
-                                      (car b)) ; self-name = binding
+                                      (car b) ; self-name = binding
+                                      (code-info (car b) #t))
                          ;; captures lowered in the group scope (siblings visible)
                          (list (car b)
                                label
@@ -328,17 +428,32 @@
              [fvs (free-vars rhs)]
              [label (stable-code-label s)])
         (add-unit-proc! s label (length (param-fixed params)) (param-rest params))
-        (hoist-code! label params body fvs #f) ; anonymous: no self-name
+        (hoist-code! label params body fvs #f (code-info s #f)) ; no self-name
         `(make-closure ,label ,(map-lr (lambda (v) (lower v locals fmap self)) fvs)))
-      (lower rhs locals fmap self)))
+      (if
+        (and (pair? rhs) (eq? (car rhs) 'lambda))
+        ;; A program or REPL global bound to a lambda: lowered as an anonymous
+        ;; closure, exactly as before, but named (the REPL's `f.g0` reports `f`).
+        (let* ([params (cadr rhs)] [fvs (free-vars rhs)] [label (fresh-code-label)])
+          (hoist-code! label params (caddr rhs) fvs #f (code-info s #t))
+          `(make-closure ,label ,(map-lr (lambda (v) (lower v locals fmap self)) fvs)))
+        (lower rhs locals fmap self))))
 
 ;; hoist a lambda body as a top-level code def; its body sees params (fixed +
 ;; rest) as locals and free vars via an index map matching the capture order.
 ;; The code def records the fixed params and the rest name (or #f) so emit can
 ;; build the rest list and arity-check.  `self-name` (or #f) is the function's own
 ;; name, so a self-call in the body can lower to a direct call to `label`.
-(define (hoist-code! label params body fvs self-name)
-  (let* ([self (fresh-name 'cp)]
+(define (hoist-code! label params body fvs self-name . info-opt)
+  (let* ([info (and (pair? info-opt) (car info-opt))]
+         [saved-location *enclosing-location*]
+         [location (if (and info (cadr info))
+                       (list (cadr info) (caddr info))
+                       (current-definition-location))]
+         [ignored (begin
+                    (set! *enclosing-location* location)
+                    (set! *hoist-depth* (+ *hoist-depth* 1)))]
+         [self (fresh-name 'cp)]
          [fmap (let loop ([fvs fvs] [i 0] [acc '()])
                  (if (null? fvs)
                      (reverse acc)
@@ -353,4 +468,8 @@
                                   (and (param-rest params) #t)
                                   (and (param-rest params)
                                        (minimum-entry-label label)))))])
-    (add-code! `(code ,label ,self ,(param-fixed params) ,(param-rest params) ,lbody))))
+    (set! *enclosing-location* saved-location)
+    (set! *hoist-depth* (- *hoist-depth* 1))
+    (add-code!
+      (append `(code ,label ,self ,(param-fixed params) ,(param-rest params) ,lbody)
+              (if info (list info) '())))))
