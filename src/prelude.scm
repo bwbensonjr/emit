@@ -2185,21 +2185,31 @@
 ;;; that position, WHAT.  (`read` in (scheme read) needs this too and cannot import a
 ;;; private name, so it keeps its own copy -- the arrangement %check-input-port already
 ;;; has, for the same reason: this is the reader code that raises.)
-(define (rd-report s n r)
-  (let ([why (car r)] [p (rd-fail-pos (cdr r))])
-    (cond
-      [(eq? why (quote rd-block-comment))
-        (%read-error (quote read) "unterminated block comment #| opened at index" p)]
-      [(eq? why (quote rd-bar))
-        (%read-error (quote read) "unterminated |identifier| opened at index" p)]
-      ;; ONE reason covers (, [, #( and #u8(: the source at p still says which delimiter it
-      ;; was, so the message names the construct the author actually opened without four
-      ;; reasons carrying identical handling.  Decoded INLINE rather than through a helper
-      ;; because rd-report is duplicated into (scheme read) -- a helper would have to join
-      ;; *reader-report-shared-with-read* (src/prelude-surface.scm) to travel with it.
-      [(eq? why (quote rd-unterminated-list))
-        (%read-error (quote read)
-                     (string-append
+;;; FILE names the source the text came from, or is #f for text with none (change:
+;;; locate-read-errors, design D1).  Each arm states its message STEM once, with either the
+;;; index phrase its unlocated form ends in or #f for an arm that names a token instead.
+;;; With no file the arms raise exactly what they always did: `read: STEM at index P`, or
+;;; `read: STEM` with the token.  With a file the position becomes the location in front,
+;;; `FILE:LINE:COL: read: STEM`, the shape a compilation-mode editor parses, and the index
+;;; phrase is dropped.  P is the opening of an unterminated construct or the start of the
+;;; token, so that is what the location names.  LINE and COL are counted only here, on the
+;;; failure path, and COL counts characters because strings are codepoint-indexed.  The
+;;; line count is inline for the same reason the delimiter decoding is: a helper would
+;;; have to travel to every library this procedure is copied into.
+(define (rd-report s n r file)
+  (let* ([why (car r)]
+         [p (rd-fail-pos (cdr r))]
+         [m
+           (cond
+             [(eq? why (quote rd-block-comment))
+               (cons "unterminated block comment #|" " opened at index")]
+             [(eq? why (quote rd-bar)) (cons "unterminated |identifier|"
+                                             " opened at index")]
+             ;; ONE reason covers (, [, #( and #u8(: the source at p still says which
+             ;; delimiter it was, so the message names the construct the author actually
+             ;; opened without four reasons carrying identical handling.
+             [(eq? why (quote rd-unterminated-list))
+               (cons (string-append
                        "unterminated "
                        (let ([k (char->integer (string-ref s p))])
                          (cond
@@ -2209,49 +2219,55 @@
                                  (= (char->integer (string-ref s (+ p 1))) 117)) ; #u8(
                              "bytevector #u8("]
                            [(= k 35) "vector #("]
-                           [else "list ("]))
-                       " opened at index")
-                     p)]
-      [(eq? why (quote rd-unterminated-string))
-        (%read-error (quote read) "unterminated string \" opened at index" p)]
-      ;; The name is NAMED.  This arm exists because the alternative -- answering the first
-      ;; character of the name -- made #\alarm read as #\a with nothing to notice (design D1).
-      [(eq? why (quote rd-char-name))
-        (%read-error (quote read) "unknown character name" (rd-token-at s n p))]
-      [(eq? why (quote rd-hash-token))
-        (%read-error (quote read)
-                     "not a boolean; write #t, #true, #f or #false"
-                     (rd-token-at s n p))]
-      [(eq? why (quote rd-label-duplicate))
-        (%read-error (quote read) "duplicate datum label" (rd-token-at s n p))]
-      [(eq? why (quote rd-label-unresolved))
-        (%read-error (quote read)
-                     "datum label reference has no earlier definition"
-                     (rd-token-at s n p))]
-      [(eq? why (quote rd-label-self))
-        (%read-error (quote read)
-                     "datum label cannot be defined as only its own reference"
-                     (rd-token-at s n p))]
-      [(eq? why (quote rd-label))
-        (%read-error (quote read) "malformed datum label" (rd-token-at s n p))]
-      [(eq? why (quote rd-eof))
-        (%read-error (quote read)
-                     "end of input where a datum was expected, at index"
-                     p)]
-      [(eq? why (quote rd-unexpected))
-        (%read-error (quote read) "no datum here, at index" p)]
-      [(eq? why (quote rd-rational))
-        (%read-error
-          (quote read)
-          (string-append "rational literal syntax is not supported -- Emit has no "
-                         "exact rationals; write 0.5, or (/ 1 2)")
-          (rd-token-at s n p))]
-      [else (%read-error (quote read) "unrecognized syntax" (rd-token-at s n p))])))
+                           [else "list ("])))
+                     " opened at index")]
+             [(eq? why (quote rd-unterminated-string))
+               (cons "unterminated string \"" " opened at index")]
+             ;; The name is NAMED.  This arm exists because the alternative -- answering
+             ;; the first character of the name -- made #\alarm read as #\a with nothing
+             ;; to notice (design D1).
+             [(eq? why (quote rd-char-name)) (cons "unknown character name" #f)]
+             [(eq? why (quote rd-hash-token))
+               (cons "not a boolean; write #t, #true, #f or #false" #f)]
+             [(eq? why (quote rd-label-duplicate)) (cons "duplicate datum label" #f)]
+             [(eq? why (quote rd-label-unresolved))
+               (cons "datum label reference has no earlier definition" #f)]
+             [(eq? why (quote rd-label-self))
+               (cons "datum label cannot be defined as only its own reference" #f)]
+             [(eq? why (quote rd-label)) (cons "malformed datum label" #f)]
+             [(eq? why (quote rd-eof)) (cons "end of input where a datum was expected"
+                                             ", at index")]
+             [(eq? why (quote rd-unexpected)) (cons "no datum here" ", at index")]
+             [(eq? why (quote rd-rational))
+               (cons (string-append
+                       "rational literal syntax is not supported -- Emit has no "
+                       "exact rationals; write 0.5, or (/ 1 2)")
+                     #f)]
+             [else (cons "unrecognized syntax" #f)])]
+         [stem (car m)]
+         [at (cdr m)])
+    (cond
+      [file (let ([where (let loop ([i 0] [line 1] [bol 0])
+                           (cond
+                             [(>= i p) (string-append file
+                                                      ":"
+                                                      (number->string line)
+                                                      ":"
+                                                      (number->string (+ (- p bol) 1))
+                                                      ": read: ")]
+                             [(char=? (string-ref s i) #\newline)
+                               (loop (+ i 1) (+ line 1) (+ i 1))]
+                             [else (loop (+ i 1) line bol)]))])
+              (if at
+                  (%read-error (string-append where stem))
+                  (%read-error (string-append where stem) (rd-token-at s n p))))]
+      [at (%read-error (quote read) (string-append stem at) p)]
+      [else (%read-error (quote read) stem (rd-token-at s n p))])))
 
 (define (read-from-string s)
   (let ([n (string-length s)] [st (rd-state #f)])
     (let ([r (rd-finish st (rd-datum s n (rd-skip-ws s n 0 st) st))])
-      (if (rd-fail? (cdr r)) (rd-report s n r) (car r)))))
+      (if (rd-fail? (cdr r)) (rd-report s n r #f) (car r)))))
 
 ;;; --- whole-program read (stdin-source-reader) -----------------------------
 ;;; Loop the single-datum reader across the whole source: skip inter-form
@@ -2267,20 +2283,23 @@
 ;;; compiler's own hot path, so making it pay for the rare folding read is backwards.
 ;;; `-ci` is R7RS's spelling for case-insensitivity (string-ci=?, char-ci=?, and
 ;;; `include-ci`, which is what this exists for).
-(define (read-all-from-string s) (rd-all s #f))
-(define (read-all-from-string-ci s) (rd-all s #t))
+;;; The worker's FILE is the source the text came from, for a located read error
+;;; (change: locate-read-errors, design D2).  Both public entry points read text with no
+;;; file; the compiler calls the worker directly with the file it is compiling.
+(define (read-all-from-string s) (rd-all s #f #f))
+(define (read-all-from-string-ci s) (rd-all s #t #f))
 
-(define (rd-all s ci)
+(define (rd-all s ci file)
   (let ([n (string-length s)] [base (rd-state ci)])
     (let loop ([i (rd-skip-ws s n 0 base)] [acc (quote ())])
       (cond
         ;; NOT end of input: an unterminated block comment here used to make every form
         ;; after the opening delimiter vanish with no diagnostic (issue #59).
-        [(rd-fail? i) (rd-report s n (cons (quote rd-block-comment) i))]
+        [(rd-fail? i) (rd-report s n (cons (quote rd-block-comment) i) file)]
         [(< i n)
           (let* ([st (rd-state-child base)] [r (rd-finish st (rd-datum s n i st))])
             (if (rd-fail? (cdr r))
-                (rd-report s n r)
+                (rd-report s n r file)
                 (loop (rd-skip-ws s n (cdr r) base) (cons (car r) acc))))]
         [else (reverse acc)]))))
 
@@ -2444,19 +2463,25 @@
 ;;; rd-skip-ws is what makes leading whitespace and ; comments disappear.  Sharing
 ;;; one reader means a user-visible `read` and the compiler's own front end accept
 ;;; the same external representations by construction.
-(define (read . port)
-  (let ((p (%input-port-arg port 'read)))
-    (let* ((s (%port-buf p))
-           (n (string-length s))
-           (st (rd-state-from-cell (%record-ref p 6)))
-           (i (rd-skip-ws s n (%record-ref p 3) st)))
-      (cond
-        ((rd-fail? i) (rd-report s n (cons 'rd-block-comment i)))
-        ((>= i n) (%record-set! p 3 n) (eof-object))
-        (else (let ((r (rd-finish st (rd-datum s n i st))))
-                (if (rd-fail? (cdr r))
-                    (rd-report s n r)
-                    (begin (%record-set! p 3 (cdr r)) (car r)))))))))
+(define (read . port) (%read-port (%input-port-arg port 'read) #f))
+
+;;; `read` over an input port P, its error located in FILE when there is one (change:
+;;; locate-read-errors, design D3).  `load` is the caller that has a file: a port does
+;;; not record its path, so `read` itself always passes #f.  This raises, so like
+;;; rd-report it is a private copy in each library that reads with it rather than a
+;;; substrate name (see *read-port-shared-with-load* in src/prelude-surface.scm).
+(define (%read-port p file)
+  (let* ((s (%port-buf p))
+         (n (string-length s))
+         (st (rd-state-from-cell (%record-ref p 6)))
+         (i (rd-skip-ws s n (%record-ref p 3) st)))
+    (cond
+      ((rd-fail? i) (rd-report s n (cons 'rd-block-comment i) file))
+      ((>= i n) (%record-set! p 3 n) (eof-object))
+      (else (let ((r (rd-finish st (rd-datum s n i st))))
+              (if (rd-fail? (cdr r))
+                  (rd-report s n r file)
+                  (begin (%record-set! p 3 (cdr r)) (car r))))))))
 
 ;;; --- output ports ---------------------------------------------------------
 ;;; An output port streams through to its runtime handle on every operation (D2);
@@ -2836,40 +2861,61 @@
   ;; exception protocol rather than an error object.
   (raise (if (error-object? obj)
              (%make-error-object/kind
-               (string-append "load: " path ": " (error-object-message obj))
+               (string-append "load: "
+                              (%load-file-prefix path (error-object-message obj))
+                              (error-object-message obj))
                (error-object-irritants obj)
                (%error-object-kind obj))
              obj)))
 
+;;; "PATH: ", unless MESSAGE already begins with "PATH:" -- a read error from this file,
+;;; which %read-port located as PATH:LINE:COL (change: locate-read-errors, design D3).
+;;; The test is against the very string load handed %read-port, so the two cannot drift.
+(define (%load-file-prefix path message)
+  (let ([k (+ (string-length path) 1)])
+    (if (and (>= (string-length message) k)
+             (string=? (substring message 0 k) (string-append path ":")))
+        ""
+        (string-append path ": "))))
+
 (define (load . args)
   (if (not (= (length args) 1))
       (error 'load "expected one filename; environment argument unsupported")
-      (if (not (string? (car args)))
-          (error 'load "filename must be a string" (car args))
-          (let ((path (%load-resolve (car args))) (saved-path %load-path) (port #f))
-            (guard (obj (else (%load-reraise path obj)))
-              (dynamic-wind
-                (lambda ()
-                  (%load-check (%load-request 0 "" path) path)
-                  (set! %load-path path))
-                (lambda ()
-                  (set! port (open-input-file path))
-                  ;; AT/LINE: how far the newline count has got, so each form's line
-                  ;; costs only the text since the previous one.
-                  (let loop ((at 0) (line 1))
-                    (let* ((start (%load-form-start port))
-                           (line (if start
-                                     (%load-count-lines (%port-buf port) at start line)
-                                     line))
-                           (form (read port)))
-                      (if (eof-object? form)
-                          (if #f #f)
-                          (begin
-                            (%load-evaluate
-                              (%load-render-located form path (and start line))
-                              path)
-                            (loop (or start at) line))))))
-                (lambda ()
-                  (if port (close-input-port port))
-                  (set! %load-path saved-path)
-                  (%load-check (%load-request 5 "" path) path))))))))
+      (if
+        (not (string? (car args)))
+        (error 'load "filename must be a string" (car args))
+        (let ((path (%load-resolve (car args))) (saved-path %load-path) (port #f))
+          (guard (obj (else (%load-reraise path obj)))
+            (dynamic-wind
+              (lambda ()
+                (%load-check (%load-request 0 "" path) path)
+                (set! %load-path path))
+              (lambda ()
+                (set! port (open-input-file path))
+                ;; AT/LINE: how far the newline count has got, so each form's line
+                ;; costs only the text since the previous one.
+                ;;
+                ;; The marker with no file clears the running form before each read
+                ;; (change: locate-read-errors, design D4).  Reading is not evaluating,
+                ;; so a read error must not report the form that ran last, and a load
+                ;; that ends -- on its EOF read -- must not leave its last form behind
+                ;; for whatever runs next.  Each form's own marker sets the real
+                ;; location again before it runs.
+                (let loop ((at 0) (line 1))
+                  (%form-location "" 0)
+                  (let* ((start (%load-form-start port))
+                         (line (if start
+                                   (%load-count-lines (%port-buf port) at start line)
+                                   line))
+                         (form (%read-port port path)))
+                    (if (eof-object? form)
+                        (if #f #f)
+                        (begin
+                          (%load-evaluate
+                            (%load-render-located form path (and start line))
+                            path)
+                          (loop (or start at) line))))))
+              (lambda ()
+                (if port (close-input-port port))
+                (set! %load-path saved-path)
+                (%load-check (%load-request 5 "" path) path))))))))
