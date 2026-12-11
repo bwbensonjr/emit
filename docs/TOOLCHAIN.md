@@ -160,9 +160,15 @@ packages or package-publication credentials are required.
 
 `prepare-toolchains.yml` provisions each required OS/major tuple once and
 uploads a same-run candidate. Native, canonical verification, and archive jobs
-download that candidate and only re-probe it; they never build LLVM. A forced
-cache/artifact miss therefore causes four source builds, not a separate LLVM 23
-build for every archive/verification consumer. Preparation stores verified caches
+download that candidate and only re-probe it through `tools/ci-prepare.sh
+--consume`. A forced cache/artifact miss therefore causes four source builds, not
+a separate LLVM 23 build for every archive/verification consumer. The one
+exception is a sound candidate prepared for another runner identity, which
+happens while GitHub rolls out a runner image with a new SDK and the producer and
+consumer land on different image versions: the rejection names the differing
+fields, and that consumer resolves an approved bundle for its own identity, or
+builds the exact source recipe, as preparation would (issue #237). Every other
+rejection, such as a checksum, layout, or producer mismatch, still fails the job. Preparation stores verified caches
 before Emit tests. Cache keys include the entire platform/SDK/recipe identity.
 Rollback can restore source-only provisioning without changing Emit artifacts;
 expiry recovery is a preparation dispatch or the automatic exact-source fallback.
