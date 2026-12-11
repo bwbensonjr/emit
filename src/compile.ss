@@ -60,6 +60,13 @@
 ;; (provided by the prelude to a running program).  Under Chez the driver supplies
 ;; it over a string port, so `core.ss`'s `read-forms-from-string` works here too.
 (define (read-all-from-string str) (read-forms (open-input-string str)))
+;; ... and (emit base)'s located twins, which `core.ss`'s `read-source-forms` and the
+;; include reader call with the file a read error should name (change:
+;; locate-read-errors, design D5).  Chez's reader reports its own errors in its own words,
+;; so the file is unused here: this host is the reference compiler for the compiler's
+;; sources, not a diagnostic surface.
+(define (read-all-from-source str file) (read-all-from-string str))
+(define (read-all-from-source-ci str file) (read-all-from-string str))
 
 (define runtime-c "src/runtime/runtime.c")
 

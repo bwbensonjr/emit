@@ -885,6 +885,22 @@
 #     Library markers fold into the __init_N thunk of the form they precede, so the thunk
 #     count is unchanged.  All 82 demos' stdout and exit status are byte-identical before
 #     and after.  Aggregate capture 109,643,241 -> 115,929,097 bytes.
+#   locate-read-errors (#241) -- rd-report takes the file a read error is located in and
+#     states each message stem once, `read` becomes a wrapper over a shared %read-port, and
+#     (emit base) exports read-all-from-source and read-all-from-source-ci.  A capture from
+#     a build/emit made in a detached worktree of main fd37abd reproduces all 82 committed
+#     hashes.  Against the regenerated tree all 82 hashes move, and every PROGRAM module is
+#     byte-identical (82/82): the change is confined to the baked library units.  Split at
+#     unit boundaries and compared as line multisets with digit suffixes normalized:
+#     (scheme base) and (emit base) each carry the rewritten rd-report (scheme.base 800,729
+#     -> 806,784 bytes per demo; emit.base 116,035 -> 124,968, which also gains the two new
+#     export bodies); the one demo that links (scheme read) gains %read-port, its
+#     descriptor, and the stem and index-phrase strings (49,563 -> 52,812); every other
+#     unit that imports (emit base) adds exactly two lines, the `external global`
+#     declarations of the two new exports.  No unit loses a named function.  All 82 demos'
+#     stdout is byte-identical before and after (`RUNNER=emit-run demos/run-tests.sh`
+#     passes 82/82 on both trees, and the two transcripts are byte-identical).  Aggregate
+#     capture 115,929,097 -> 117,170,792 bytes.  No new entries.
 #
 # Needs an LLVM discoverable via llvm-config + libgc (to link build/emit); no Chez.  Run from anywhere.
 set -u

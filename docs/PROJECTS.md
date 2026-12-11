@@ -302,6 +302,34 @@ f: arity error: expected 3 argument(s), got 2
 There is no backtrace: Emit does not record the chain of calls that led to the error. To see the
 calls themselves, trace the procedures involved (see [`TRACING.md`](TRACING.md)).
 
+### Syntax errors
+
+A file that cannot be read, such as one with an extra closing parenthesis, fails before any of it
+runs. The report names the file, line, and column of the problem:
+
+```
+emit: day-06.scm:204:40: read: no datum here
+```
+
+- **Where it points.** For a stray delimiter or an unknown token, such as `#\alarmm`, the
+  location is that character or token. For an unterminated list, string, `#|` comment, or
+  `|identifier|`, it is where the unclosed construct opens, since the reader cannot know where
+  you meant it to end. Columns count characters, starting at 1.
+- **Every path.** `emit run`, `emit build`, and `emit lib` report the same location. A library
+  `.sld` and a file brought in by `include` are named by their own paths, not the program that
+  imported them.
+- **`load` runs what it read first.** It reads and runs one form at a time, so the forms before
+  the error have already run, and the report comes from `load`:
+
+  ```
+  !trap: load: day-06.scm:204:40: read: no datum here
+  ```
+
+  No form was running, so there is no "while evaluating" line.
+- **Text with no file keeps its old message.** `read-from-string`, a string port, a file port your
+  program opened itself, and a form typed at the prompt still report a character index, such as
+  `read: no datum here, at index 7`.
+
 ## Delivering an executable
 
 ```sh

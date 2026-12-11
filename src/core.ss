@@ -20,6 +20,18 @@
 ;; program the compiler compiles, including the compiler's own source).
 (define (read-forms-from-string str) (read-all-from-string str))
 
+;; The forms of a USER SOURCE's text, a read error in it located in the file the host says
+;; the text came from (change: locate-read-errors, design D2).  `read-all-from-source` is
+;; (emit base)'s located whole-source read; its second argument is that file, or #f.  The
+;; compiler cannot call the private worker under it, `rd-all`: it reaches the prelude only
+;; through the libraries' exports.  A unit with no source home -- the compiler's own
+;; self-compile, standard input to the batch entries, a baked library -- reads exactly as
+;; `read-all-from-string` does.  Use this only for text that IS a source file: a form
+;; typed at the REPL prompt, a manifest, or cached-artifact metadata must keep
+;; `read-all-from-string`, because the host leaves the source home at "" for the prompt and
+;; `source-location-file` reports that as <stdin>.
+(define (read-source-forms str) (read-all-from-source str (source-location-file)))
+
 ;; --- top-level form lines (change: add-static-error-context, design D3) -------
 ;; The 1-based line on which each top-level datum of STR begins, in source order.  This
 ;; is a SCANNER, not a reader: it finds datum boundaries -- brackets, strings, |...|
@@ -446,7 +458,7 @@
 ;; they build from the host-forwarded level, and every other caller -- including the
 ;; Chez driver, which never links dump.ss at all -- gets `no-dump` as before.
 (define (compile-source-string str . opt)
-  (let ([forms (read-forms-from-string str)] [dump (if (pair? opt) (car opt) no-dump)])
+  (let ([forms (read-source-forms str)] [dump (if (pair? opt) (car opt) no-dump)])
     (cond
       [(single-define-library forms) => (lambda (lib) (compile-library-form lib dump))]
       [else (compile-forms forms dump)])))
@@ -467,7 +479,7 @@
 ;; source in as a string constant and passes the user program on stdin.  A lone
 ;; define-library is compiled as a unit (prelude-free in Stage 1).
 (define (compile-source-with-prelude prelude-str user-str)
-  (let ([forms (read-forms-from-string user-str)])
+  (let ([forms (read-source-forms user-str)])
     (cond
       [(single-define-library forms) =>
                                      (lambda (lib) (compile-library-form lib no-dump))]
@@ -570,7 +582,7 @@
 ;; is incidental, so the two get SEPARATE dumpers -- the caller decides whether the
 ;; standard library's stages appear at all (design D7).
 (define (compile-source-rehomed library-source user-str . opt)
-  (let ([user-forms (read-forms-from-string user-str)]
+  (let ([user-forms (read-source-forms user-str)]
         [dump (if (pair? opt) (car opt) no-dump)]
         [base-dump (if (and (pair? opt) (pair? (cdr opt))) (cadr opt) no-dump)])
     (cond

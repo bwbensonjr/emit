@@ -688,7 +688,7 @@
     ;; answers the parse consults, for the same entry (change: portable-library-surface).
     (reset-includes-read!)
     (reset-library-answers-used!)
-    (let* ([forms (read-all-from-string text)]
+    (let* ([forms (read-source-forms text)]
            ;; A source that holds NO DATUM cannot yield the define-library this needs, and
            ;; (car '()) is unchecked -- it faulted the path instead of reporting (change:
            ;; manifest-empty-guards; issue #63).  Raise into the guard above rather than
@@ -874,7 +874,7 @@
 
 (define (repl-source-imports* text)
   (guard (e (#t (quote ())))
-    (let* ([forms (read-all-from-string text)]
+    (let* ([forms (read-source-forms text)]
            [lib? (and (pair? forms)
                       (pair? (car forms))
                       (eq? (car (car forms)) (quote define-library)))]
@@ -902,7 +902,7 @@
 ;; the host compares the key with the requested import and owns the path-rich diagnostic.
 (define (repl-library-identity text)
   (guard (e (#t (cons (quote error) (repl-error->string e))))
-    (let ([forms (read-all-from-string text)])
+    (let ([forms (read-source-forms text)])
       (unless (and (pair? forms) (null? (cdr forms)) (define-library-form? (car forms)))
         (error (quote library) "source is not exactly one define-library form"))
       ;; The declared NAME does not depend on any cond-expand clause, and this runs while
@@ -1507,7 +1507,7 @@
 ;; linked-in compiler's) -- or (error . msg) if an import is not loaded/known.
 (define (compile-program-text text)
   (guard (e (#t (cons (quote error) (repl-error->string e))))
-    (let ([user-forms (read-all-from-string text)])
+    (let ([user-forms (read-source-forms text)])
       (cond
         ;; A lone define-library is compiled as a single unit -- no baked (scheme base),
         ;; no program entry (matches compile-source-rehomed).  The host emits/JITs just
@@ -1583,7 +1583,7 @@
 ;; unit (compile-library is deterministic).
 (define (repl-library-exports-text text)
   (guard (e (#t (cons (quote error) (repl-error->string e))))
-    (let* ([forms (read-all-from-string text)] [lib (single-define-library forms)])
+    (let* ([forms (read-source-forms text)] [lib (single-define-library forms)])
       ;; A define-library that is not alone gets the SAME diagnostic mode 7 gives it,
       ;; rather than this mode's blunter "not a single define-library"
       ;; (change: module-frontend-diagnostics).
