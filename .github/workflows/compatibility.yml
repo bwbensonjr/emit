@@ -137,8 +137,11 @@ jobs:
           name: toolchain-${{ runner.os }}-${{ runner.arch }}-${{ matrix.llvm }}
           path: ${{ runner.temp }}/bundle
       - name: Restore and re-probe candidate toolchain
+        # A bundle from another runner image is replaced by this runner's own (issue #237).
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          python3 tools/ci-bundle.py restore "${{ matrix.llvm }}" "$RUNNER_TEMP/emit-deps" "$RUNNER_TEMP/bundle"
+          tools/ci-prepare.sh --consume "${{ matrix.llvm }}" "$RUNNER_TEMP/emit-deps" "$RUNNER_TEMP/bundle"
           tools/ci-provision.sh "${{ matrix.llvm }}" "$RUNNER_TEMP/emit-deps" >> "$GITHUB_ENV"
       - name: Prepare native test prerequisites
         run: |
@@ -185,8 +188,11 @@ jobs:
           name: toolchain-Linux-X64-23
           path: ${{ runner.temp }}/bundle
       - name: Restore and re-probe candidate toolchain
+        # A bundle from another runner image is replaced by this runner's own (issue #237).
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          python3 tools/ci-bundle.py restore "23" "$RUNNER_TEMP/emit-deps" "$RUNNER_TEMP/bundle"
+          tools/ci-prepare.sh --consume "23" "$RUNNER_TEMP/emit-deps" "$RUNNER_TEMP/bundle"
           tools/ci-provision.sh "23" "$RUNNER_TEMP/emit-deps" >> "$GITHUB_ENV"
       - name: Verify current source without Chez
         if: needs.policy.outputs.source == 'true'
@@ -287,8 +293,11 @@ jobs:
           name: toolchain-${{ runner.os }}-${{ runner.arch }}-23
           path: ${{ runner.temp }}/bundle
       - name: Restore and re-probe candidate toolchain
+        # A bundle from another runner image is replaced by this runner's own (issue #237).
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          python3 tools/ci-bundle.py restore "23" "$RUNNER_TEMP/emit-deps" "$RUNNER_TEMP/bundle"
+          tools/ci-prepare.sh --consume "23" "$RUNNER_TEMP/emit-deps" "$RUNNER_TEMP/bundle"
           tools/ci-provision.sh "23" "$RUNNER_TEMP/emit-deps" >> "$GITHUB_ENV"
       - name: Build exact archive with network and checkout denied
         run: |

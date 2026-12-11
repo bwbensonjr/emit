@@ -42,6 +42,19 @@ class BundleTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     bundle.validate_manifest(changed, self.identity, self.producer)
 
+    def test_identity_mismatch_is_distinct_and_names_the_differing_fields(self):
+        changed = copy.deepcopy(self.manifest)
+        changed["identity"]["sdk"] = "26.2:other"
+        with self.assertRaises(bundle.IdentityMismatch) as raised:
+            bundle.validate_manifest(changed, self.identity, self.producer)
+        self.assertIn("sdk '26.2:other' != runner '26.0:sha'", str(raised.exception))
+        self.assertNotIn("major", str(raised.exception))
+        changed = copy.deepcopy(self.manifest)
+        changed["producer"]["run_id"] = "43"
+        with self.assertRaises(ValueError) as raised:
+            bundle.validate_manifest(changed, self.identity, self.producer)
+        self.assertNotIsInstance(raised.exception, bundle.IdentityMismatch)
+
     def test_each_producer_component_is_required(self):
         for key in self.producer:
             with self.subTest(key=key):
@@ -229,7 +242,8 @@ class ResolverTests(unittest.TestCase):
 
     def test_workflows_reprobe_every_restored_installation(self):
         workflow = (ROOT / ".github/workflows/compatibility.yml").read_text()
-        self.assertEqual(workflow.count("python3 tools/ci-bundle.py restore"), 3)
+        self.assertEqual(workflow.count("tools/ci-prepare.sh --consume"), 3)
+        self.assertNotIn("python3 tools/ci-bundle.py restore", workflow)
         self.assertEqual(workflow.count("tools/ci-provision.sh"), 3)
         preparation = (ROOT / ".github/workflows/prepare-toolchains.yml").read_text()
         self.assertEqual(preparation.count("tools/ci-prepare.sh"), 1)
@@ -241,6 +255,74 @@ class ResolverTests(unittest.TestCase):
 
 
 class PreparationTests(unittest.TestCase):
+    def fixture(self, work, major):
+        tools = work / "tools"
+        tools.mkdir()
+        for name in ("ci-prepare.sh", "ci-bundle.py", "log.sh"):
+            shutil.copy2(ROOT / "tools" / name, tools / name)
+        # Stub only the external resolution/build boundary.
+        (tools / "ci-resolve.py").write_text("import sys\nsys.exit(3)\n")
+        provision = tools / "ci-provision.sh"
+        provision.write_text(
+            "#!/usr/bin/env bash\nset -eu\n"
+            "if [ \"$1\" = --identity ]; then printf '%s\\n' \"$FIXTURE_SOURCE\"; exit 0; fi\n"
+            "if [ ! -f \"$2/complete\" ]; then\n"
+            " printf 'build %s\\n' \"$1\" >> \"$FIXTURE_EVENTS\"\n"
+            " mkdir -p \"$2/llvm/bin\" \"$2/gc/include\"\n"
+            " printf 'compiler fixture\\n' > \"$2/llvm/bin/clang\"\n"
+            " printf '%s' \"$FIXTURE_STAMP\" > \"$2/complete\"\nfi\n"
+            "printf 'probe %s\\n' \"$1\" >> \"$FIXTURE_EVENTS\"\n")
+        provision.chmod(0o700)
+        environment = {**os.environ, "FIXTURE_SOURCE": SOURCE.replace("23.1.0", major + ".1.0"),
+                       "FIXTURE_STAMP": STAMP.replace("23.1.0", major + ".1.0"),
+                       "FIXTURE_EVENTS": str(work / "events"), "EMIT_VERBOSITY": "quiet"}
+        environment.pop("MACOSX_DEPLOYMENT_TARGET", None)
+        result = subprocess.run(["bash", str(tools / "ci-prepare.sh"), major, str(work / "deps"),
+                                 str(work / "artifact")], env=environment, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        shutil.rmtree(work / "deps")
+        (work / "events").unlink()
+        return tools, environment
+
+    def consume(self, tools, environment, work, major):
+        return subprocess.run(["bash", str(tools / "ci-prepare.sh"), "--consume", major,
+                               str(work / "deps"), str(work / "artifact")],
+                              env=environment, capture_output=True, text=True)
+
+    def test_consumer_on_another_runner_image_prepares_its_own(self):
+        with tempfile.TemporaryDirectory(prefix="emit preparation ") as temporary:
+            work = Path(temporary)
+            tools, environment = self.fixture(work, "23")
+            # The deployment target is one identity field a runner image can change.
+            skewed = {**environment, "MACOSX_DEPLOYMENT_TARGET": "skewed", "EMIT_VERBOSITY": "default"}
+            result = self.consume(tools, skewed, work, "23")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("deployment", result.stderr)
+            self.assertIn("prepared bundle is for another runner image", result.stderr)
+            self.assertEqual(result.stdout, "")
+            self.assertEqual((work / "events").read_text().splitlines(), ["build 23", "probe 23"])
+
+    def test_consumer_with_matching_identity_only_restores(self):
+        with tempfile.TemporaryDirectory(prefix="emit preparation ") as temporary:
+            work = Path(temporary)
+            tools, environment = self.fixture(work, "22")
+            result = self.consume(tools, environment, work, "22")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertFalse((work / "events").exists())
+            self.assertTrue((work / "deps/complete").is_file())
+
+    def test_consumer_never_replaces_a_damaged_bundle(self):
+        with tempfile.TemporaryDirectory(prefix="emit preparation ") as temporary:
+            work = Path(temporary)
+            tools, environment = self.fixture(work, "23")
+            with (work / "artifact/dependencies.tar.gz").open("ab") as output:
+                output.write(b"corrupt")
+            result = self.consume(tools, environment, work, "23")
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn("checksum", result.stderr)
+            self.assertFalse((work / "events").exists())
+            self.assertFalse((work / "deps").exists())
+
     def test_forced_miss_builds_each_recipe_once_and_consumers_only_restore_and_probe(self):
         for major in ("22", "23"):
             with self.subTest(major=major), tempfile.TemporaryDirectory(prefix="emit preparation ") as temporary:
