@@ -2284,10 +2284,16 @@
 ;;; `-ci` is R7RS's spelling for case-insensitivity (string-ci=?, char-ci=?, and
 ;;; `include-ci`, which is what this exists for).
 ;;; The worker's FILE is the source the text came from, for a located read error
-;;; (change: locate-read-errors, design D2).  Both public entry points read text with no
-;;; file; the compiler calls the worker directly with the file it is compiling.
+;;; (change: locate-read-errors, design D2).  The `-from-string` pair reads text with no
+;;; file, and reports by index as it always has.  The `-from-source` pair is told the file
+;;; and reports FILE:LINE:COL; #f for FILE reads like the `-from-string` twin.  The
+;;; compiler reads every source file through it, and it is an (emit base) export rather
+;;; than a call to the worker because the compiler reaches the prelude only through the
+;;; libraries' exports -- `rd-all` is private, and stays so.
 (define (read-all-from-string s) (rd-all s #f #f))
 (define (read-all-from-string-ci s) (rd-all s #t #f))
+(define (read-all-from-source s file) (rd-all s #f file))
+(define (read-all-from-source-ci s file) (rd-all s #t file))
 
 (define (rd-all s ci file)
   (let ([n (string-length s)] [base (rd-state ci)])

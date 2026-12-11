@@ -513,5 +513,16 @@
   (rd-all "(a)\n(B c)" #t "f.scm")
   '((a) (b c)))
 
+(check 'source-entry-locates
+  (caught (lambda () (read-all-from-source "(a)\n  )" "f.scm")))
+  '(read-report "f.scm:2:3: read: no datum here"))
+(check 'source-entry-without-file-is-unlocated
+  (caught (lambda () (read-all-from-source "(a) )" #f)))
+  '(read-report read "no datum here, at index" 4))
+(check 'source-ci-entry-folds-and-locates
+  (list (read-all-from-source-ci "(A B)" "f.scm")
+        (caught (lambda () (read-all-from-source-ci "(A)\n#\\Nope" "g.scm"))))
+  '(((a b)) (read-report "g.scm:2:1: read: unknown character name" "#\\Nope")))
+
 (printf "\n  ~a passed, ~a failed\n" pass fail)
 (exit (if (= fail 0) 0 1))

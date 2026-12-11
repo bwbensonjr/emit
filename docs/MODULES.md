@@ -802,7 +802,7 @@ design D11). It is baked beside `(scheme base)` and is part of the implicit defa
 |---|---|
 | lists | `fold-left`, `andmap`, `memp`, `list-head` |
 | hash tables | `make-hash-table`, `make-eq-hash-table`, `hash-table?`, `hash-table-ref`, `hash-table-ref/default`, `hash-table-contains?`, `hash-table-set!`, `hash-table-delete!`, `hash-table-size`, `hash-table->alist`, `hash-table-keys`, `hash-table-values` |
-| reading | `read-from-string`, `read-all-from-string`, `read-all-from-string-ci`, `read-all-stdin` |
+| reading | `read-from-string`, `read-all-from-string`, `read-all-from-string-ci`, `read-all-from-source`, `read-all-from-source-ci`, `read-all-stdin` |
 | numbers | `flonum?`, `exact->inexact`, `inexact->exact` |
 | other | `void`, `with-parameters`, `unwind-all!`, `list->bytevector`, `port-closed?` |
 

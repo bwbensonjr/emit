@@ -35,6 +35,8 @@
     read-from-string
     read-all-from-string
     read-all-from-string-ci
+    read-all-from-source
+    read-all-from-source-ci
     port-closed?
     flonum?
     exact->inexact
@@ -79,6 +81,8 @@
     (define (read-from-string s) (let ((n (string-length s)) (st (rd-state #f))) (let ((r (rd-finish st (rd-datum s n (rd-skip-ws s n 0 st) st)))) (if (rd-fail? (cdr r)) (rd-report s n r #f) (car r)))))
     (define (read-all-from-string s) (rd-all s #f #f))
     (define (read-all-from-string-ci s) (rd-all s #t #f))
+    (define (read-all-from-source s file) (rd-all s #f file))
+    (define (read-all-from-source-ci s file) (rd-all s #t file))
     (define (rd-all s ci file) (let ((n (string-length s)) (base (rd-state ci))) (let loop ((i (rd-skip-ws s n 0 base)) (acc (quote ()))) (cond ((rd-fail? i) (rd-report s n (cons (quote rd-block-comment) i) file)) ((< i n) (let* ((st (rd-state-child base)) (r (rd-finish st (rd-datum s n i st)))) (if (rd-fail? (cdr r)) (rd-report s n r file) (loop (rd-skip-ws s n (cdr r) base) (cons (car r) acc))))) (else (reverse acc))))))
     (define (port-closed? p) (%record-ref p 5))
     ))

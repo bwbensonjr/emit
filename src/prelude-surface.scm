@@ -551,7 +551,9 @@
   '(fold-left andmap memp list-head port-closed? make-hash-table make-eq-hash-table
     hash-table? hash-table-ref/default hash-table-contains? hash-table-ref
     hash-table-set! hash-table-delete! hash-table-size hash-table->alist hash-table-keys
-    hash-table-values read-from-string read-all-from-string read-all-from-string-ci))
+    hash-table-values read-from-string read-all-from-string read-all-from-string-ci
+    ;; NEW (change: locate-read-errors): the whole-source read told which file it is.
+    read-all-from-source read-all-from-source-ci))
 (define *emit-base-private*
   '(%ht-initial-buckets %ht-load-factor %ht-count %ht-buckets %ht-identity?
     %ht-set-count! %ht-set-buckets! %ht-hash %ht-key=? %ht-index %ht-assoc %ht-remove
@@ -643,7 +645,9 @@
     port-closed? make-hash-table make-eq-hash-table hash-table? hash-table-ref/default
     hash-table-contains? hash-table-ref hash-table-set! hash-table-delete!
     hash-table-size hash-table->alist hash-table-keys hash-table-values read-from-string
-    read-all-from-string read-all-from-string-ci))
+    read-all-from-string read-all-from-string-ci
+    ;; NEW in (emit base) (change: locate-read-errors), never in (scheme base).
+    read-all-from-source read-all-from-source-ci))
 
 ;;; The library a HOME names, its marker (if any), and the two independent questions a
 ;;; home answers: does that library's BODY define the name, and does its EXPORT list

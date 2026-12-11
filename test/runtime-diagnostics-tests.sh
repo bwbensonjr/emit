@@ -413,6 +413,24 @@ if [ "$(cat promptread.out)" = 3 ] && grep -q 'error: malformed input' promptrea
   ok "a prompt read error is unchanged and the session continues"
 else bad "prompt read error"; cat promptread.out promptread.err >&2; fi
 
+cat > fromsource.scm <<'EOF'
+(import (scheme base) (scheme write) (emit base))
+(define (report thunk)
+  (guard (e ((read-error? e) (error-object-message e))) (thunk)))
+(write (report (lambda () (read-all-from-source "(a)\n  )" "f.scm"))))
+(newline)
+(write (read-all-from-source-ci "(A B)" "f.scm"))
+(newline)
+(write (report (lambda () (read-all-from-source "(a) )" #f))))
+(newline)
+EOF
+"$EMIT" run "${LIBS[@]}" fromsource.scm > fromsource.out 2> fromsource.err
+expect "(emit base) read-all-from-source locates in the file it is given" fromsource.out \
+'"f.scm:2:3: read: no datum here"
+((a b))
+"read: no datum here, at index"
+'
+
 printf '(begin (load "quiet.scm") (car 1))\n' | repl doneload
 expect "a completed load leaves no stale form location" doneload.out \
 '!trap: car: not a pair: got a fixnum
