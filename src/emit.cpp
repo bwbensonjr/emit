@@ -71,6 +71,7 @@
 
 #include "native-cache.h"
 #include "explicit-artifact.h"
+#include "jit-riscv64.h"         // riscv64 only: t1 call stubs (#246)
 
 using namespace llvm;
 using namespace llvm::orc;
@@ -2534,7 +2535,17 @@ static Expected<std::unique_ptr<LLJIT>> create_emit_jit(JitOptLevel level) {
         return std::make_unique<ConcurrentIRCompiler>(std::move(machine),
                                                        g_native_adapter.get());
       });
+#if defined(__riscv) && __riscv_xlen == 64
+  // JITLink's stock riscv64 call stub clobbers t3, which carries the ninth fastcc
+  // argument; replace it with one that uses t1 (src/jit-riscv64.h, issue #246).
+  auto jit = builder.create();
+  if (!jit) return jit.takeError();
+  if (auto err = emit_riscv64::install_jit_stubs(**jit)) return std::move(err);
+  vsay(emit_riscv64::jit_stub_note());
+  return jit;
+#else
   return builder.create();
+#endif
 }
 
 // Register the baked library set (mode 8) into the current session and return its modules
@@ -4256,6 +4267,53 @@ static bool link_clang(const Toolchain &tc, const std::string &runtime_c,
   // The runtime's numeric prims (rt_sqrt, rt_atan2, ...) call libm, which is a separate
   // library on glibc; every link line that includes runtime.c needs this.
   args.push_back("-lm");
+#if defined(__riscv) && __riscv_xlen == 64
+  // The units carry no target-features attributes, so LTO code generation would pick the
+  // triple's default subtarget -- bare rv64i on riscv64, with no F/D, which the lp64d ABI
+  // needs (issue #247).  Ask the toolchain C compiler which features it gives an empty C
+  // function, the same baseline runtime.c is compiled with, and hand them to LTO code
+  // generation.  The C compiler, not the build machine's CPU, so the executable runs on
+  // other machines of the distribution's baseline.
+  //
+  // The spelling is lld's --plugin-opt=-<option>, which forwards an LLVM option to LTO, as
+  // the LLVMgold plugin also does; lld accepts -mattr this way, so the -mllvm form is not
+  // needed.  emit build on riscv64 needs lld as clang's linker (src/TOOLCHAIN.md).
+  {
+    std::string probe_c = dir_of(unit_files.front()) + "/target-features-probe.c";
+    write_file(probe_c, "void emit_target_features_probe(void) {}\n");
+    NativeProbe probe = probe_native({tc.cc, "-S", "-emit-llvm", "-o", "-", probe_c});
+    std::string features;
+    const std::string key = "\"target-features\"=\"";
+    size_t at = probe.ok ? probe.output.find(key) : std::string::npos;
+    if (at != std::string::npos) {
+      size_t from = at + key.size(), to = probe.output.find('"', from);
+      if (to != std::string::npos) features = probe.output.substr(from, to - from);
+    }
+    if (features.empty()) {
+      std::cerr << "emit build: target-features probe failed: '" << tc.cc
+                << " -S -emit-llvm' on an empty C function gave no \"target-features\" "
+                   "attribute; riscv64 LTO needs the C compiler's baseline features "
+                   "(issue #247)\n";
+      return false;
+    }
+    // The attribute also lists every feature the C compiler leaves off (some 300); name
+    // the enabled ones and count the rest.  The link: line shows the whole string.
+    std::string enabled;
+    size_t disabled = 0;
+    for (size_t from = 0; from <= features.size();) {
+      size_t comma = features.find(',', from);
+      if (comma == std::string::npos) comma = features.size();
+      std::string f = features.substr(from, comma - from);
+      if (!f.empty() && f[0] == '+') enabled += (enabled.empty() ? "" : ",") + f;
+      else if (!f.empty()) ++disabled;
+      from = comma + 1;
+    }
+    vsay("probe target features " + tc.cc + " -> " + enabled + "  [toolchain C compiler "
+         "default, " + std::to_string(disabled) + " disabled; applied to LTO code generation]");
+    args.push_back("-Xlinker");
+    args.push_back("--plugin-opt=-mattr=" + features);
+  }
+#endif
   args.push_back("-o");
   args.push_back(out);
   if (g_level >= 2) {

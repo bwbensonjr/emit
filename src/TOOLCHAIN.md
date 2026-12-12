@@ -86,6 +86,37 @@ emitting. The JIT/REPL execution path stays unoptimized. See `../docs/PERFORMANC
 The 3-way equivalence harness (`demos/run-backends.sh`) runs every demo through all
 three backends and asserts identical results.
 
+## Platform note: riscv64 Linux (verified under QEMU)
+
+The supported, CI-gated hosts are aarch64 (macOS) and x86-64 (Linux). riscv64 Linux is
+**verified under QEMU user-mode emulation, not gated in CI**, and has no Nix platform
+entry or release artifact (change: `fix-riscv64-jit-and-aot`). Check it on demand from a
+Mac or Linux workstation with Docker:
+
+    tools/riscv64-check.sh
+
+The script builds a Debian sid `linux/riscv64` image with LLVM 22 and libgc, copies the
+working tree (uncommitted edits included) into a fresh container, runs `make`, and runs
+`demos/run-tests.sh` through both the `emit run` and `emit build` runners with a raised
+timeout. It prints one `<runner> <N> passed <M> failed` line per runner on stdout. Under
+emulation each `emit run` takes about 30 s, so a full check takes on the order of an hour.
+
+On riscv64:
+
+- **`emit build` needs lld as clang's default linker**: a `clang.cfg` holding
+  `-fuse-ld=lld` beside clang, as `packaging/oci/Containerfile` sets up. GNU ld would need
+  the LLVMgold plugin for `-flto`. The link passes the C compiler's default target
+  features to LTO code generation (`-Xlinker --plugin-opt=-mattr=...`), so Scheme code
+  uses the F/D extensions the `lp64d` ABI requires (#247).
+- **The JIT hosts install a JITLink plugin** (`src/jit-riscv64.h`) whose cross-module call
+  stubs use t1 instead of t3, because `fastcc` passes the ninth machine argument in t3
+  (#246).
+- **Known gap:** `(features)` reports no `riscv64` identifier
+  ([#248](https://github.com/bwbensonjr/emit/issues/248)).
+
+Both riscv64 fixes are compiled only on riscv64 (`#if defined(__riscv) && __riscv_xlen ==
+64`); on aarch64 and x86-64 the preprocessed host sources are unchanged.
+
 ## Interactive REPL: the persistent ORC/LLJIT host
 
 The `repl` verb executes entered forms in a long-lived process built on **LLVM ORC v2 /

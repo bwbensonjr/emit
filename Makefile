@@ -189,7 +189,7 @@ build/runtime-host.o: src/runtime/runtime.c Makefile $(NATIVE_CONFIG) | build
 # produced an answer, which is the keg-only-LLVM case: nothing on PATH to find.  They
 # describe the BUILD MACHINE's toolchain, so they follow $(CC)/$(GC_*) and not
 # PREFIX/DESTDIR -- staging into a temporary root must not change them.
-build/emit.o: src/emit.cpp src/native-cache.h src/explicit-artifact.h Makefile $(NATIVE_CONFIG) | build
+build/emit.o: src/emit.cpp src/native-cache.h src/explicit-artifact.h src/jit-riscv64.h Makefile $(NATIVE_CONFIG) | build
 	$(CXX) $(CXXFLAGS) -DEMIT_VERSION='"$(VERSION)"' \
 	  -DEMIT_SHIPPED_FILES='"$(SLDS) $(LIBDATA) $(SUPPORT) emit-libs.scm"' \
 	  -DEMIT_PREFIX='"$(PREFIX)"' \
@@ -201,7 +201,7 @@ build/emit.o: src/emit.cpp src/native-cache.h src/explicit-artifact.h Makefile $
 # Batch bootstrap runner object (change: run-door-user-libraries, decision X):
 # tools/regen.sh links this with the batch embed.ll into build/emit-boot to
 # drive the self-hosting fixed point.  Not linked into any shipped binary.
-build/run-boot.o: src/run-boot.cpp Makefile $(NATIVE_CONFIG) | build
+build/run-boot.o: src/run-boot.cpp src/jit-riscv64.h Makefile $(NATIVE_CONFIG) | build
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
 # ===========================================================================
