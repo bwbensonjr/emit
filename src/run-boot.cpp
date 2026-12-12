@@ -43,6 +43,7 @@
 #include <memory>
 
 #include <gc/gc.h>
+#include "jit-riscv64.h"   // riscv64 only: t1 call stubs (#246)
 
 using namespace llvm;
 using namespace llvm::orc;
@@ -115,6 +116,15 @@ int main(int argc, char **argv) {
     return 1;
   }
   std::unique_ptr<LLJIT> JIT = std::move(*jitOr);
+#if defined(__riscv) && __riscv_xlen == 64
+  // JITLink's stock riscv64 call stub clobbers t3, which carries the ninth fastcc
+  // argument; replace it with one that uses t1 (src/jit-riscv64.h, issue #246).
+  if (auto err = emit_riscv64::install_jit_stubs(*JIT)) {
+    std::cerr << "emit-boot: fatal: " << toString(std::move(err)) << "\n";
+    return 1;
+  }
+  if (emit_riscv64::verbose_requested()) std::cerr << emit_riscv64::jit_stub_note() << "\n";
+#endif
 
   auto gen = DynamicLibrarySearchGenerator::GetForCurrentProcess(
       JIT->getDataLayout().getGlobalPrefix());

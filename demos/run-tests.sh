@@ -1,15 +1,25 @@
 #!/usr/bin/env bash
 # End-to-end demo-value harness: run each demo, compare stdout to the expected
-# value.  Two backends drive the SAME expected values (change:
-# self-hosting-completion, design D5):
+# value.  Three backends drive the SAME expected values (change:
+# self-hosting-completion, design D5; fix-riscv64-jit-and-aot, design D4):
 #   RUNNER=emit-run (default)   Chez-FREE: emit run compiles+runs the
 #                                demo in-process (the shipped runner, no Chez).
+#   RUNNER=emit-build            Chez-FREE: emit build delivers a native
+#                                executable, which then runs with stdin from
+#                                /dev/null (the AOT path users ship).
 #   RUNNER=aot                   Chez: chez compile.ss -> native exe (dev/CI).
-# Run from the repo root:  [RUNNER=aot] demos/run-tests.sh
+# EMIT_DEMO_TIMEOUT (seconds, default 60) bounds each run; raise it on slow or
+# emulated hosts.
+# Run from the repo root:  [RUNNER=emit-build] [EMIT_DEMO_TIMEOUT=300] demos/run-tests.sh
 set -u
 cd "$(dirname "$0")/.."
 
 RUNNER="${RUNNER:-emit-run}"
+TIMEOUT="${EMIT_DEMO_TIMEOUT:-60}"
+case "$RUNNER" in
+  emit-run|emit-build|aot) ;;
+  *) echo "unknown RUNNER '$RUNNER' (expected emit-run, emit-build, or aot)" >&2; exit 2 ;;
+esac
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -19,7 +29,7 @@ CE=200   # compile-error sentinel return code (distinct from any demo's exit)
 
 # compile_and_run <name> <src>: writes the program's stdout to $TMP/$name.out and
 # stderr to $TMP/$name.run; returns the run's exit code, or $CE on a compile error
-# (aot only -- the Chez-free runner compiles and runs in one process).
+# (aot and emit-build -- the emit-run runner compiles and runs in one process).
 compile_and_run () {
   local name="$1" src="$2"
   if [ "$RUNNER" = aot ]; then
@@ -28,9 +38,16 @@ compile_and_run () {
       cp "$TMP/$name.err" "$TMP/$name.run" 2>/dev/null || true
       return $CE
     fi
-    timeout 60 "$TMP/$name" >"$TMP/$name.out" 2>"$TMP/$name.run"; return $?
+    timeout "$TIMEOUT" "$TMP/$name" >"$TMP/$name.out" 2>"$TMP/$name.run"; return $?
+  elif [ "$RUNNER" = emit-build ]; then
+    if ! timeout "$TIMEOUT" build/emit build "$src" -o "$TMP/$name" \
+          >/dev/null 2>"$TMP/$name.err"; then
+      cp "$TMP/$name.err" "$TMP/$name.run" 2>/dev/null || true
+      return $CE
+    fi
+    timeout "$TIMEOUT" "$TMP/$name" </dev/null >"$TMP/$name.out" 2>"$TMP/$name.run"; return $?
   else
-    timeout 60 build/emit run < "$src" >"$TMP/$name.out" 2>"$TMP/$name.run"; return $?
+    timeout "$TIMEOUT" build/emit run < "$src" >"$TMP/$name.out" 2>"$TMP/$name.run"; return $?
   fi
 }
 
@@ -175,6 +192,8 @@ check qqplain demos/qq-plain.scm   '(a b c)'    # quasiquote, no unquotes -> con
 check qqnest  demos/qq-nested.scm  a            # nested quasiquote left intact
 check hiarity demos/high-arity-nontail.scm 130  # K>=6: caller args survive non-tail calls (fastcc)
 check mapmulti demos/map-multi-list.scm '(11 22 33)'  # variadic multi-list map (self-host closure path)
+check ninelist  demos/nine-arg-list.scm '(0 1 2 3 4 5 6 7 8)'  # nine args across the (scheme base) boundary: the 9th rides t3 on riscv64 (#246)
+check ninevec   demos/nine-arg-vector.scm '#(0 1 2 3 4 5 6 7 8)'  # same, through vector (#246)
 
 echo "inexact numbers demos"
 check flonumarith demos/flonum-arith.scm '(3.0 1.0 4.0 3.5 2 2.5 #t #t #t)'  # flonum literals, mixed-arith contagion, real division, tower comparison

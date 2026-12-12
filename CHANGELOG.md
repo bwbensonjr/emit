@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.21.1
+
+- On riscv64 Linux, `emit run`, `emit repl`, and the bootstrap runner no longer corrupt the
+  ninth machine argument of a call into another JIT module. `(list 0 1 2 3 4 5 6)` used to
+  print an address in its last position, and 12 of the 82 demos failed. JITLink's riscv64
+  call stub used scratch register t3, which `fastcc` uses to pass that argument. The JIT
+  hosts now install a JITLink plugin (`src/jit-riscv64.h`) whose stubs use t1. Fixes #246.
+- On riscv64 Linux, `emit build` links programs that use floating point. Link-time code
+  generation used to compile Scheme code for bare `rv64i`, so unboxed flonum arithmetic
+  needed soft-float library calls and the link failed. The link now passes the toolchain C
+  compiler's default target features (`-Xlinker --plugin-opt=-mattr=...`), the same baseline
+  `runtime.c` is compiled with. lld must be clang's default linker, as
+  `packaging/oci/Containerfile` already arranges. Fixes #247.
+- `demos/run-tests.sh` gains an `emit build` runner (`RUNNER=emit-build`), an
+  `EMIT_DEMO_TIMEOUT` override (default 60 s), and two demos that call `list` and `vector`
+  with nine arguments across the `(scheme base)` boundary.
+- `tools/riscv64-check.sh` builds Emit in a Debian sid riscv64 container under QEMU and runs
+  the demos through both runners. riscv64 is verified this way, not gated in CI; see
+  `src/TOOLCHAIN.md`. `(features)` does not yet report `riscv64` (#248).
+- Nothing changes on aarch64 or x86-64. Both fixes are compiled only on riscv64. With the
+  change applied, `src/emit.cpp` and `src/run-boot.cpp` preprocess to the same bytes as
+  before on macOS arm64 and x86-64 Linux, and on macOS arm64 the `emit build` executables
+  for all 82 existing demos, and their link command lines, are byte-identical to 0.21.0's.
+  No compiler source, bootstrap IR, or generated library changes.
+
 ## 0.21.0
 
 - A syntax error in a source file now says where it is. `emit run`, `emit build`, and

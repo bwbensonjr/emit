@@ -901,6 +901,9 @@
 #     stdout is byte-identical before and after (`RUNNER=emit-run demos/run-tests.sh`
 #     passes 82/82 on both trees, and the two transcripts are byte-identical).  Aggregate
 #     capture 115,929,097 -> 117,170,792 bytes.  No new entries.
+#   fix-riscv64-jit-and-aot (#246, #247) -- host-only change; the emitter is untouched.
+#     Two new demos, nine-arg-list and nine-arg-vector, add two entries (82 -> 84).  The
+#     82 existing hashes are unchanged.
 #
 # Needs an LLVM discoverable via llvm-config + libgc (to link build/emit); no Chez.  Run from anywhere.
 set -u
