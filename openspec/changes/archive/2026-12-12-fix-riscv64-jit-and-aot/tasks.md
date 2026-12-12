@@ -84,13 +84,13 @@
 
 ## 6. Release
 
-- [ ] 6.1 Bump `VERSION` to `0.21.1` (patch: two fixes) and add a `CHANGELOG.md` section
+- [x] 6.1 Bump `VERSION` to `0.21.1` (patch: two fixes) and add a `CHANGELOG.md` section
   covering the riscv64 JIT stub fix (`Fixes #246`), the riscv64 AOT target features
   (`Fixes #247`), the new demo runner and checks, `tools/riscv64-check.sh`, and the
   statement that aarch64 and x86-64 output is unchanged, with the evidence from group 5.
   Verify that `tools/release-handoff.sh preflight` accepts the version and changelog
   pair.
-- [ ] 6.2 Verify that the existing CI matrix (aarch64-darwin, x86_64-linux) passes on the
+- [x] 6.2 Verify that the existing CI matrix (aarch64-darwin, x86_64-linux) passes on the
   pull request.
 
 ## Workflow follow-up
