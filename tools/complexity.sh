@@ -89,9 +89,8 @@ classify() {
     openspec/changes/archive/*)   role=tracking;  comp="openspec-archive" ;;
     openspec/*)                   role=tracking;  comp="openspec-active" ;;
     .claude/*)                    role=config;    comp="agent-config" ;;
-    # the cross-harness skills mirror: OpenSpec writes a real parallel copy here
-    # (see .agents/skills/.openspec-target), not a symlink, so it is tracked config
-    # content of its own and is counted alongside .claude.
+    # cross-harness agent skills (.agents/skills): real files, not symlinks, so they
+    # are tracked config content of their own and are counted alongside .claude.
     .agents/*)                    role=config;    comp="agent-config" ;;
     .gitignore|LICENSE)           role=config;    comp="repo-config" ;;
     # --- tests, demos, spikes ---

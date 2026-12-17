@@ -264,6 +264,9 @@ for u in build/lib/*.ll; do
   own="$(basename "$u" .ll)"                       # e.g. scheme.base
   while read -r ref; do
     case "$ref" in min-entry:\$*) ref="$(decode_minimum_label "$ref")" ;; esac
+    # @"clo.U:code:n" is unit U's own static closure constant (P33), not a call into
+    # another unit: its code label is always the defining unit's own.
+    case "$ref" in clo.*) continue ;; esac
     case "$ref" in *:code:*) ;; *) continue ;; esac  # unit-local code_N is not imported
     # ref looks like  emit.internal:code:rd-datum  -- split off the unit prefix
     pfx="${ref%%:code:*}"; nm_="${ref#*:code:}"

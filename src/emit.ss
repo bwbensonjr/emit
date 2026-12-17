@@ -51,13 +51,19 @@
 (define sym-table '())
 
 (define sym-n 0)
+(define clo-table '()) ; code label -> its static closure constant (design D4)
+(define flo-table '()) ; ir-double text -> its constant flonum object (design D5)
+(define slot-table '()) ; symbol name -> its interned-symbol cache slot (design D5)
 (define loc-table '()) ; file name -> its private C-string global (design D3)
 (define (reset-symbols!)
   (set! sym-globals '())
   (set! sym-table '())
   (set! loc-table '())
+  (set! clo-table '())
+  (set! flo-table '())
+  (set! slot-table '())
   (set! sym-n 0))
-(define (symbol-globals) (apply string-append (reverse sym-globals)))
+(define (symbol-globals) (concat-strings (reverse sym-globals)))
 
 ;; --- C-string escaping, expressed in the self-hostable subset -------------
 ;; (change: emit-cstring-in-language) No string->utf8/bytevector ops, no radix
@@ -128,6 +134,22 @@
     [else (let ([g (car (emit-cstring-global "@.str.loc." file))])
             (set! loc-table (cons (cons file g) loc-table))
             g)]))
+
+;; A quoted symbol's cache slot (change: remove-hot-path-overheads, design D5): one
+;; `i64` per symbol per unit, zero until the first evaluation interns the name and stores
+;; the symbol.  Every later evaluation is a load and a test instead of rt_intern's hash
+;; of the name.  The intern table is uncollectable and scanned, and the collector never
+;; moves an object, so the cached symbol stays valid with no root for the slot -- in JIT
+;; memory too.
+(define (symbol-slot-global name)
+  (cond
+    [(assoc name slot-table) => cdr]
+    [else (let* ([slot (string-append "@.sym.slot." (number->string sym-n))]
+                 [def (string-append slot " = private global i64 0, align 8\n")])
+            (set! sym-n (+ sym-n 1))
+            (set! sym-globals (cons def sym-globals))
+            (set! slot-table (cons (cons name slot) slot-table))
+            slot)]))
 
 (define (symbol-global name) ; dedup the name's global, return its @operand
   (cond
@@ -312,14 +334,29 @@
       [(flonum-inf+nan-text s) "0x7FF8000000000000"] ; the NaNs
       [else (canonical-decimal d)])))
 
-;; d -> the C string text handed to rt_flonum_lit, which rebuilds the double with
-;; strtod.  Shares ir-double's decimal core -- the two cannot drift on a finite
-;; value -- and differs only where it must: strtod reads `inf`/`nan`, not LLVM's
-;; 0x bit-pattern form, and this text is a C string, not a `double` operand.
-(define (flonum-lit-text d)
-  (let ([s (number->string d)])
-    (let ([special (flonum-inf+nan-text s)])
-      (if special special (canonical-decimal d)))))
+;; A flonum literal as a constant object (change: remove-hot-path-overheads, design D5):
+;; `{ HDR_FLONUM, double }`, the layout rt_make_flonum builds on the heap, written once per
+;; distinct literal per unit and tagged TAG_EXT (7) at each use.  Evaluating the literal
+;; therefore neither parses text nor allocates.  The double is spelled by ir-double, the one
+;; canonical, path-independent formatter, so the Chez driver and the self-hosted compiler
+;; emit the same bytes.  Nothing writes into an existing flonum (every arithmetic result is
+;; a fresh rt_make_flonum), so the object can be `constant`.  It holds no heap pointer, so it
+;; needs no GC root.  It replaces a call of rt_flonum_lit, which ran strtod on the decimal
+;; text and allocated at every evaluation.  HDR_FLONUM (8) must match src/runtime/runtime.c.
+(define (flonum-literal-global d)
+  (let ([text (ir-double d)])
+    (cond
+      [(assoc text flo-table) => cdr]
+      [else (let* ([g (string-append "@.flo." (number->string sym-n))]
+                   [def (string-append
+                          g
+                          " = private constant { i64, double } { i64 8, double "
+                          text
+                          " }, align 8\n")])
+              (set! sym-n (+ sym-n 1))
+              (set! sym-globals (cons def sym-globals))
+              (set! flo-table (cons (cons text g) flo-table))
+              g)])))
 
 ;; One quoted datum is a graph, not necessarily a tree: datum labels can make an
 ;; aggregate cyclic or make two edges share the same string/pair/vector/bytevector.
@@ -351,9 +388,30 @@
         [(null? d) "2"] ; NIL_V
         [(char? d) ; immediate char: (cp<<8)|(SUB_CHAR<<3)|TAG_BOOL
           (number->string (+ (* (char->integer d) 256) 9))]
-        [(symbol? d) (let ([g (symbol-global (symbol->string d))] [t (fresh-temp)])
-                       (emit! (string-append t " = call i64 @rt_intern(ptr " g ")"))
-                       t)]
+        ;; Interned on the first evaluation only (symbol-slot-global above).  let*: each
+        ;; init bumps a counter, so the order is fixed on every path (issue #11).
+        [(symbol? d)
+          (let* ([name (symbol->string d)]
+                 [g (symbol-global name)]
+                 [slot (symbol-slot-global name)]
+                 [v (fresh-temp)]
+                 [z (fresh-temp)]
+                 [from current-bb]
+                 [ib (fresh-bb "intern")]
+                 [jb (fresh-bb "interned")]
+                 [i (fresh-temp)]
+                 [t (fresh-temp)])
+            (emit! (string-append v " = load i64, ptr " slot))
+            (emit! (string-append z " = icmp eq i64 " v ", 0"))
+            (emit! (string-append "br i1 " z ", label %" ib ", label %" jb))
+            (start-bb ib)
+            (emit! (string-append i " = call i64 @rt_intern(ptr " g ")"))
+            (emit! (string-append "store i64 " i ", ptr " slot))
+            (emit! (string-append "br label %" jb))
+            (start-bb jb)
+            (emit!
+              (string-append t " = phi i64 [ " v ", %" from " ], [ " i ", %" ib " ]"))
+            t)]
         [(string? d) ; UTF-8 bytes + rt_make_string
           (let* ([g+len (emit-cstring-global "@.str.lit." d)]
                  [g (car g+len)]
@@ -441,16 +499,13 @@
                     (loop (+ i 1))))))]
         ;; inexact real (flonum) literal (change: inexact-numbers): emit its canonical
         ;; decimal as a C string constant and rebuild the flonum at runtime with
-        ;; rt_flonum_lit (strtod, correctly rounded -> the same double).  The text comes
-        ;; from flonum-lit-text, NOT the host printer, so it is identical on every compilation path
-        ;; (change: numeric-conformance, design D1).  Placed after the
-        ;; exact/char/symbol/string/pair clauses; an integral flonum (3.0) reaches here
-        ;; because it fails clause 1's exact? test.
+        ;; A constant flonum object (flonum-literal-global above), tagged TAG_EXT.  Placed
+        ;; after the exact/char/symbol/string/pair clauses; an integral flonum (3.0)
+        ;; reaches here because it fails clause 1's exact? test.
         [(and (real? d) (not (exact? d)))
-          (let* ([g+len (emit-cstring-global "@.flo.lit." (flonum-lit-text d))]
-                 [g (car g+len)]
-                 [t (fresh-temp)])
-            (emit! (string-append t " = call i64 @rt_flonum_lit(ptr " g ")"))
+          (let* ([g (flonum-literal-global d)] [raw (fresh-temp)] [t (fresh-temp)])
+            (emit! (string-append raw " = ptrtoint ptr " g " to i64"))
+            (emit! (string-append t " = or i64 " raw ", 7"))
             (const-memo-put! d t)
             t)]
         [else (error 'emit "bad const" d)]))))
@@ -560,11 +615,29 @@
 (define (i64s ops) (comma-join (map (lambda (o) (string-append "i64 " o)) ops)))
 (define (label-line? l)
   (let ([n (string-length l)]) (and (> n 0) (char=? (string-ref l (- n 1)) #\:))))
+;; Joined by halves, not by `(apply string-append ...)`: applied to a list, the
+;; variadic `string-append` folds left over binary appends, so each step recopies
+;; everything joined so far and a function of n lines costs O(n^2) bytes.  Chez
+;; hides that, Emit's own prelude does not -- a symbol-heavy table such as the
+;; Unicode category vector made the self-hosted compiler 8x slower than under Chez.
+;; Halving copies each byte once per level, O(n log n).  Every list of module text
+;; -- lines, function bodies, global definitions, declarations -- goes through
+;; concat-strings for the same reason.
+(define (concat-strings strs) (join-strings (list->vector strs) 0 (length strs)))
+(define (join-strings v lo hi) ; v[lo..hi) concatenated
+  (let ([n (- hi lo)])
+    (cond
+      [(= n 0) ""]
+      [(= n 1) (vector-ref v lo)]
+      [else (let ([mid (+ lo (quotient n 2))])
+              (string-append (join-strings v lo mid) (join-strings v mid hi)))])))
 (define (lines->string lines)
-  (apply string-append
-         (map (lambda (l)
-                (if (label-line? l) (string-append l "\n") (string-append "  " l "\n")))
-              lines)))
+  (let ([v (list->vector (map (lambda (l)
+                                (if (label-line? l)
+                                    (string-append l "\n")
+                                    (string-append "  " l "\n")))
+                              lines))])
+    (join-strings v 0 (vector-length v))))
 
 ;; LLVM global operand for a code label (change: module-artifacts-vertical-slice).
 ;; A program-unit label ("code_N") is a legal unquoted identifier and stays
@@ -618,6 +691,10 @@
     ;; The running-form marker (change: add-static-error-context, design D3): its two
     ;; operands are literals the driver wrote, so the file becomes a static string and
     ;; the line an immediate -- no allocation, one call per top-level form.
+    ;; The variadic eta's two-argument marker (design D6).  Its only effect is on the
+    ;; general entry of the body it begins (emit-code-entry); anywhere else, including
+    ;; a body that known-call inlining moved it into, it emits nothing.
+    [(primcall %binary-entry . ,args) (encode-const-unspec)]
     [(primcall %form-location (const ,file) (const ,line))
       (emit! (string-append "call void @rt_set_form(ptr "
                             (location-file-global file)
@@ -632,7 +709,9 @@
           (emit-flonum-region e env cp tc?)
           (emit-primcall op (map-lr (lambda (a) (ev a env cp tc?)) args)))]
     [(make-closure ,label ,caps)
-      (emit-make-closure label (map-lr (lambda (c) (ev c env cp tc?)) caps))]
+      (if (null? caps)
+          (emit-static-closure-ref (static-closure-global label '()))
+          (emit-make-closure label (map-lr (lambda (c) (ev c env cp tc?)) caps)))]
     [(closure-block ,entries ,body)
       (ev body (emit-closure-block entries env cp tc?) cp tc?)]
     [(apply-app ,f ,args)
@@ -849,8 +928,9 @@
 ;;   fast: unbox each non-literal leaf (flo_val = load), compute the whole tree in
 ;;         native f64 (fadd/fsub/fmul, fcmp+select for compares), immediate doubles
 ;;         for literal leaves, and box ONCE at the arith root (rt_make_flonum) --
-;;         so the 7-of-9 intra-expression boxes and the per-iteration rt_flonum_lit
-;;         allocations both vanish on the hot path.
+;;         so the 7-of-9 intra-expression boxes vanish on the hot path.  (Literals
+;;         used to be rebuilt by rt_flonum_lit at every evaluation; they are constant
+;;         objects now, design D5 of remove-hot-path-overheads.)
 ;;   slow: the EXISTING boxed lowering (emit-inline-arith per node), reached when
 ;;         any guarded leaf is not actually a flonum at run time.
 ;; The runtime rt_* primitives stay the single definition of numeric semantics: the
@@ -948,7 +1028,7 @@
     [else (unbox-flonum (cdr (assoc node leaf-map)))]))
 
 ;; Emit the region tree in the EXISTING boxed lowering; return an i64 operand.
-;; Literal leaves are ev'd here (so rt_flonum_lit runs only on the slow arm).
+;; Literal leaves are ev'd here, as constant flonum objects (encode-const).
 (define (region->i64-slow node leaf-map env cp tc?)
   (cond
     [(region-internal? node)
@@ -1187,6 +1267,70 @@
     (emit! (string-append g " = getelementptr i64, ptr " p ", i64 " (number->string i)))
     (emit! (string-append "store i64 " op ", ptr " g))))
 
+;; --- static closures (change: remove-hot-path-overheads, design D4) -----------
+;; A closure that captures no run-time value is the same object every time its lambda is
+;; evaluated, so it is a constant global rather than an rt_alloc_words call: the code
+;; pointer, then each captured value, which can only be another static closure of the same
+;; closure-block.  Nothing ever writes it (captured mutable variables are boxes, and only
+;; allocated closure-block members are patched), so it is `constant`.  It holds no heap
+;; pointer, so it needs no GC root, and libgc ignores pointers outside its heap.  It is
+;; 8-byte aligned so the closure tag fits, and NOT unnamed_addr, so closures of different
+;; lambdas never merge.  R7RS leaves the eqv? of procedures unspecified, so two
+;; evaluations of one capture-free lambda may now be eq?.  One global per label per unit.
+(define (static-closure-name label)
+  (if (label-has-colon? label)
+      (string-append "@\"clo." label "\"")
+      (string-append "@clo." label)))
+
+;; The tagged closure value of static closure global G, as a constant expression: G + 4
+;; is G | 4 because G is 8-aligned.  Used only inside another static closure's initializer.
+(define (static-closure-const g)
+  (string-append "ptrtoint (ptr getelementptr (i8, ptr " g ", i64 4) to i64)"))
+
+;; Define LABEL's static closure, whose captured slots hold the constant expressions
+;; SLOTS, once per unit; return its global operand.
+(define (static-closure-global label slots)
+  (cond
+    [(assoc label clo-table) => cdr]
+    [else (let* ([g (static-closure-name label)]
+                 [words (cons (string-append "i64 ptrtoint (ptr "
+                                             (label-operand label)
+                                             " to i64)")
+                              (map (lambda (c) (string-append "i64 " c)) slots))]
+                 [def (string-append g
+                                     " = private constant ["
+                                     (number->string (length words))
+                                     " x i64] ["
+                                     (comma-join words)
+                                     "], align 8\n")])
+            (set! sym-globals (cons def sym-globals))
+            (set! clo-table (cons (cons label g) clo-table))
+            g)]))
+
+;; The tagged closure value of static closure global G, at a use site.
+(define (emit-static-closure-ref g)
+  (let* ([raw (fresh-temp)] [c (fresh-temp)])
+    (emit! (string-append raw " = ptrtoint ptr " g " to i64"))
+    (emit! (string-append c " = or i64 " raw ", 4"))
+    c))
+
+;; The names of a closure-block's static members: the greatest set in which every member
+;; captures only members of the set.  Start from the members that capture only group
+;; names, then drop any member that captures a dropped one, until nothing changes.
+(define (static-block-members entries)
+  (let ([captures-only-in?
+          (lambda (names)
+            (lambda (ent)
+              (andmap
+                (lambda (c) (match c [(local ,x) (if (memq x names) #t #f)] [else #f]))
+                (caddr ent))))])
+    (let loop ([names (map car entries)])
+      (let ([kept (map car
+                       (filter (captures-only-in? names)
+                               (filter (lambda (ent) (memq (car ent) names))
+                                       entries)))])
+        (if (= (length kept) (length names)) names (loop kept))))))
+
 (define (emit-make-closure label capops)
   (let* ([raw+p (emit-alloc-closure label (length capops))]
          [raw (car raw+p)]
@@ -1195,17 +1339,30 @@
       (unless (null? cs) (store-cap p i (car cs)) (loop (+ i 1) (cdr cs))))
     (let ([c (fresh-temp)]) (emit! (string-append c " = or i64 " raw ", 4")) c)))
 
-;; two-phase: allocate + tag all, bind names, then fill env slots (may ref siblings)
+;; two-phase: allocate + tag all, bind names, then fill env slots (may ref siblings).
+;; Static members (design D4) are constant globals instead: no allocation and no patching,
+;; and an allocated member may capture one as an ordinary value.
 (define (emit-closure-block entries env cp tc?)
-  (let* ([allocs
+  (let* ([static (static-block-members entries)]
+         [label-of (lambda (name) (cadr (assq name entries)))]
+         [allocs
            (map-lr
              (lambda (ent)
-               (let* ([raw+p (emit-alloc-closure (cadr ent) (length (caddr ent)))]
-                      [raw (car raw+p)]
-                      [p (cadr raw+p)])
-                 (let ([c (fresh-temp)])
-                   (emit! (string-append c " = or i64 " raw ", 4"))
-                   (list (car ent) p (caddr ent) c)))) ; name, base-ptr, caps, tagged
+               (if (memq (car ent) static)
+                   (let* ([g (static-closure-global
+                               (cadr ent)
+                               (map (lambda (c)
+                                      (static-closure-const
+                                        (static-closure-name (label-of (cadr c)))))
+                                    (caddr ent)))]
+                          [c (emit-static-closure-ref g)])
+                     (list (car ent) #f '() c)) ; static: nothing to patch
+                   (let* ([raw+p (emit-alloc-closure (cadr ent) (length (caddr ent)))]
+                          [raw (car raw+p)]
+                          [p (cadr raw+p)]
+                          [c (fresh-temp)])
+                     (emit! (string-append c " = or i64 " raw ", 4"))
+                     (list (car ent) p (caddr ent) c)))) ; name, base-ptr, caps, tagged
              entries)]
          [env2 (append (map (lambda (a) (cons (car a) (cadddr a))) allocs) env)])
     (for-each (lambda (a)
@@ -1417,7 +1574,6 @@
     "declare i64 @rt_modulo(i64, i64)\n"
     "declare i64 @rt_num_eq(i64, i64)\n"
     "declare i64 @rt_lt(i64, i64)\n"
-    "declare i64 @rt_flonum_lit(ptr)\n"
     "declare i64 @rt_make_flonum(double)\n"
     "declare i64 @rt_string_to_flonum(i64)\n"
     "declare i64 @rt_flonum_to_string(i64)\n"
@@ -1635,15 +1791,41 @@
 ;; variadic callee prologue: spill the K positional slots into an array and call
 ;; rt_build_rest to collect args [f, argc) (positional excess + overflow) into a
 ;; list.  Returns the operand holding that list.
+;;
+;; The array is %restspill, a stack slot the entry block allocates (emit-rest-spill),
+;; not a heap block (change: remove-hot-path-overheads, design D7; docs/PERFORMANCE.md
+;; P36): rt_build_rest reads it once, immediately, and keeps nothing.  The Scheme
+;; thread's stack is scanned by the collector, so the staged values stay visible while
+;; rt_build_rest allocates the list.  The slot is dead before any tail call and never
+;; passed to one, so the body's musttail calls are unaffected.  emit-spill still
+;; heap-allocates the overflow vector of a CALL, which the callee may read later.
+(define (emit-rest-spill k) ; in the entry block, before anything else
+  (when (> k 0)
+    (emit!
+      (string-append "%restspill = alloca [" (number->string k) " x i64], align 8"))))
+
 (define (emit-build-rest f k)
-  ;; let* (not let): `emit-spill` both emits instructions and allocates temps, so it
-  ;; MUST evaluate before the result temp -- a parallel `let` evaluates these two
+  ;; let* (not let): storing the slots emits instructions and allocates temps, so it
+  ;; MUST happen before the result temp -- a parallel `let` evaluates these two
   ;; side-effecting inits in host order (Chez right-to-left vs Emit left-to-right),
   ;; which numbered the spill and the result differently on the two paths and broke
   ;; the cross-path byte-identity of every unit exporting a variadic procedure
   ;; (issue #11; same rule as the global-set!/ev-if/et-if sites, fix-emit-eval-order).
-  (let* ([slots (emit-spill (map (lambda (i) (string-append "%a" (number->string i)))
-                                 (iota k)))]
+  (let* ([slots
+           (if
+             (> k 0)
+             (begin
+               (for-each
+                 (lambda (i)
+                   (let ([g (fresh-temp)])
+                     (emit! (string-append g
+                                           " = getelementptr i64, ptr %restspill, i64 "
+                                           (number->string i)))
+                     (emit!
+                       (string-append "store i64 %a" (number->string i) ", ptr " g))))
+                 (iota k))
+               "%restspill")
+             "null")]
          [r (fresh-temp)])
     (emit! (string-append r
                           " = call i64 @rt_build_rest(i64 %argc, i64 "
@@ -1667,6 +1849,38 @@
         (emit! (string-append v " = load i64, ptr " g))
         v)))
 
+;; The two-argument entry of a variadic primitive's eta (change: remove-hot-path-overheads,
+;; design D6).  A rest-only body that begins with the %binary-entry marker gets, ahead of
+;; its rest-list prologue, a branch that returns the binary result when argc is 2.  The
+;; result is the IL a direct two-argument call lowers to, emitted through `et` with the
+;; two positional registers bound, so the inline fixnum path and the error a bad operand
+;; raises are the direct call's.  The comparison kinds follow the pairwise rule of
+;; cmp-pair-il (src/parse.ss) and cmp-pair (src/passes/expand.ss), which is what makes
+;; `(<= +nan.0 1.0)` false here too.  Any other body, and any other argc, is untouched.
+(define (binary-entry-il raw kind)
+  (let ([x '(local %binary-entry-x)] [y '(local %binary-entry-y)])
+    (case kind
+      [(sum product str diff quot cmp) `(primcall ,raw ,x ,y)]
+      [(cmp-rev) `(primcall ,raw ,y ,x)]
+      [(cmp-le) `(if (primcall ,raw ,x ,y) (const #t) (primcall %= ,x ,y))]
+      [(cmp-ge) `(if (primcall ,raw ,y ,x) (const #t) (primcall %= ,x ,y))]
+      [else #f])))
+
+(define (emit-binary-entry fixed rest body k)
+  (match body
+    [(seq (primcall %binary-entry (const ,raw) (const ,kind)) ,fold)
+      (let ([il (binary-entry-il raw kind)])
+        (when (and rest (null? fixed) il (>= k 2)) ; %a1 exists only when K >= 2
+          (let* ([two (fresh-temp)]
+                 [binbb (fresh-bb "binary")]
+                 [foldbb (fresh-bb "fold")])
+            (emit! (string-append two " = icmp eq i64 %argc, 2"))
+            (emit! (string-append "br i1 " two ", label %" binbb ", label %" foldbb))
+            (start-bb binbb)
+            (et il '((%binary-entry-x . "%a0") (%binary-entry-y . "%a1")) "%self" #t)
+            (start-bb foldbb))))]
+    [else (void)]))
+
 ;; Emit one callable entry for a lifted body.  MINIMUM? selects the exact-minimum
 ;; entry for a variadic procedure: the lowering proof supplies the
 ;; accepted argc, and the rest binding is therefore the empty list without a
@@ -1683,7 +1897,9 @@
                (map (lambda (i) (string-append "i64 %a" (number->string i))) (iota k))
                (list "ptr %overflow")))])
     (start-bb "entry")
+    (when (and rest (not minimum?)) (emit-rest-spill k))
     (unless minimum? (emit-arity-check f rest))
+    (unless minimum? (emit-binary-entry fixed rest body k))
     ;; Fixed parameter i < K arrives in slot %a<i>; one at i >= K arrives in the
     ;; caller's heap overflow vector at index i-K (issue #215).  The arity check above
     ;; (or the minimum entry's static proof) guarantees argc >= f, so the vector is
@@ -1745,8 +1961,8 @@
       (reset-symbols!)
       ;; emit bodies first (populating the symbol-global accumulator), then
       ;; assemble with the private string constants prepended to the module.
-      (let* ([body (apply string-append
-                          (map-lr (lambda (d) (emit-code-def d *arity*)) defs))]
+      (let* ([body (concat-strings (map-lr (lambda (d) (emit-code-def d *arity*))
+                                           defs))]
              [ent (emit-entry entry)])
         (string-append (rt-declarations)
                        (symbol-globals)
@@ -1883,16 +2099,16 @@
 ;; emit-code-def, unnamed.  K must be the module's closure arity, or the declared
 ;; type would not match the definition's.
 (define (external-label-decls labels k)
-  (apply string-append
-         (map (lambda (l)
-                (string-append "declare fastcc i64 "
-                               (label-operand l)
-                               "("
-                               (comma-join (append (list "i64" "i64")
-                                                   (map (lambda (i) "i64") (iota k))
-                                                   (list "ptr")))
-                               ")\n"))
-              labels)))
+  (concat-strings
+    (map (lambda (l)
+           (string-append "declare fastcc i64 "
+                          (label-operand l)
+                          "("
+                          (comma-join (append (list "i64" "i64")
+                                              (map (lambda (i) "i64") (iota k))
+                                              (list "ptr")))
+                          ")\n"))
+         labels)))
 
 (define (emit-named-entry entry name) ; ccc thunk @name returning the value
   (set! emit-lines '())
@@ -1939,7 +2155,7 @@
                [entry (string-append "define i64 @"
                                      entry-name
                                      "() {\nentry:\n"
-                                     (apply string-append (reverse calls))
+                                     (concat-strings (reverse calls))
                                      "  ret i64 "
                                      (or last "2")
                                      "\n}\n")])
@@ -1947,8 +2163,8 @@
                          (symbol-globals)
                          ldecls
                          slots
-                         (apply string-append (reverse bodies))
-                         (apply string-append (reverse thunks))
+                         (concat-strings (reverse bodies))
+                         (concat-strings (reverse thunks))
                          entry
                          (emit-apply0-trampoline repl-arity)))
         (let* ([prog (car ps)]
@@ -1957,9 +2173,8 @@
                [rd (cadr fd+rd)])
           (match prog
             [(program ,cdefs ,e)
-              (let* ([body (apply string-append
-                                  (map-lr (lambda (d) (emit-code-def d repl-arity))
-                                          cdefs))]
+              (let* ([body (concat-strings
+                             (map-lr (lambda (d) (emit-code-def d repl-arity)) cdefs))]
                      [name (string-append "__repl_" (number->string n))]
                      [thunk (emit-named-entry e name)]
                      [r (string-append "%r" (number->string n))]
@@ -2006,14 +2221,14 @@
       (match prog
         [(program ,cdefs ,entry)
           ;; emit bodies first so symbol-globals is populated before it is read
-          (let* ([body (apply string-append
-                              (map-lr (lambda (d) (emit-code-def d repl-arity)) cdefs))]
+          (let* ([body (concat-strings (map-lr (lambda (d) (emit-code-def d repl-arity))
+                                               cdefs))]
                  [thunk (emit-named-entry entry name)]
-                 [exts (apply string-append
-                              (map (lambda (s)
-                                     (string-append (global-operand s)
-                                                    " = external global i64\n"))
-                                   external))]
+                 [exts (concat-strings
+                         (map (lambda (s)
+                                (string-append (global-operand s)
+                                               " = external global i64\n"))
+                              external))]
                  ;; imported code labels this form direct-calls (change:
                  ;; cross-unit-direct-calls) -- the JIT resolves them in the
                  ;; already-loaded unit's dylib, as it does the externals above.
@@ -2073,20 +2288,18 @@
     [(program ,defs ,entry)
       (set! *arity* repl-arity)
       (reset-symbols!)
-      (let* ([body (apply string-append
-                          (map-lr (lambda (d) (emit-code-def d *arity*)) defs))]
+      (let* ([body (concat-strings (map-lr (lambda (d) (emit-code-def d *arity*))
+                                           defs))]
              [ent (emit-entry/inits entry init-libs)]
-             [gdecls (apply string-append
-                            (map (lambda (s)
-                                   (string-append (global-operand s)
-                                                  " = external global i64\n"))
-                                 imported-syms))]
-             [idecls (apply string-append
-                            (map (lambda (lib)
-                                   (string-append "declare i64 @\""
-                                                  (mangle lib "__init")
-                                                  "\"()\n"))
-                                 init-libs))]
+             [gdecls (concat-strings (map (lambda (s)
+                                            (string-append (global-operand s)
+                                                           " = external global i64\n"))
+                                          imported-syms))]
+             [idecls (concat-strings (map (lambda (lib)
+                                            (string-append "declare i64 @\""
+                                                           (mangle lib "__init")
+                                                           "\"()\n"))
+                                          init-libs))]
              ;; the imported code labels this program direct-calls (change:
              ;; cross-unit-direct-calls); empty when it direct-calls none, so a
              ;; program importing only values is byte-identical to before.
@@ -2147,75 +2360,74 @@
                [defd '()]
                [refd '()]
                [calls '()])
-      (if (null? ps)
-          ;; A transitively-imported global (change: module-generalize) is referenced
-          ;; but not defined by this unit; declare it `external` so it resolves at
-          ;; link/load time to the exporter.  For an import-free library `external`
-          ;; is empty, so the emitted bytes are unchanged (Stage 1 byte-identity).
-          (let* ([flag (qop "__inited")]
-                 [flagdef (string-append flag " = global i64 0\n")]
-                 [external (diff refd defd)]
-                 [exts (apply string-append
-                              (map (lambda (s)
-                                     (string-append (global-operand s)
-                                                    " = external global i64\n"))
-                                   external))]
-                 ;; a library may direct-call ANOTHER library's export (change:
-                 ;; cross-unit-direct-calls); declare each such label, exactly as the
-                 ;; transitively-imported globals above are declared.
-                 [ldecls (external-label-decls (scan-external-labels progs) repl-arity)]
-                 [slots (apply
-                          string-append
-                          (map (lambda (s)
-                                 (string-append (global-operand s) " = global i64 0\n"))
-                               defd))]
-                 [init (string-append "define i64 "
-                                      (qop "__init")
-                                      "() {\n"
-                                      "entry:\n"
-                                      "  %f = load i64, ptr "
-                                      flag
-                                      "\n"
-                                      "  %c = icmp ne i64 %f, 0\n"
-                                      "  br i1 %c, label %already, label %run\n"
-                                      "already:\n"
-                                      "  ret i64 2\n"
-                                      "run:\n"
-                                      "  store i64 8, ptr "
-                                      flag
-                                      "\n"
-                                      (apply string-append (reverse calls))
-                                      "  ret i64 2\n}\n")])
-            (string-append (rt-declarations)
-                           (symbol-globals)
-                           exts
-                           ldecls
-                           flagdef
-                           slots
-                           (apply string-append (reverse bodies))
-                           (apply string-append (reverse thunks))
-                           init
-                           (emit-apply0-trampoline repl-arity)))
-          (let* ([prog (car ps)]
-                 [fd+rd (repl-scan-globals prog)]
-                 [fd (car fd+rd)]
-                 [rd (cadr fd+rd)])
-            (match prog
-              [(program ,cdefs ,e)
-                (let* ([body (apply string-append
-                                    (map-lr (lambda (d) (emit-code-def d repl-arity))
-                                            cdefs))]
-                       [tname (string-append
-                                "\""
-                                (mangle library-name
-                                        (string-append "__init_" (number->string n)))
-                                "\"")]
-                       [thunk (emit-named-entry e tname)]
-                       [call (string-append "  call i64 @" tname "()\n")])
-                  (loop (cdr ps)
-                        (+ n 1)
-                        (cons body bodies)
-                        (cons thunk thunks)
-                        (union defd fd)
-                        (union refd rd)
-                        (cons call calls)))]))))))
+      (if
+        (null? ps)
+        ;; A transitively-imported global (change: module-generalize) is referenced
+        ;; but not defined by this unit; declare it `external` so it resolves at
+        ;; link/load time to the exporter.  For an import-free library `external`
+        ;; is empty, so the emitted bytes are unchanged (Stage 1 byte-identity).
+        (let* ([flag (qop "__inited")]
+               [flagdef (string-append flag " = global i64 0\n")]
+               [external (diff refd defd)]
+               [exts (concat-strings (map (lambda (s)
+                                            (string-append (global-operand s)
+                                                           " = external global i64\n"))
+                                          external))]
+               ;; a library may direct-call ANOTHER library's export (change:
+               ;; cross-unit-direct-calls); declare each such label, exactly as the
+               ;; transitively-imported globals above are declared.
+               [ldecls (external-label-decls (scan-external-labels progs) repl-arity)]
+               [slots (apply
+                        string-append
+                        (map (lambda (s)
+                               (string-append (global-operand s) " = global i64 0\n"))
+                             defd))]
+               [init (string-append "define i64 "
+                                    (qop "__init")
+                                    "() {\n"
+                                    "entry:\n"
+                                    "  %f = load i64, ptr "
+                                    flag
+                                    "\n"
+                                    "  %c = icmp ne i64 %f, 0\n"
+                                    "  br i1 %c, label %already, label %run\n"
+                                    "already:\n"
+                                    "  ret i64 2\n"
+                                    "run:\n"
+                                    "  store i64 8, ptr "
+                                    flag
+                                    "\n"
+                                    (concat-strings (reverse calls))
+                                    "  ret i64 2\n}\n")])
+          (string-append (rt-declarations)
+                         (symbol-globals)
+                         exts
+                         ldecls
+                         flagdef
+                         slots
+                         (concat-strings (reverse bodies))
+                         (concat-strings (reverse thunks))
+                         init
+                         (emit-apply0-trampoline repl-arity)))
+        (let* ([prog (car ps)]
+               [fd+rd (repl-scan-globals prog)]
+               [fd (car fd+rd)]
+               [rd (cadr fd+rd)])
+          (match prog
+            [(program ,cdefs ,e)
+              (let* ([body (concat-strings
+                             (map-lr (lambda (d) (emit-code-def d repl-arity)) cdefs))]
+                     [tname (string-append
+                              "\""
+                              (mangle library-name
+                                      (string-append "__init_" (number->string n)))
+                              "\"")]
+                     [thunk (emit-named-entry e tname)]
+                     [call (string-append "  call i64 @" tname "()\n")])
+                (loop (cdr ps)
+                      (+ n 1)
+                      (cons body bodies)
+                      (cons thunk thunks)
+                      (union defd fd)
+                      (union refd rd)
+                      (cons call calls)))]))))))

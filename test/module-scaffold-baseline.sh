@@ -904,6 +904,27 @@
 #   fix-riscv64-jit-and-aot (#246, #247) -- host-only change; the emitter is untouched.
 #     Two new demos, nine-arg-list and nine-arg-vector, add two entries (82 -> 84).  The
 #     82 existing hashes are unchanged.
+#   remove-hot-path-overheads -- all 84 hashes change; no demo is added or removed.  Verified
+#     against an 84-demo capture from build/emit in a detached-HEAD worktree at a944a12 vs the
+#     regenerated tree, classified mechanically by line shape after normalizing numeric
+#     suffixes.  Every removed and added shape belongs to one of the change's five emitter
+#     rewrites, and nothing else moved:
+#       (1) static closures (D4): 31,419 one-word and 525 two-word `@clo.*` private constants
+#           replace the alloc + code-pointer store + ptrtoint of a capture-free closure
+#           (-39,176 `rt_alloc_words` calls in all, together with (3); -33,121 stores).
+#       (2) symbol slots (D5): 8,153 `@.sym.slot.N` globals and, per quoted-symbol site, the
+#           load / icmp / br / internN / store / internedN / phi sequence -- 14,054 sites, each
+#           still one `rt_intern` call on its first execution.
+#       (3) rest spill (D7): 6,055 `rt_build_rest` sites now pass `%restspill`, an entry-block
+#           alloca, instead of a heap overflow vector; the vector's alloc and geps go away.
+#       (4) flonum literals (D5): 454 `rt_flonum_lit` calls, their decimal strings, and 340
+#           declares become `{ i64 8, double }` constants used by `ptrtoint` + `or 7`.
+#       (5) binary entry (D6): one site, in values.ll -- the eta-expanded `+` gains its
+#           two-argument `binaryN`/`foldN` split.
+#     168 phis are re-keyed to the new `internedN` predecessor.  All 84 demos' stdout is
+#     byte-identical (`RUNNER=emit-run demos/run-tests.sh` passes 84/84 on both trees, and the
+#     two transcripts are byte-identical).  Aggregate capture 120,018,036 -> 125,789,379
+#     bytes (+4.8%), mostly (2).  No new entries.
 #
 # Needs an LLVM discoverable via llvm-config + libgc (to link build/emit); no Chez.  Run from anywhere.
 set -u

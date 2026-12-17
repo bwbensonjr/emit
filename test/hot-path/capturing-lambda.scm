@@ -1,0 +1,5 @@
+(define (adder y) (lambda (x) (+ x y)))
+(define (sum-adders i acc) (if (= i 0) acc (sum-adders (- i 1) (+ acc ((adder i) 1)))))
+(define keep (adder 5))
+(display (+ (sum-adders 10 0) (keep 1)))
+(newline)

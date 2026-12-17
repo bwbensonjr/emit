@@ -163,3 +163,49 @@ in-process renderer measurement. The ordinary measurement runner can calibrate
 `N` using `{iterations}` and compare `output_digest`/`output_bytes`. Pass each
 control executable and the wrapper as `--fixture` inputs so their hashes remain
 part of the report. The fixture's own numerical assertions remain the oracle.
+
+
+# Hot-path fixtures
+
+`hot-paths/` holds the programs of the 2026-12-17 review against Chez Scheme
+(`docs/PERFORMANCE.md`, P30–P37). Each `NAME.scm` has a `NAME.expected` holding
+its exact stdout, taken from Chez Scheme 10.4.1 (`chez --optimize-level 2
+--script`, with `chez-prelude.ss` prepended for the SRFI 69 names `hash.scm`
+uses) and cross-checked against `emit build` and `emit run`.
+`test/hot-path-tests.sh` checks those outputs on both paths, along with the
+structural checks for each overhead the review found.
+
+| fixture | what it stresses |
+|---|---|
+| `fib` | non-tail calls, fixnum arithmetic |
+| `tak` | calls |
+| `nqueens` | `append`, `cons`, short lists |
+| `alloc` | `map`/`reverse` over 100k-element lists |
+| `flo` | a 20M-iteration flonum loop |
+| `vec` | `vector-ref`/`vector-set!` sieve |
+| `str` | `number->string`, `string-append`, `string-ref` |
+| `hash` | `equal?` hash table, 1M keys |
+| `fold-plus` | `(fold + 0 lst)`, `+` passed as a value |
+| `fold-lam` | the same fold with a user-defined `add` |
+| `callcc` | escaping `call/cc` from `for-each`, 300k escapes |
+| `callcc-3m` | the same at 3M escapes |
+| `assoc` | `assq` over 200 symbols, `equal?` on small trees |
+
+Time them with `tools/performance-measure.py`, which warms each side and
+alternates paired runs, giving the `.expected` file as the oracle:
+
+```sh
+build/emit build test/performance/hot-paths/assoc.scm -o build/hot-paths-after/assoc
+python3 tools/performance-measure.py \
+  --before build/hot-paths-before/assoc --after build/hot-paths-after/assoc \
+  --expected-output test/performance/hot-paths/assoc.expected \
+  --fixture test/performance/hot-paths/assoc.scm \
+  --report build/hot-paths-reports/assoc.json
+```
+
+**The first-launch warm-up trap.** macOS charges the first launch of every
+newly linked executable about 0.2 s while it assesses the code signature. A
+single timed run straight after `emit build` once showed `fib` five times
+slower than Chez when it is faster. Never time a freshly linked executable
+without discarding at least one run first; `performance-measure.py` does this
+with `--warmups`.

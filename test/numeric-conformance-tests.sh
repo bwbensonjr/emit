@@ -100,15 +100,26 @@ check "overflow to infinity in a region"    '(* 1e308 10.0)' '+inf.0'
 check "literal at the precision boundary"   '(+ 1e16 1.0)'  '1.0e16'
 check "the case that already worked"        '(* 2.5 2.0)'   '5.0'
 
-# --- the boxed literal path (rt_flonum_lit's C string) ------------------------
-# A bare literal is rebuilt at runtime by strtod, which reads `inf`/`nan` but NOT
-# LLVM's 0x bit-pattern form -- so the two sites share the decimal core and diverge
-# only on the non-finite spelling.
+# --- the boxed literal path (a constant flonum object) ------------------------
+# A bare literal outside an unboxed region is a constant `{ i64 8, double D }`
+# object in the IR (change: remove-hot-path-overheads, design D5), with D written
+# by the same ir-double formatter as an unboxed operand -- so a non-finite value
+# takes LLVM's 0x bit-pattern form here too.  It used to be a C string rebuilt by
+# strtod at every evaluation (rt_flonum_lit).
 check "bare integral literal"    '100.0'   '100.0'
 check "bare subnormal literal"   '5e-324'  '5.0e-324'
 check "bare infinity literal"    '1e400'   '+inf.0'
 check "bare negative infinity"   '-1e400'  '-inf.0'
 check "infinity survives arithmetic" '(+ 1e400 1.0)' '+inf.0'
+check_ir () {  # <name> <program-text> <substring the emitted IR must contain>
+  printf '%s\n' "$2" > "$TMP/ir.scm"
+  if build/emit run --emit --no-prelude "$TMP/ir.scm" 2>"$TMP/e" | grep -qF -- "$3"; then ok "$1"
+  else bad "$1 (IR lacks $3)"; sed 's/^/         /' "$TMP/e"; fi
+}
+check_ir "a bare literal is a constant object" '(display 0.5)' \
+  '= private constant { i64, double } { i64 8, double 0.5 }'
+check_ir "a bare infinity is a constant object in bit-pattern form" '(display 1e400)' \
+  '{ i64 8, double 0x7FF0000000000000 }'
 
 # --- value fidelity: bits survive the round trip through IR text --------------
 check "17 significant digits round-trip" \

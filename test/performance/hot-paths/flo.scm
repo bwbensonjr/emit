@@ -1,0 +1,6 @@
+(define (integrate f a b n)
+  (let ((h (/ (- b a) n)))
+    (let loop ((i 0) (s 0.0))
+      (if (= i n) (* s h)
+          (loop (+ i 1) (+ s (f (+ a (* (+ i 0.5) h)))))))))
+(display (integrate (lambda (x) (* x x)) 0.0 1.0 20000000)) (newline)

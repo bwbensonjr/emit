@@ -1,0 +1,6 @@
+(define al (let loop ((i 0) (l '())) (if (= i 200) l (loop (+ i 1) (cons (cons (string->symbol (string-append "k" (number->string i))) i) l)))))
+(define keys (map car al))
+(define (rep k r) (if (= k 0) r (rep (- k 1) (+ r (let loop ((ks keys) (s 0)) (if (null? ks) s (loop (cdr ks) (+ s (cdr (assq (car ks) al))))))))))
+(display (rep 20000 0)) (newline)
+(define (rep2 k r) (if (= k 0) r (rep2 (- k 1) (if (equal? (list 1 2 (list 3 "x" 4.0) (vector 5 6)) (list 1 2 (list 3 "x" 4.0) (vector 5 6))) (+ r 1) r))))
+(display (rep2 2000000 0)) (newline)
