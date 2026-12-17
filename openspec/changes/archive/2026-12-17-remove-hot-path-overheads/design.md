@@ -53,7 +53,10 @@ adds `"target-cpu"` and `"target-features"` to every function definition in thos
 one attribute group that each `define` line references. The values come from one probe of the
 toolchain C compiler on an empty C function. That is the riscv64 probe, generalized to read
 `target-cpu` as well, and run on every host. On riscv64 the stamp replaces the
-`--plugin-opt=-mattr` option, so every host uses one mechanism. Verbose narration names the CPU,
+`--plugin-opt=-mattr` option, so every host uses one mechanism. The stamp also copies
+`tune-cpu` when the probe reports one: CI found that clang 23 on arm64 gives the runtime
+`"tune-cpu"="apple-m5"`, and its inliner reported "conflicting target features" against units
+stamped with matching `target-cpu` and `target-features` alone. Apple clang 21 reports none. Verbose narration names the CPU,
 the count of enabled features, and their source.
 
 Measured alternatives on macOS arm64 (Apple clang 21, a one-accessor reproduction):

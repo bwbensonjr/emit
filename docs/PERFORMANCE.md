@@ -2849,13 +2849,16 @@ An identical user-defined `my-assq`, whose self-call is direct, ran in 0.61 s ag
 library's 0.62 s once P30 is fixed. The branch predicts perfectly, so leave it.
 
 **Fixed by `remove-hot-path-overheads` (design D1).** `emit build` probes the toolchain C
-compiler for its `target-cpu` and `target-features` and stamps every `define` in the link's
+compiler for its `target-cpu`, `target-features`, and `tune-cpu` (when present) and stamps every `define` in the link's
 temporary copies of the units. The stamp is textual (`#0` plus one attribute group), because
 Apple clang 21 cannot read LLVM 23 bitcode. The cached IR stays attribute-free. Stamping all
 1,435 functions of the assembled compiler takes 26 ms. Measured alone, D1 against 0.21.1
 (7 pairs, wall medians): `assoc` −45%, `nqueens` −31%, `callcc` −16%, `alloc` −9%, `flo` −10%.
 `assq` in `assoc` now makes no `bl _rt_car`/`_rt_cdr`/`_rt_null_p`/`_rt_eq_p` call, and
 `test/hot-path-tests.sh` checks that. The cross-change table above has the final figures.
+`tune-cpu` was added after CI's macOS LLVM 23 job, which links with clang 23: that clang gives
+the runtime `"tune-cpu"="apple-m5"`, and without it in the stamp the inliner still reported
+"conflicting target features" and `assq` still called `_rt_car`.
 
 **A cost it brought: `fib` +3–5%.** With the runtime inlinable, LLVM inlines `rt_lt` and
 `rt_add`, the generic (non-fixnum) fallbacks, into `fib`'s body. Their flonum code wants

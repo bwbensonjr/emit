@@ -118,13 +118,15 @@ The JIT fix is compiled only on riscv64 (`#if defined(__riscv) && __riscv_xlen =
 
 ## Scheme units are linked for the runtime's target
 
-On every host, `emit build` asks the toolchain C compiler which `target-cpu` and
-`target-features` it gives an empty C function (`clang -S -emit-llvm`), and adds them as one
-attribute group to every function definition in the link's temporary copies of the units.
+On every host, `emit build` asks the toolchain C compiler which `target-cpu`,
+`target-features`, and `tune-cpu` it gives an empty C function (`clang -S -emit-llvm`), and
+adds them as one attribute group to every function definition in the link's temporary copies of the units.
 `runtime.c` is compiled with exactly those attributes, and LLVM inlines a callee only into a
 caller whose target features include the callee's, so without them link-time optimization
 never inlined a runtime primitive such as `rt_car` into Scheme code (`docs/PERFORMANCE.md`
-P30). The emitted and cached IR stay attribute-free, so they remain portable between hosts.
+P30). `tune-cpu` is copied when the probe reports one (clang 23 on arm64 gives `apple-m5`;
+Apple clang 21 gives none): without it the clang 23 inliner still reports conflicting target
+features. The emitted and cached IR stay attribute-free, so they remain portable between hosts.
 The stamp is textual rather than an LLVM-API rewrite because the link compiler's LLVM can be
 older than the host's: Apple clang 21 rejects LLVM 23 bitcode. `EMIT_VERBOSITY=verbose`
 names the CPU, the feature counts, and the time the stamp took. If the probe fails, the

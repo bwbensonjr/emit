@@ -7,8 +7,8 @@
   medians over 7 paired runs: `(fold + 0 lst)` 3.00 s -> 0.16 s, `assq`-heavy code 3.40 s ->
   1.40 s, escaping `call/cc` 2.26 s -> 0.53 s, list allocation 0.88 s -> 0.46 s, and a flonum
   loop 1.31 s -> 0.71 s. `fib` is 3-5% slower, for the reason P30 records.
-- `emit build` stamps the Scheme units it links with the `target-cpu` and `target-features` of
-  the toolchain C compiler, so LTO inlines small runtime procedures such as `rt_car` into Scheme
+- `emit build` stamps the Scheme units it links with the `target-cpu`, `target-features`, and
+  `tune-cpu` of the toolchain C compiler, so LTO inlines small runtime procedures such as `rt_car` into Scheme
   code. Before, LLVM refused that inlining because the attributes conflicted. This replaces the
   riscv64-only `-mattr` link option from 0.21.1 with one mechanism on every target. Cached IR is
   unchanged. Executables differ in their bytes, and in total size grow by 1.0% across the demos.

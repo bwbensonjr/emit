@@ -4,8 +4,9 @@
 
 ### Requirement: Scheme units are linked for the runtime's target
 
-`emit build` SHALL give every function the Scheme units define the `target-cpu` and
-`target-features` that the toolchain C compiler gives the C runtime. Scheme code and the runtime
+`emit build` SHALL give every function the Scheme units define the `target-cpu`,
+`target-features`, and, when present, `tune-cpu` that the toolchain C compiler gives the C
+runtime. Scheme code and the runtime
 then share one ABI and one instruction baseline, and link-time optimization can inline runtime
 primitives into Scheme code. The attributes SHALL be applied only to the link's own copies of
 the units.

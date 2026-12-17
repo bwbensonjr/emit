@@ -4236,6 +4236,7 @@ static std::string gc_static_archive(const Toolchain &tc) {
 struct TargetAttributes {
   std::string cpu;        // "target-cpu", e.g. apple-m1, x86-64, generic-rv64; may be empty
   std::string features;   // "target-features", the whole comma-separated list
+  std::string tune;       // "tune-cpu", e.g. apple-m5 from clang 23 on arm64; may be empty
 };
 
 // Read one quoted function attribute ("KEY"="VALUE") out of textual IR.
@@ -4247,13 +4248,16 @@ static std::string ir_string_attribute(const std::string &ir, const std::string 
   return to == std::string::npos ? "" : ir.substr(from, to - from);
 }
 
-// Ask the toolchain C compiler which target-cpu and target-features it gives an empty C
-// function.  runtime.c is compiled with exactly these, and LLVM inlines a callee into a
-// caller only when the callee's features are a subset of the caller's, so Scheme units
+// Ask the toolchain C compiler which target-cpu, target-features, and tune-cpu it gives an
+// empty C function.  runtime.c is compiled with exactly these, and LLVM inlines a callee into
+// a caller only when the callee's features are a subset of the caller's, so Scheme units
 // that carry them can inline the runtime's primitives (docs/PERFORMANCE.md P30).  It is the
 // C compiler's baseline, not the build machine's CPU, so the executable runs wherever the
 // runtime does.  This generalizes the riscv64-only probe of fix-riscv64-jit-and-aot, where
-// the same attributes keep LTO from generating bare rv64i code (issue #247).
+// the same attributes keep LTO from generating bare rv64i code (issue #247).  tune-cpu
+// counts too: clang 23 on arm64 gives the runtime "tune-cpu"="apple-m5", and its AArch64
+// inliner reports "conflicting target features" against a caller that lacks it, even when
+// target-cpu and target-features match.  Apple clang 21 gives no tune-cpu at all.
 static bool probe_target_attributes(const Toolchain &tc, const std::string &dir,
                                     TargetAttributes &target) {
   std::string probe_c = dir + "/target-features-probe.c";
@@ -4262,6 +4266,7 @@ static bool probe_target_attributes(const Toolchain &tc, const std::string &dir,
   if (probe.ok) {
     target.cpu = ir_string_attribute(probe.output, "target-cpu");
     target.features = ir_string_attribute(probe.output, "target-features");
+    target.tune = ir_string_attribute(probe.output, "tune-cpu");
   }
   if (target.features.empty()) {
     std::cerr << "emit build: target attribute probe failed: '" << tc.cc
@@ -4282,7 +4287,8 @@ static bool probe_target_attributes(const Toolchain &tc, const std::string &dir,
     from = comma + 1;
   }
   vsay("probe target " + tc.cc + " -> target-cpu " +
-       (target.cpu.empty() ? std::string("(none)") : target.cpu) + ", " +
+       (target.cpu.empty() ? std::string("(none)") : target.cpu) +
+       (target.tune.empty() ? std::string() : ", tune-cpu " + target.tune) + ", " +
        std::to_string(on) + " features enabled, " + std::to_string(off) +
        " disabled  [toolchain C compiler default]");
   vsay("  enabled features: " + enabled);
@@ -4305,7 +4311,9 @@ static bool stamp_units(const std::vector<std::string> &unit_files,
   auto started = std::chrono::steady_clock::now();
   std::string group = "attributes #0 = { ";
   if (!target.cpu.empty()) group += "\"target-cpu\"=\"" + target.cpu + "\" ";
-  group += "\"target-features\"=\"" + target.features + "\" }\n";
+  group += "\"target-features\"=\"" + target.features + "\" ";
+  if (!target.tune.empty()) group += "\"tune-cpu\"=\"" + target.tune + "\" ";
+  group += "}\n";
   size_t functions = 0;
   for (const std::string &file : unit_files) {
     std::string ir = read_file(file), out;
@@ -4343,7 +4351,8 @@ static bool stamp_units(const std::vector<std::string> &unit_files,
   long ms = (long)std::chrono::duration_cast<std::chrono::milliseconds>(
       std::chrono::steady_clock::now() - started).count();
   vsay("stamp " + std::to_string(unit_files.size()) + " unit(s) -> target-cpu " +
-       (target.cpu.empty() ? std::string("(none)") : target.cpu) + " + target-features  [" +
+       (target.cpu.empty() ? std::string("(none)") : target.cpu) + " + target-features" +
+       (target.tune.empty() ? std::string() : " + tune-cpu " + target.tune) + "  [" +
        std::to_string(functions) + " functions, " + std::to_string(ms) +
        " ms; from the toolchain C compiler]");
   return true;
