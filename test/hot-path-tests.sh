@@ -60,22 +60,32 @@ done
 
 # ---- 2. structural checks ---------------------------------------------------------------
 . tools/llvm-env.sh > /dev/null 2>&1 || true
-OBJDUMP="${EMIT_LLVM_BIN:+$EMIT_LLVM_BIN/}llvm-objdump"
+# A disassembler: LLVM's beside the toolchain, else one on PATH. A toolchain may ship
+# without llvm-objdump (CI's LLVM 23 does), and on Linux a plain `objdump` is GNU binutils,
+# which names the one-symbol option differently.
+OBJDUMP=""
+for c in "${EMIT_LLVM_BIN:+$EMIT_LLVM_BIN/}llvm-objdump" llvm-objdump objdump; do
+  command -v "$c" > /dev/null 2>&1 && { OBJDUMP="$c"; break; }
+done
+if "$OBJDUMP" --version 2>/dev/null | grep -q LLVM; then ONE_SYMBOL="--disassemble-symbols="
+else ONE_SYMBOL="--disassemble="; fi
+say "disassembler: ${OBJDUMP:-none}"
 
 # disasm EXE SYMBOL-SUFFIX: the disassembly of the one function whose symbol ends with
 # SYMBOL-SUFFIX (Mach-O symbols carry a leading underscore, ELF ones do not).
 disasm() {
   local sym
+  [ -n "$OBJDUMP" ] || { echo "no disassembler"; return; }
   sym="$("$OBJDUMP" -t "$1" | awk '{print $NF}' | grep -E "^_?$2\$" | head -1)"
   [ -n "$sym" ] || { echo "no symbol $2" ; return; }
-  "$OBJDUMP" -d --no-show-raw-insn --disassemble-symbols="$sym" "$1"
+  "$OBJDUMP" -d --no-show-raw-insn "$ONE_SYMBOL$sym" "$1"
 }
 
 # P30 / design D1: units are linked for the runtime's target, so the runtime inlines.
 if [ -x "$TMP/assoc.exe" ] || build_exe assoc "$DIR/assoc.scm"; then
   disasm "$TMP/assoc.exe" 'scheme\.base:code:assq' > "$TMP/assq.s"
   check_has "assq disassembled" "$TMP/assq.s" "code:assq"
-  if grep -Eq '<_?rt_(car|cdr|null_p|eq_p)>' "$TMP/assq.s"; then
+  if grep -Eq '<_?rt_(car|cdr|null_p|eq_p)(@plt)?>' "$TMP/assq.s"; then
     fail "assq calls a runtime accessor out of line"; grep -E '<_?rt_' "$TMP/assq.s" >&2
   else ok "assq inlines rt_car, rt_cdr, rt_null_p, rt_eq_p"; fi
 else fail "assoc does not build"; fi
@@ -137,10 +147,10 @@ else fail "gc stress does not build with --static-gc"; tail -3 "$TMP/gc-stress-s
 if [ -x "$TMP/alloc.exe" ] || build_exe alloc "$DIR/alloc.scm"; then
   disasm "$TMP/alloc.exe" 'scheme\.base:code:reverse' > "$TMP/reverse.s"
   check_has "reverse disassembled" "$TMP/reverse.s" "code:reverse"
-  if grep -Eq '<_?(GC_malloc|GC_malloc_atomic|GC_malloc_kind|rt_cons)>' "$TMP/reverse.s"; then
+  if grep -Eq '<_?(GC_malloc|GC_malloc_atomic|GC_malloc_kind|rt_cons)(@plt)?>' "$TMP/reverse.s"; then
     fail "reverse calls the allocator out of line"; grep -E '<_?(GC_|rt_cons)' "$TMP/reverse.s" >&2
   else ok "rt_cons inlines into reverse with no libgc call"; fi
-  check_has "reverse refills out of line" "$TMP/reverse.s" "rt_alloc_refill>"
+  check_has "reverse refills out of line" "$TMP/reverse.s" "rt_alloc_refill"
 else fail "alloc does not build"; fi
 # Flonums are pointer-free, so their bits are never scanned as references.
 sed -n '/^val rt_make_flonum/,/^}/p' "$ROOT/src/runtime/runtime.c" > "$TMP/make-flonum.c"
