@@ -44,13 +44,13 @@ speed items in this list.
 | [P27](#p27--a-call-with-more-than-eight-arguments-to-a-library-procedure-allocates) | A call with more than eight arguments to a library procedure allocates | speed | low | med | — | ☐ |
 | [P28](#p28--compile-time-grows-faster-than-linearly-with-the-size-of-one-body) | Compile time grows faster than linearly with the size of one body | speed | med | ? | — | ☐ |
 | [P29](#p29--hello-world-grew-24-across-r7rs-small-alignment) | Hello-world grew 2.4% across `r7rs-small-alignment` | size | low | low | — | ☐ |
-| [P30](#p30--lto-never-inlines-the-c-runtime-into-scheme-code) | LTO never inlines the C runtime into Scheme code | speed | **high** | low | `remove-hot-path-overheads` | ☐ |
-| [P31](#p31--every-escape-frame-saves-and-restores-the-signal-mask-on-macos) | Every escape frame saves and restores the signal mask on macOS | speed | **high** (call/cc, `guard`) | low | `remove-hot-path-overheads` | ☐ |
-| [P32](#p32--a-variadic-primitive-used-as-a-value-allocates-on-every-call) | A variadic primitive used as a value allocates on every call | speed | med | med | `remove-hot-path-overheads` | ☐ |
-| [P33](#p33--a-closure-with-no-free-variables-is-heap-allocated-at-every-evaluation) | A closure with no free variables is heap-allocated at every evaluation | speed | med | med | `remove-hot-path-overheads` | ☐ |
-| [P34](#p34--flonum-symbol-and-string-literals-are-rebuilt-at-every-evaluation) | Flonum, symbol, and string literals are rebuilt at every evaluation | speed | med | low–med | `remove-hot-path-overheads` (flonum, symbol) | ☐ |
-| [P35](#p35--every-allocation-is-an-out-of-line-libgc-call) | Every allocation is an out-of-line libgc call | speed | med–high | med | `remove-hot-path-overheads` | ☐ |
-| [P36](#p36--a-variadic-prologue-heap-allocates-its-argument-spill) | A variadic prologue heap-allocates its argument spill | speed | low–med | low | `remove-hot-path-overheads` | ☐ |
+| [P30](#p30--lto-never-inlines-the-c-runtime-into-scheme-code) | LTO never inlines the C runtime into Scheme code | speed | **high** | low | `remove-hot-path-overheads` | ☑ |
+| [P31](#p31--every-escape-frame-saves-and-restores-the-signal-mask-on-macos) | Every escape frame saves and restores the signal mask on macOS | speed | **high** (call/cc, `guard`) | low | `remove-hot-path-overheads` | ☑ |
+| [P32](#p32--a-variadic-primitive-used-as-a-value-allocates-on-every-call) | A variadic primitive used as a value allocates on every call | speed | med | med | `remove-hot-path-overheads` | ☑ |
+| [P33](#p33--a-closure-with-no-free-variables-is-heap-allocated-at-every-evaluation) | A closure with no free variables is heap-allocated at every evaluation | speed | med | med | `remove-hot-path-overheads` | ☑ |
+| [P34](#p34--flonum-symbol-and-string-literals-are-rebuilt-at-every-evaluation) | Flonum, symbol, and string literals are rebuilt at every evaluation | speed | med | low–med | `remove-hot-path-overheads` (flonum, symbol) | ☑ |
+| [P35](#p35--every-allocation-is-an-out-of-line-libgc-call) | Every allocation is an out-of-line libgc call | speed | med–high | med | `remove-hot-path-overheads` | ☑ |
+| [P36](#p36--a-variadic-prologue-heap-allocates-its-argument-spill) | A variadic prologue heap-allocates its argument spill | speed | low–med | low | `remove-hot-path-overheads` | ☑ |
 | [P37](#p37--loop-carried-flonums-are-boxed-at-every-iteration) | Loop-carried flonums are boxed at every iteration | speed | med | high | — | ☐ |
 
 Legend — **Value**: benefit if fixed. **Cost**: rough implementation effort/risk. These are
@@ -2800,7 +2800,7 @@ lists and one 8-byte slot per quoted symbol.
 
 ## P30 — LTO never inlines the C runtime into Scheme code
 
-**Status:** ☐ open · **Kind:** speed · **Value:** high · **Cost:** low ·
+**Status:** ☑ done (change: `remove-hot-path-overheads`, archived at `openspec/changes/archive/2026-12-17-remove-hot-path-overheads`) · **Kind:** speed · **Value:** high · **Cost:** low ·
 **OpenSpec change:** `remove-hot-path-overheads`
 
 **Symptom.** The linked executable still calls `rt_car`, `rt_cdr`, `rt_null_p`, `rt_eq_p`,
@@ -2872,7 +2872,7 @@ with the check and the call together out of line. Re-measure them when either is
 
 ## P31 — Every escape frame saves and restores the signal mask on macOS
 
-**Status:** ☐ open · **Kind:** speed · **Value:** high for `call/cc`, `guard`, and raising ·
+**Status:** ☑ done (change: `remove-hot-path-overheads`, archived at `openspec/changes/archive/2026-12-17-remove-hot-path-overheads`) · **Kind:** speed · **Value:** high for `call/cc`, `guard`, and raising ·
 **Cost:** low · **OpenSpec change:** `remove-hot-path-overheads`
 
 **Symptom.** About 70% of an escaping-`call/cc` loop's samples are kernel time: `sigprocmask`
@@ -2904,7 +2904,7 @@ executable import only the mask-free pair (`__setjmp`/`__longjmp` on Darwin, `_s
 
 ## P32 — A variadic primitive used as a value allocates on every call
 
-**Status:** ☐ open · **Kind:** speed · **Value:** med · **Cost:** med ·
+**Status:** ☑ done (change: `remove-hot-path-overheads`, archived at `openspec/changes/archive/2026-12-17-remove-hot-path-overheads`) · **Kind:** speed · **Value:** med · **Cost:** med ·
 **OpenSpec change:** `remove-hot-path-overheads`
 
 **Symptom.** `(fold + 0 lst)` over a 1M-element list, 50 times, takes 2.99 s against Chez's 0.13 s.
@@ -2936,7 +2936,7 @@ at two arguments and at other counts.
 
 ## P33 — A closure with no free variables is heap-allocated at every evaluation
 
-**Status:** ☐ open · **Kind:** speed · **Value:** med · **Cost:** med ·
+**Status:** ☑ done (change: `remove-hot-path-overheads`, archived at `openspec/changes/archive/2026-12-17-remove-hot-path-overheads`) · **Kind:** speed · **Value:** med · **Cost:** med ·
 **OpenSpec change:** `remove-hot-path-overheads`
 
 **Symptom.** In the IR `emit run --emit` produces for a small program (prelude units included),
@@ -2967,7 +2967,7 @@ multi-word constants, re-recorded in `test/module-scaffold-baseline.sh`'s log.
 
 ## P34 — Flonum, symbol, and string literals are rebuilt at every evaluation
 
-**Status:** ☐ open · **Kind:** speed · **Value:** med · **Cost:** low–med ·
+**Status:** ☑ done for flonums and symbols; strings stay open (change: `remove-hot-path-overheads`, archived at `openspec/changes/archive/2026-12-17-remove-hot-path-overheads`) · **Kind:** speed · **Value:** med · **Cost:** low–med ·
 **OpenSpec change:** `remove-hot-path-overheads` (flonums and symbols; strings stay open)
 
 P14 records this for quoted pairs, vectors, and bytevectors. It also holds for the three
@@ -3003,7 +3003,7 @@ committed.
 
 ## P35 — Every allocation is an out-of-line libgc call
 
-**Status:** ☐ open · **Kind:** speed · **Value:** med–high · **Cost:** med ·
+**Status:** ☑ done (change: `remove-hot-path-overheads`, archived at `openspec/changes/archive/2026-12-17-remove-hot-path-overheads`) · **Kind:** speed · **Value:** med–high · **Cost:** med ·
 **OpenSpec change:** `remove-hot-path-overheads`
 
 **Symptom.** With P30 fixed, about 65% of the `alloc` program's samples are in the allocator:
@@ -3045,7 +3045,7 @@ collection: libgc does not scan its links, so it can reissue reserved objects. A
 
 ## P36 — A variadic prologue heap-allocates its argument spill
 
-**Status:** ☐ open · **Kind:** speed · **Value:** low–med · **Cost:** low ·
+**Status:** ☑ done (change: `remove-hot-path-overheads`, archived at `openspec/changes/archive/2026-12-17-remove-hot-path-overheads`) · **Kind:** speed · **Value:** low–med · **Cost:** low ·
 **OpenSpec change:** `remove-hot-path-overheads`
 
 **Symptom.** Every call that reaches a variadic procedure's general entry allocates an 8-word heap
