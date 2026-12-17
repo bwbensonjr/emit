@@ -3093,6 +3093,28 @@
         "r7rs-alignment"
       ],
       "legacy": []
+    },
+    {
+      "id": "hot-path",
+      "label": "Hot-path fixtures match Chez on emit run and emit build; runtime inlining, mask-free escapes, inline allocation, static closures, literal and variadic-entry IR shape",
+      "command": [
+        "bash",
+        "test/hot-path-tests.sh"
+      ],
+      "profiles": [
+        "full"
+      ],
+      "categories": [
+        "runtime",
+        "compiler",
+        "host"
+      ],
+      "isolation": "workspace",
+      "chez": false,
+      "coverage": [
+        "hot-path"
+      ],
+      "legacy": []
     }
   ]
 }

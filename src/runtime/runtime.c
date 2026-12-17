@@ -40,6 +40,8 @@
 #include <pthread.h>
 #include <sys/mman.h>
 #include <gc/gc.h>
+#include <gc/gc_inline.h>   /* GC_generic_malloc_many, GC_I_NORMAL/PTRFREE, granules */
+#include <gc/gc_mark.h>     /* GC_set_start_callback */
 /* libgc's thread-registration API, for the Scheme stack thread (rt_run_on_big_stack).
  * gc.h declares these only under GC_THREADS, which would also redirect pthread_create;
  * declaring them here instead keeps this file independent of how, or whether, an
@@ -53,11 +55,21 @@ typedef intptr_t val;
 
 /* Trap escape hook.  A runtime trap (e.g. an arity error) aborts the process
  * in the AOT/batch model.  A persistent host (the ORC/LLJIT REPL) instead sets
- * rt_trap to a jmp_buf and setjmp()s before calling into JIT'd code, so a trap
+ * rt_trap to a jmp_buf and _setjmp()s before calling into JIT'd code, so a trap
  * longjmps back to the host loop and the session survives.  NULL => exit(1),
  * preserving the standalone-executable behavior.  rt_trap_msg holds the last
  * trap's message so a host can report it on its result channel (the host
- * silences the runtime's stderr to keep it out of the framed pipe). */
+ * silences the runtime's stderr to keep it out of the framed pipe).
+ *
+ * Every jump buffer the runtime sets or reaches -- this hook, the escape frames of
+ * rt_run_guarded, and rt_main -- uses _setjmp/_longjmp, and so must every host
+ * landing pad a runtime jump can reach (src/emit.cpp, src/run-boot.cpp): a buffer
+ * set with one pair and reached with the other is not portable.  The mask-free pair
+ * is correct because no jump leaves a signal handler: rt_stack_fault reports and
+ * calls _exit, and there is no SIGINT handler.  On Darwin and the BSDs plain
+ * setjmp/longjmp save and restore the signal mask, two system calls per escape
+ * (docs/PERFORMANCE.md P31; change remove-hot-path-overheads, design D2).  A future
+ * handler that unwinds into an escape frame must use sigsetjmp/siglongjmp instead. */
 jmp_buf *rt_trap = NULL;
 char rt_trap_msg[128] = "";
 
@@ -333,6 +345,90 @@ static void rt_index_type_error(const char *who, val got) {
   } while (0)
 
 /* --- allocation -------------------------------------------------------- */
+/* The small-object fast path (docs/PERFORMANCE.md P35; change remove-hot-path-overheads,
+ * design D3).  GC_MALLOC goes through a dynamic-library stub and a pthread_getspecific
+ * lookup of libgc's thread-local free list on every call, none of which can inline into
+ * Scheme code.  Instead the runtime keeps its own free lists, one per size in granules
+ * (GC_GRANULE_BYTES, 16 on 64-bit hosts) and kind, refilled a block at a time by
+ * GC_generic_malloc_many, and pops them inline.  This is libgc's documented gc_inline.h
+ * protocol.  It is written out rather than taken from GC_FAST_MALLOC_GRANS because that
+ * macro calls GC_end_stubborn_change out of line on every pointer-holding allocation, a
+ * no-op unless manual dirty bits are in use, which they never are here.
+ *
+ * Correctness rests on five facts.  Each matters; break one and objects are lost or
+ * handed out twice.
+ *
+ * 1. Visibility.  The free-list heads are static data, which libgc scans as roots.  A
+ *    NORMAL list is linked through the first word of objects libgc scans, so the whole
+ *    reserve is reachable and is neither reclaimed nor reused.
+ * 2. Pointer-free reserves do not survive a collection.  A PTRFREE list is linked through
+ *    objects libgc does NOT scan, so only its head is reachable: a collection would reclaim
+ *    the rest and hand them out again while this list still holds them (measured: a C
+ *    reproduction with a small heap corrupted kept flonums without this rule and none
+ *    with it, over hundreds of collections).  rt_alloc_drop_reserves, run by libgc at the start of every
+ *    collection, empties the PTRFREE lists, and the next allocation refills them.
+ * 3. Single mutator.  The lists are unsynchronized.  rt_run_on_big_stack creates the
+ *    Scheme thread and joins it before returning, so the host never calls the runtime
+ *    while Scheme code runs, and libgc's marker threads never allocate.  A second thread
+ *    running Scheme code or calling the runtime would need per-thread lists.
+ * 4. The extra byte.  With interior pointers recognized (libgc's default, which Emit
+ *    relies on for tagged pointers) the collector assumes every object ends with one
+ *    byte that GC_MALLOC adds for one-past-the-end pointers, and does not trace the
+ *    last word of an object.  gc_inline.h leaves adding that byte to the client, so
+ *    every size here includes it: a pair is 32 bytes, as GC_MALLOC(16) makes it, and
+ *    its cdr is traced.  Without it, a C reproduction lost list tails within a few
+ *    collections.
+ * 5. Kinds and zeroing.  Flonums take the PTRFREE kind, so their bits are never scanned
+ *    as references.  libgc clears NORMAL objects when it builds a list, and the pop
+ *    clears the link word, so every NORMAL object is all zero, as GC_MALLOC's are; the
+ *    closure-block code depends on that, because its slots are scanned before they are
+ *    patched. */
+#define RT_ALLOC_EXTRA_BYTES 1   /* fact 4 */
+static void *rt_fl_normal[GC_TINY_FREELISTS];
+static void *rt_fl_ptrfree[GC_TINY_FREELISTS];
+static GC_start_callback_proc rt_alloc_prior_start_callback;
+static int rt_alloc_callback_set;
+
+/* Fact 2.  libgc calls this with its lock held at the start of every full collection;
+ * it must not allocate. */
+static void GC_CALLBACK rt_alloc_drop_reserves(void) {
+  memset(rt_fl_ptrfree, 0, sizeof rt_fl_ptrfree);
+  if (rt_alloc_prior_start_callback) rt_alloc_prior_start_callback();
+}
+
+/* The refill path, kept out of line so the inline pop stays small. */
+static __attribute__((noinline)) void *rt_alloc_refill(size_t granules, int kind) {
+  void **fl = (kind == GC_I_PTRFREE ? rt_fl_ptrfree : rt_fl_normal) + granules;
+  if (!rt_alloc_callback_set) {
+    rt_alloc_prior_start_callback = GC_get_start_callback();
+    GC_set_start_callback(rt_alloc_drop_reserves);
+    rt_alloc_callback_set = 1;
+  }
+  GC_generic_malloc_many(granules == 0 ? GC_GRANULE_BYTES : granules * GC_GRANULE_BYTES,
+                         kind, fl);
+  void *p = *fl;
+  if (!p) return (*GC_get_oom_fn())(granules * GC_GRANULE_BYTES);
+  *fl = *(void **)p;
+  *(void **)p = 0;
+  return p;
+}
+
+/* Allocate BYTES of KIND.  For the constant sizes of rt_cons, rt_box and rt_make_flonum
+ * the granule index folds away, leaving a load, a test, two stores and a return. */
+static inline __attribute__((always_inline)) void *rt_alloc_small(size_t bytes, int kind) {
+  size_t granules = (bytes + RT_ALLOC_EXTRA_BYTES + GC_GRANULE_BYTES - 1) / GC_GRANULE_BYTES;
+  if (__builtin_expect(granules >= GC_TINY_FREELISTS, 0))
+    return kind == GC_I_PTRFREE ? GC_MALLOC_ATOMIC(bytes) : GC_MALLOC(bytes);
+  void **fl = (kind == GC_I_PTRFREE ? rt_fl_ptrfree : rt_fl_normal) + granules;
+  void *p = *fl;
+  if (__builtin_expect(p != 0, 1)) {
+    *fl = *(void **)p;
+    *(void **)p = 0;
+    return p;
+  }
+  return rt_alloc_refill(granules, kind);
+}
+
 /* raw n-word allocation; the emitter tags the result and fills the slots
  * (used for closures, whose size/content is per-lambda).
  *
@@ -343,12 +439,12 @@ static void rt_index_type_error(const char *who, val got) {
  * forward the code-pointer store to the load, and every call through a closure it
  * had just allocated stayed indirect and uninlinable.  GC_MALLOC is at least
  * word-aligned, so the attribute is simply telling the optimizer what was already
- * true. */
-void *rt_alloc_words(intptr_t n) { return GC_MALLOC((size_t)n * sizeof(val)); }
+ * true.  rt_alloc_small hands out the same granule-aligned objects. */
+void *rt_alloc_words(intptr_t n) { return rt_alloc_small((size_t)n * sizeof(val), GC_I_NORMAL); }
 
 /* --- pairs ------------------------------------------------------------- */
 val rt_cons(val a, val b) {
-  val *p = (val *)GC_MALLOC(2 * sizeof(val));
+  val *p = (val *)rt_alloc_small(2 * sizeof(val), GC_I_NORMAL);
   p[0] = a; p[1] = b;
   return tag_ptr(p, TAG_PAIR);
 }
@@ -387,7 +483,11 @@ void rt_check_callable(val f) {
 }
 
 /* --- boxes (assignment-converted variables) ---------------------------- */
-val rt_box(val v)          { val *p = (val *)GC_MALLOC(sizeof(val)); p[0] = v; return tag_ptr(p, TAG_BOX); }
+val rt_box(val v) {
+  val *p = (val *)rt_alloc_small(sizeof(val), GC_I_NORMAL);
+  p[0] = v;
+  return tag_ptr(p, TAG_BOX);
+}
 /* Boxes are compiler-generated (assignment conversion), so a user value cannot
  * reach these with the wrong type -- checked anyway, for the reason
  * checked-indexed-access checked the record accessors: the only defect it can
@@ -405,7 +505,7 @@ val rt_set_box(val b, val v) {
 static int    is_flonum(val v) { return tag_of(v) == TAG_EXT && as_ptr(v)[0] == HDR_FLONUM; }
 static double flo_val(val v)   { double d; memcpy(&d, &as_ptr(v)[1], sizeof d); return d; }
 val rt_make_flonum(double d) {
-  val *p = (val *)GC_MALLOC_ATOMIC(2 * sizeof(val));   /* no pointers inside */
+  val *p = (val *)rt_alloc_small(2 * sizeof(val), GC_I_PTRFREE);   /* no pointers inside */
   p[0] = (val)HDR_FLONUM;
   memcpy(&p[1], &d, sizeof d);
   return tag_ptr(p, TAG_EXT);
@@ -501,6 +601,10 @@ static int flonum_format(double d, char *buf) {
 /* Build a flonum from a C string literal (used by the compiler for inexact
  * literals -- one alloc, no intermediate scheme string).  strtod is correctly
  * rounded, so it recovers exactly the double the printer produced. */
+/* No longer emitted: a flonum literal is a constant object in the IR now (change
+ * remove-hot-path-overheads, design D5).  Kept because the regeneration seed links the
+ * committed bootstrap IR, which still calls it, against this runtime; remove it once a
+ * bootstrap that does not call it is committed and has seeded a regeneration. */
 val rt_flonum_lit(const char *s) { return rt_make_flonum(strtod(s, NULL)); }
 
 /* --- arithmetic and predicates ----------------------------------------- */
@@ -3139,7 +3243,7 @@ val rt_escape_to(val id_v, val value) {
     if (rt_esc_id[i] == id) {
       rt_esc_value[i] = value;
       rt_print_restore(rt_esc_print_depth[i]);
-      longjmp(rt_esc_env[i], 1);
+      _longjmp(rt_esc_env[i], 1);
     }
   }
   return FALSE_V;
@@ -3209,7 +3313,7 @@ val rt_raise(val obj) {
    * that set rt_trap reports from rt_trap_msg itself; printing here as well is what made
    * every hosted error appear twice.  Only the hostless path -- a built executable --
    * reports from the runtime. */
-  if (rt_trap) longjmp(*rt_trap, 1);
+  if (rt_trap) _longjmp(*rt_trap, 1);
   rt_report_uncaught(stderr);
   exit(1);
   return NIL_V;   /* unreachable; keeps the i64-returning call site well-typed */
@@ -3329,7 +3433,7 @@ static void rt_trap_deliver(void) {
     rt_trap_in_flight = 0;
   }
   /* Same ownership rule as rt_raise: a host that will catch the trap reports it. */
-  if (rt_trap) longjmp(*rt_trap, 1);
+  if (rt_trap) _longjmp(*rt_trap, 1);
   rt_report_uncaught(stderr);
   exit(1);
 }
@@ -3343,7 +3447,7 @@ val rt_run_guarded(rt_apply0_t fn, val thunk) {
   int i = rt_guard_depth++;
   rt_esc_print_depth[i] = rt_print_depth;
   rt_esc_id[i] = rt_esc_next_id++;      /* never reused: see rt_escape_to */
-  if (setjmp(rt_esc_env[i]) == 0) {
+  if (_setjmp(rt_esc_env[i]) == 0) {
     val v = fn(thunk);
     rt_guard_depth = i;
     return rt_cons(FALSE_V, v);
@@ -4126,7 +4230,7 @@ static int rt_main(int argc, char **argv) {
   rt_set_command_line(argc, (const char *const *)argv);
   jmp_buf jb;
   rt_trap = &jb;
-  if (setjmp(jb) != 0) {
+  if (_setjmp(jb) != 0) {
     rt_guard_reset();
     rt_trap = NULL;
     /* This main is a host like any other: it caught the error, so it reports it, once,

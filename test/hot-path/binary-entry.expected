@@ -1,0 +1,6 @@
+(#t #t #t #t #t #t #t #t #t #t #t #t #t #t #t #t #t #t #t #t)
+#t
+("+: not a number")
+(0 5 6 -4 "xy" #f)
+15
+"abc"

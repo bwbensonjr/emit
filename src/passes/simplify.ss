@@ -62,10 +62,11 @@
 ;; ---- which constants may be duplicated ---------------------------------
 ;; Propagating a constant copies it to every use site, so it is restricted to the
 ;; IMMEDIATES -- the data `encode-const` turns into an inline operand with no
-;; emission.  A string, pair, or flonum constant materializes at run time
-;; (rt_make_string / rt_cons / rt_flonum_lit), so duplicating it would allocate a
-;; second object: extra code, and for a string it would break `eq?` between two
-;; references that used to name one object.  Symbols are eq?-safe (rt_intern) but
+;; emission.  A string or pair constant materializes at run time (rt_make_string /
+;; rt_cons), so duplicating it would allocate a second object: extra code, and for a
+;; string it would break `eq?` between two references that used to name one object.
+;; A flonum is a constant object (emit.ss, flonum-literal-global) and is not
+;; duplicated either: each use site is still two instructions, not an operand.  Symbols are eq?-safe (rt_intern) but
 ;; still cost a call per site, so they are excluded too.  Note this is a different
 ;; question from the folding window above: a propagated constant is COPIED, never
 ;; computed, so any exact integer the program already contains is fine here.

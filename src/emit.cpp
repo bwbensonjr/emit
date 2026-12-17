@@ -140,7 +140,7 @@ static intptr_t compiler_entry() {
   intptr_t raiser = rt_raiser_enter_host();
   rt_trap = &jb;
   intptr_t result;
-  if (setjmp(jb) == 0) result = scheme_entry();
+  if (_setjmp(jb) == 0) result = scheme_entry();
   else {
     rt_guard_restore(checkpoint);
     intptr_t message = rt_make_string(rt_trap_msg, (intptr_t)std::strlen(rt_trap_msg));
@@ -958,7 +958,7 @@ static std::string manifest_mode_text(int mode, const std::string &mtext,
   jmp_buf jb;
   jmp_buf *saved = rt_trap;
   rt_trap = &jb;
-  if (setjmp(jb) != 0) {
+  if (_setjmp(jb) != 0) {
     rt_guard_reset();          // a trap may have bypassed rt_run_guarded's frame pop
     rt_trap = saved;
     // This host caught the trap, so it reports the message: the runtime no longer prints
@@ -3053,7 +3053,7 @@ static int emit_run(int argc, char **argv) {
   jmp_buf jb;
   rt_trap = &jb;
   auto run_begin = SteadyClock::now();
-  if (setjmp(jb) == 0) {
+  if (_setjmp(jb) == 0) {
     intptr_t r = fn();
     // Report the program's final value -- the observation channel much of the
     // core-language spec is written against -- EXCEPT when it is the unspecified
@@ -3127,7 +3127,7 @@ static ThunkResult execute_thunk(const std::string &name) {
   rt_trap = &jb;
   auto begin = SteadyClock::now();
   intptr_t value = 0;
-  bool ok = setjmp(jb) == 0;
+  bool ok = _setjmp(jb) == 0;
   if (ok) value = fn();
   else rt_guard_restore(checkpoint);
   rt_trap = saved_trap;
@@ -3157,7 +3157,7 @@ static void run_thunk(const std::string &name) {
     jmp_buf *saved_trap = rt_trap;
     intptr_t checkpoint = rt_guard_checkpoint();
     rt_trap = &print_trap;
-    if (setjmp(print_trap) == 0) {
+    if (_setjmp(print_trap) == 0) {
       rt_write(result.value);
       std::printf("\n");
       std::fflush(stdout);
@@ -3199,7 +3199,7 @@ static bool run_init(const std::string &name) {
   jmp_buf jb;
   rt_trap = &jb;
   bool ok = true;
-  if (setjmp(jb) == 0) { fn(); }
+  if (_setjmp(jb) == 0) { fn(); }
   else { rt_guard_reset(); std::cerr << "error: library init trap: " << rt_trap_msg << "\n"; ok = false; }
   rt_trap = nullptr;
   return ok;
@@ -3529,7 +3529,7 @@ static bool compile_guarded(int mode, const std::string &text, intptr_t &out) {
   intptr_t raiser = rt_raiser_enter_host();
   intptr_t guard_checkpoint = rt_guard_checkpoint();
   rt_trap = &jb;
-  if (setjmp(jb) != 0) {
+  if (_setjmp(jb) != 0) {
     rt_guard_restore(guard_checkpoint);
     rt_raiser_leave_host(raiser);
     rt_trap = saved;
@@ -3903,7 +3903,7 @@ static int emit_repl(int argc, char **argv) {
     thunk_t fn = sym->toPtr<thunk_t>();
     jmp_buf jb;
     rt_trap = &jb;
-    if (setjmp(jb) == 0) {
+    if (_setjmp(jb) == 0) {
       fn();
     } else {
       rt_guard_reset();
@@ -4231,7 +4231,125 @@ static std::string gc_static_archive(const Toolchain &tc) {
   return tc.gc_lib + "/libgc.a";
 }
 
-// fork/exec clang to link the runtime + unit .ll files into the native exe, mirroring
+// The target attributes the toolchain C compiler gives a C function (change:
+// remove-hot-path-overheads, design D1).
+struct TargetAttributes {
+  std::string cpu;        // "target-cpu", e.g. apple-m1, x86-64, generic-rv64; may be empty
+  std::string features;   // "target-features", the whole comma-separated list
+};
+
+// Read one quoted function attribute ("KEY"="VALUE") out of textual IR.
+static std::string ir_string_attribute(const std::string &ir, const std::string &key) {
+  const std::string needle = "\"" + key + "\"=\"";
+  size_t at = ir.find(needle);
+  if (at == std::string::npos) return "";
+  size_t from = at + needle.size(), to = ir.find('"', from);
+  return to == std::string::npos ? "" : ir.substr(from, to - from);
+}
+
+// Ask the toolchain C compiler which target-cpu and target-features it gives an empty C
+// function.  runtime.c is compiled with exactly these, and LLVM inlines a callee into a
+// caller only when the callee's features are a subset of the caller's, so Scheme units
+// that carry them can inline the runtime's primitives (docs/PERFORMANCE.md P30).  It is the
+// C compiler's baseline, not the build machine's CPU, so the executable runs wherever the
+// runtime does.  This generalizes the riscv64-only probe of fix-riscv64-jit-and-aot, where
+// the same attributes keep LTO from generating bare rv64i code (issue #247).
+static bool probe_target_attributes(const Toolchain &tc, const std::string &dir,
+                                    TargetAttributes &target) {
+  std::string probe_c = dir + "/target-features-probe.c";
+  write_file(probe_c, "void emit_target_features_probe(void) {}\n");
+  NativeProbe probe = probe_native({tc.cc, "-S", "-emit-llvm", "-o", "-", probe_c});
+  if (probe.ok) {
+    target.cpu = ir_string_attribute(probe.output, "target-cpu");
+    target.features = ir_string_attribute(probe.output, "target-features");
+  }
+  if (target.features.empty()) {
+    std::cerr << "emit build: target attribute probe failed: '" << tc.cc
+              << " -S -emit-llvm' on an empty C function gave no \"target-features\" "
+                 "attribute\n";
+    return false;
+  }
+  // The attribute also lists every feature the C compiler leaves off (some 300 on
+  // riscv64); name the CPU, count both kinds, and list the enabled ones only verbosely.
+  std::string enabled;
+  size_t on = 0, off = 0;
+  for (size_t from = 0; from <= target.features.size();) {
+    size_t comma = target.features.find(',', from);
+    if (comma == std::string::npos) comma = target.features.size();
+    std::string f = target.features.substr(from, comma - from);
+    if (!f.empty() && f[0] == '+') { enabled += (enabled.empty() ? "" : ",") + f; ++on; }
+    else if (!f.empty()) ++off;
+    from = comma + 1;
+  }
+  vsay("probe target " + tc.cc + " -> target-cpu " +
+       (target.cpu.empty() ? std::string("(none)") : target.cpu) + ", " +
+       std::to_string(on) + " features enabled, " + std::to_string(off) +
+       " disabled  [toolchain C compiler default]");
+  vsay("  enabled features: " + enabled);
+  return true;
+}
+
+// Give every function the units define the C compiler's target attributes, rewriting each
+// temporary unit in place.  Only the link's own copies change: the emitted and cached IR
+// stay attribute-free and portable between hosts.
+//
+// The stamp is textual on purpose.  Parsing a unit with the LLVM this host links and writing
+// it back out was the first design, but the result is read by the toolchain C compiler's
+// LLVM, which may be older: Apple clang 21 rejects LLVM 23 bitcode ("Unknown attribute kind
+// (105)"), and LLVM's printer can likewise spell what an older parser does not know.  Every
+// definition the emitter writes is one line ending in " {", and it writes no attribute
+// groups, so appending one group reference keeps the units in the emitter's own syntax,
+// which every supported link compiler already reads.
+static bool stamp_units(const std::vector<std::string> &unit_files,
+                        const TargetAttributes &target) {
+  auto started = std::chrono::steady_clock::now();
+  std::string group = "attributes #0 = { ";
+  if (!target.cpu.empty()) group += "\"target-cpu\"=\"" + target.cpu + "\" ";
+  group += "\"target-features\"=\"" + target.features + "\" }\n";
+  size_t functions = 0;
+  for (const std::string &file : unit_files) {
+    std::string ir = read_file(file), out;
+    out.reserve(ir.size() + ir.size() / 64 + group.size());
+    if (ir.find("\nattributes #") != std::string::npos || ir.compare(0, 12, "attributes #") == 0) {
+      std::cerr << "emit build: " << file << " already declares an attribute group; "
+                   "cannot apply target attributes\n";
+      return false;
+    }
+    for (size_t from = 0; from < ir.size();) {
+      size_t eol = ir.find('\n', from);
+      size_t end = eol == std::string::npos ? ir.size() : eol;
+      if (ir.compare(from, 7, "define ") == 0) {
+        if (end - from < 2 || ir.compare(end - 2, 2, " {") != 0) {
+          std::cerr << "emit build: " << file << ": a definition does not end its line "
+                       "with \" {\"; cannot apply target attributes\n";
+          return false;
+        }
+        out.append(ir, from, end - from - 2);
+        out += " #0 {";
+        ++functions;
+      } else {
+        out.append(ir, from, end - from);
+      }
+      if (eol != std::string::npos) out += '\n';
+      from = end + 1;
+    }
+    if (!out.empty() && out.back() != '\n') out += '\n';
+    out += group;
+    if (!write_file(file, out)) {
+      std::cerr << "emit build: cannot write " << file << "\n";
+      return false;
+    }
+  }
+  long ms = (long)std::chrono::duration_cast<std::chrono::milliseconds>(
+      std::chrono::steady_clock::now() - started).count();
+  vsay("stamp " + std::to_string(unit_files.size()) + " unit(s) -> target-cpu " +
+       (target.cpu.empty() ? std::string("(none)") : target.cpu) + " + target-features  [" +
+       std::to_string(functions) + " functions, " + std::to_string(ms) +
+       " ms; from the toolchain C compiler]");
+  return true;
+}
+
+// fork/exec clang to link the runtime + the stamped unit .ll files into the native exe, mirroring
 // bin/scheme-compile's flags exactly.  Returns true on a zero exit.  With STATIC_GC the
 // libgc archive is linked by its path in place of -lgc (change: static-gc-link, design D1):
 // both ld64 and GNU ld prefer the shared library for -lgc when both sit in GC_LIB, and ld64
@@ -4239,6 +4357,23 @@ static std::string gc_static_archive(const Toolchain &tc) {
 static bool link_clang(const Toolchain &tc, const std::string &runtime_c,
                        const std::vector<std::string> &unit_files, const std::string &out,
                        bool static_gc) {
+  // Link the units for the runtime's target before anything else reads them (change:
+  // remove-hot-path-overheads, design D1).
+  TargetAttributes target;
+  if (probe_target_attributes(tc, dir_of(unit_files.front()), target)) {
+    if (!stamp_units(unit_files, target)) return false;
+  } else {
+#if defined(__riscv) && __riscv_xlen == 64
+    // Without the C compiler's features LTO would generate bare rv64i code, which the
+    // lp64d ABI cannot link (issue #247), so here a failed probe is an error.
+    std::cerr << "emit build: riscv64 needs the C compiler's baseline target features "
+                 "(issue #247)\n";
+    return false;
+#else
+    say("link without target attributes: runtime primitives will not inline into "
+        "Scheme code  [probe of " + tc.cc + " failed]");
+#endif
+  }
   std::vector<std::string> args;
   args.push_back(tc.cc);
   args.push_back("-Wno-override-module");
@@ -4267,53 +4402,6 @@ static bool link_clang(const Toolchain &tc, const std::string &runtime_c,
   // The runtime's numeric prims (rt_sqrt, rt_atan2, ...) call libm, which is a separate
   // library on glibc; every link line that includes runtime.c needs this.
   args.push_back("-lm");
-#if defined(__riscv) && __riscv_xlen == 64
-  // The units carry no target-features attributes, so LTO code generation would pick the
-  // triple's default subtarget -- bare rv64i on riscv64, with no F/D, which the lp64d ABI
-  // needs (issue #247).  Ask the toolchain C compiler which features it gives an empty C
-  // function, the same baseline runtime.c is compiled with, and hand them to LTO code
-  // generation.  The C compiler, not the build machine's CPU, so the executable runs on
-  // other machines of the distribution's baseline.
-  //
-  // The spelling is lld's --plugin-opt=-<option>, which forwards an LLVM option to LTO, as
-  // the LLVMgold plugin also does; lld accepts -mattr this way, so the -mllvm form is not
-  // needed.  emit build on riscv64 needs lld as clang's linker (src/TOOLCHAIN.md).
-  {
-    std::string probe_c = dir_of(unit_files.front()) + "/target-features-probe.c";
-    write_file(probe_c, "void emit_target_features_probe(void) {}\n");
-    NativeProbe probe = probe_native({tc.cc, "-S", "-emit-llvm", "-o", "-", probe_c});
-    std::string features;
-    const std::string key = "\"target-features\"=\"";
-    size_t at = probe.ok ? probe.output.find(key) : std::string::npos;
-    if (at != std::string::npos) {
-      size_t from = at + key.size(), to = probe.output.find('"', from);
-      if (to != std::string::npos) features = probe.output.substr(from, to - from);
-    }
-    if (features.empty()) {
-      std::cerr << "emit build: target-features probe failed: '" << tc.cc
-                << " -S -emit-llvm' on an empty C function gave no \"target-features\" "
-                   "attribute; riscv64 LTO needs the C compiler's baseline features "
-                   "(issue #247)\n";
-      return false;
-    }
-    // The attribute also lists every feature the C compiler leaves off (some 300); name
-    // the enabled ones and count the rest.  The link: line shows the whole string.
-    std::string enabled;
-    size_t disabled = 0;
-    for (size_t from = 0; from <= features.size();) {
-      size_t comma = features.find(',', from);
-      if (comma == std::string::npos) comma = features.size();
-      std::string f = features.substr(from, comma - from);
-      if (!f.empty() && f[0] == '+') enabled += (enabled.empty() ? "" : ",") + f;
-      else if (!f.empty()) ++disabled;
-      from = comma + 1;
-    }
-    vsay("probe target features " + tc.cc + " -> " + enabled + "  [toolchain C compiler "
-         "default, " + std::to_string(disabled) + " disabled; applied to LTO code generation]");
-    args.push_back("-Xlinker");
-    args.push_back("--plugin-opt=-mattr=" + features);
-  }
-#endif
   args.push_back("-o");
   args.push_back(out);
   if (g_level >= 2) {

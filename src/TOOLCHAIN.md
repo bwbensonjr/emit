@@ -105,8 +105,8 @@ On riscv64:
 
 - **`emit build` needs lld as clang's default linker**: a `clang.cfg` holding
   `-fuse-ld=lld` beside clang, as `packaging/oci/Containerfile` sets up. GNU ld would need
-  the LLVMgold plugin for `-flto`. The link passes the C compiler's default target
-  features to LTO code generation (`-Xlinker --plugin-opt=-mattr=...`), so Scheme code
+  the LLVMgold plugin for `-flto`. The link gives every Scheme function the C compiler's
+  default `target-cpu` and `target-features`, as on every host (below), so Scheme code
   uses the F/D extensions the `lp64d` ABI requires (#247).
 - **The JIT hosts install a JITLink plugin** (`src/jit-riscv64.h`) whose cross-module call
   stubs use t1 instead of t3, because `fastcc` passes the ninth machine argument in t3
@@ -114,8 +114,21 @@ On riscv64:
 - **Known gap:** `(features)` reports no `riscv64` identifier
   ([#248](https://github.com/bwbensonjr/emit/issues/248)).
 
-Both riscv64 fixes are compiled only on riscv64 (`#if defined(__riscv) && __riscv_xlen ==
-64`); on aarch64 and x86-64 the preprocessed host sources are unchanged.
+The JIT fix is compiled only on riscv64 (`#if defined(__riscv) && __riscv_xlen == 64`).
+
+## Scheme units are linked for the runtime's target
+
+On every host, `emit build` asks the toolchain C compiler which `target-cpu` and
+`target-features` it gives an empty C function (`clang -S -emit-llvm`), and adds them as one
+attribute group to every function definition in the link's temporary copies of the units.
+`runtime.c` is compiled with exactly those attributes, and LLVM inlines a callee only into a
+caller whose target features include the callee's, so without them link-time optimization
+never inlined a runtime primitive such as `rt_car` into Scheme code (`docs/PERFORMANCE.md`
+P30). The emitted and cached IR stay attribute-free, so they remain portable between hosts.
+The stamp is textual rather than an LLVM-API rewrite because the link compiler's LLVM can be
+older than the host's: Apple clang 21 rejects LLVM 23 bitcode. `EMIT_VERBOSITY=verbose`
+names the CPU, the feature counts, and the time the stamp took. If the probe fails, the
+link proceeds without the attributes and says so, except on riscv64, where it is an error.
 
 ## Interactive REPL: the persistent ORC/LLJIT host
 

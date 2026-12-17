@@ -193,7 +193,7 @@ int main(int argc, char **argv) {
   //    so we report it rather than crashing; conservative GC needs no unwinding.
   jmp_buf jb;
   rt_trap = &jb;
-  if (setjmp(jb) == 0) {
+  if (_setjmp(jb) == 0) {
     intptr_t r = fn();
     rt_write(r);
     std::printf("\n");

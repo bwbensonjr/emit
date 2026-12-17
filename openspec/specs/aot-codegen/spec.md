@@ -622,28 +622,11 @@ a program's result SHALL be identical to a non-shaken build.
 
 ### Requirement: Flonum literals are written into IR by a canonical formatter
 
-The emitter SHALL write an inexact (flonum) literal into emitted IR using a **canonical
-formatter of its own**, and SHALL NOT derive the IR text from the host's number printer. This
-applies to every site that renders a double into emitted output — both the unboxed operand form
-used inside a flonum region (`fmul double …`) and the string constant form rebuilt at runtime by
-`rt_flonum_lit`.
-
-The formatter SHALL satisfy two independent properties:
-
-1. **Validity** — the emitted text SHALL be accepted by LLVM in a `double` position. A
-   floating-point constant SHALL therefore always carry a decimal point (or use the
-   hexadecimal bit-pattern form), so a value whose shortest decimal uses an exponent SHALL NOT
-   be rendered in a form (such as `1e+02`) that LLVM parses as an integer constant and rejects.
-2. **Path independence** — for a given double, the emitted text SHALL be **byte-identical
-   regardless of which path's number printer is available**: the Chez-hosted bootstrap driver and
-   the self-hosted compiler SHALL emit the same IR text for the same literal. The formatter MAY
-   consume the host's shortest-round-trippable digits, but SHALL impose its own canonical framing
-   (sign, decimal point placement, exponent presence and spelling) so that host framing
-   differences cannot reach the IR.
-
-The formatter SHALL preserve the value exactly: the double recovered from the emitted text SHALL
-be bit-identical to the literal the compiler read. Non-finite values (infinities and NaN), which
-have no decimal spelling LLVM accepts, SHALL be emitted in the hexadecimal bit-pattern form.
+The emitter SHALL write an inexact literal into emitted IR with a canonical formatter of its
+own, never the host's number printer, at every site that renders a double: an unboxed operand
+in a flonum region, and the constant flonum object a literal evaluates to. The text SHALL be
+accepted by LLVM in a `double` position, byte-identical on every compilation path, and SHALL
+recover the literal's exact bits. Non-finite values SHALL use the hexadecimal bit-pattern form.
 
 #### Scenario: A literal whose shortest decimal uses an exponent compiles
 
@@ -657,7 +640,8 @@ have no decimal spelling LLVM accepts, SHALL be emitted in the hexadecimal bit-p
   large-magnitude value (`1e15`, `1e308`), and a subnormal value — is compiled by the
   Chez-hosted driver and by the self-hosted compiler, and the emitted IR of each is compared
 - **THEN** the IR text is identical, including the operands of flonum arithmetic and the
-  contents of any emitted literal string constant
+  contents of every constant flonum object, because the formatter may take the host's shortest
+  round-trippable digits but imposes its own sign, decimal point, and exponent framing on them
 
 #### Scenario: Values round-trip exactly through the emitted text
 
@@ -702,13 +686,33 @@ from the `overflow` vector, in order. Its entry arity check SHALL be unchanged. 
 - **WHEN** the IR for a library call passing eight or fewer arguments is inspected
 - **THEN** it passes `ptr null` as `overflow` and contains no overflow allocation
 
-### Requirement: The AOT link generates code for the toolchain's baseline target features
+### Requirement: Scheme units are linked for the runtime's target
 
-`emit build` SHALL generate the machine code for Scheme units with the same target
-features the toolchain's C compiler uses by default for the C runtime, so that Scheme code
-and the runtime share one ABI and instruction baseline. This applies wherever link-time
-code generation would otherwise pick a baseline that lacks features the target's ABI
-requires.
+`emit build` SHALL give every function the Scheme units define the `target-cpu` and
+`target-features` that the toolchain C compiler gives the C runtime. Scheme code and the runtime
+then share one ABI and one instruction baseline, and link-time optimization can inline runtime
+primitives into Scheme code. The attributes SHALL be applied only to the link's own copies of
+the units.
+
+#### Scenario: A runtime accessor inlines into a library procedure
+
+- **WHEN** a program that calls `assq` is delivered through `emit build` and the executable is
+  disassembled
+- **THEN** the machine code of `scheme.base:code:assq` contains no call to `rt_car`, `rt_cdr`,
+  `rt_null_p`, or `rt_eq_p`
+
+#### Scenario: The link reports the attributes it applies
+
+- **WHEN** `emit build` runs at verbose verbosity
+- **THEN** the narration names the target CPU and the enabled target features it applied to the
+  units, and says that they came from the toolchain C compiler
+
+#### Scenario: Emitted and cached IR carry no target attributes
+
+- **WHEN** a library is compiled with `emit lib`, cached by `emit build --stdlib`, or emitted by
+  `emit run --emit`
+- **THEN** its IR contains no `target-cpu` or `target-features` attribute, so the artifact stays
+  portable between hosts
 
 #### Scenario: A riscv64 float program links and runs
 
@@ -722,21 +726,75 @@ requires.
 - **WHEN** `demos/run-tests.sh` runs on a riscv64 Linux host with the `emit build` runner
 - **THEN** every demo passes
 
-#### Scenario: The link names the features it applies
+### Requirement: A closure that captures no run-time value is a static constant
 
-- **WHEN** `emit build` applies target features to link-time code generation and the
-  verbosity is verbose
-- **THEN** the narration names the feature string and where it came from (the toolchain C
-  compiler)
+A closure whose captured values are all known at compile time SHALL be emitted as a constant
+object in the executable's data, not allocated when its `lambda` is evaluated. This covers a
+closure that captures nothing, and a group of mutually recursive closures from one binding
+group that capture nothing except members of that group.
 
-#### Scenario: Hosts that were not affected keep the same link command and executables
+#### Scenario: A capture-free lambda in a loop allocates nothing
 
-- **WHEN** `emit build` delivers a program on an aarch64 or x86-64 host
-- **THEN** the link command line is the same as before this requirement, and the delivered
-  executable is byte-identical to one built before it
+- **WHEN** a loop evaluates `(lambda (x) (+ x 1))` and passes the result to a procedure on
+  every iteration
+- **THEN** the emitted IR for that `lambda` contains no `rt_alloc_words` call, and the loop's
+  results are unchanged
 
-#### Scenario: Emitted IR is unchanged
+#### Scenario: A self-recursive local loop needs no allocation to start
 
-- **WHEN** this requirement is implemented
-- **THEN** the emitter's textual IR and the committed `bootstrap/*.ll` are byte-identical to
-  before on every host, because the target features act only at link-time code generation
+- **WHEN** a procedure body contains a named `let` whose loop captures no variable of the
+  enclosing procedure
+- **THEN** entering that loop allocates no closure
+
+#### Scenario: A closure that captures a run-time value is still allocated
+
+- **WHEN** a `lambda` captures a parameter of its enclosing procedure
+- **THEN** each evaluation allocates a fresh closure holding that value, as before
+
+#### Scenario: Constant closures are permitted to be identical
+
+- **WHEN** the same capture-free `lambda` expression is evaluated twice
+- **THEN** the two results MAY be `eq?`, as R7RS permits, and calling either behaves the same
+
+### Requirement: Flonum and symbol literals are built at most once
+
+Evaluating a flonum literal SHALL NOT parse text or allocate. It SHALL yield a flonum held as a
+constant in the executable's data. Evaluating a quoted symbol SHALL look the symbol up by name
+at most once per occurrence in the source; later evaluations SHALL reuse that result.
+
+#### Scenario: A flonum literal in a loop does not allocate
+
+- **WHEN** a loop evaluates the literal `0.5` on every iteration outside any unboxed flonum
+  region
+- **THEN** the emitted IR refers to a constant flonum object and calls neither a parsing
+  routine nor an allocator for it
+
+#### Scenario: A quoted symbol is interned once per site
+
+- **WHEN** a procedure that evaluates `'abc` is called many times
+- **THEN** the symbol is interned on the first evaluation only, and every evaluation returns a
+  symbol `eq?` to `(string->symbol "abc")`
+
+#### Scenario: String literals keep their current behaviour
+
+- **WHEN** a procedure evaluates the string literal `"abc"`
+- **THEN** each evaluation yields a newly allocated string, as before this requirement
+
+### Requirement: A variadic entry allocates only its rest list
+
+When a call reaches the general entry of a procedure with a rest parameter, the only heap
+allocation the entry performs SHALL be the pairs of the rest list itself. The positional
+arguments it collects SHALL be staged in memory that is not heap-allocated. The convention's
+guaranteed tail calls SHALL be preserved.
+
+#### Scenario: Collecting two rest arguments allocates two pairs
+
+- **WHEN** `(define (f . xs) xs)` is called with two arguments through its general entry
+- **THEN** the emitted entry contains no `rt_alloc_words` call, and the call returns a fresh
+  two-element list
+
+#### Scenario: A variadic loop still runs in bounded stack
+
+- **WHEN** a variadic procedure tail-calls itself ten million times
+- **THEN** every such tail call is emitted as `musttail` and the program completes in
+  bounded stack

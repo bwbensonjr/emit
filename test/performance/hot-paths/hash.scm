@@ -1,0 +1,5 @@
+(define (run n)
+  (let ((h (make-hash-table)))
+    (let loop ((i 0)) (if (< i n) (begin (hash-table-set! h i (* i i)) (loop (+ i 1)))))
+    (let loop ((i 0) (s 0)) (if (= i n) s (loop (+ i 1) (+ s (hash-table-ref/default h i 0)))))))
+(display (run 1000000)) (newline)

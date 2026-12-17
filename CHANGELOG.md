@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.21.2
+
+- Compiled programs run faster on the paths a review against Chez Scheme found slow (the
+  2026-12-17 review in `docs/PERFORMANCE.md`, P30-P36). Against 0.21.1 on macOS arm64, wall
+  medians over 7 paired runs: `(fold + 0 lst)` 3.00 s -> 0.16 s, `assq`-heavy code 3.40 s ->
+  1.40 s, escaping `call/cc` 2.26 s -> 0.53 s, list allocation 0.88 s -> 0.46 s, and a flonum
+  loop 1.31 s -> 0.71 s. `fib` is 3-5% slower, for the reason P30 records.
+- `emit build` stamps the Scheme units it links with the `target-cpu` and `target-features` of
+  the toolchain C compiler, so LTO inlines small runtime procedures such as `rt_car` into Scheme
+  code. Before, LLVM refused that inlining because the attributes conflicted. This replaces the
+  riscv64-only `-mattr` link option from 0.21.1 with one mechanism on every target. Cached IR is
+  unchanged. Executables differ in their bytes, and in total size grow by 1.0% across the demos.
+- Escape frames (`call/cc`, `guard`, error handlers) and the hosts' landing pads use
+  `_setjmp`/`_longjmp`, which do not save and restore the signal mask. On macOS that removes two
+  system calls per frame.
+- Pairs, boxes, closures, and flonums are allocated by an inline small-object allocator
+  over libgc's free-list protocol, instead of a call into the shared libgc per object.
+- A closure that captures nothing is a constant instead of a heap object. Two evaluations of the
+  same capture-free `lambda` now give `eq?` procedures, which R7RS permits.
+- A flonum literal is a constant object, and a quoted symbol is interned once per unit and then
+  cached.
+- `+`, `*`, `-`, `/`, comparisons, `string=?`, and `string-append` passed as values take a
+  two-argument entry that allocates nothing. A variadic procedure's rest prologue spills its
+  arguments to the stack instead of the heap.
+- The compiler joins emitted text in O(n log n) instead of O(n^2). A function with thousands of
+  quoted symbols compiles about 4x faster than in 0.21.1: `(emit char)`'s Unicode table takes
+  1.6 s, down from 6.0 s, a cold REPL import of `(scheme cxr)` 5.0 s, down from 19.1 s, and
+  `make regen` about 410 s.
+- `test/hot-path-tests.sh` (suite `hot-path`) checks the review's fixtures against Chez's output
+  on `emit run` and `emit build`, along with each item's code shape.
+
 ## 0.21.1
 
 - On riscv64 Linux, `emit run`, `emit repl`, and the bootstrap runner no longer corrupt the

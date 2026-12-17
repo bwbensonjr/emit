@@ -72,7 +72,12 @@
     ;; change: add-static-error-context -- the marker a driver puts before each
     ;; top-level form read from a file, recording which form is running (design D3).
     ;; Never written by a user; the emitter lowers it to a call of rt_set_form.
-    %form-location))
+    %form-location
+    ;; change: remove-hot-path-overheads -- the marker a variadic fold eta's body
+    ;; begins with, naming its raw op and fold kind (design D6).  Never written by a
+    ;; user; the emitter turns it into the eta's two-argument entry and otherwise
+    ;; emits nothing.
+    %binary-entry))
 (define (prim? op) (and (memq op *prims*) #t))
 
 ;; ---- primitives as first-class values ----
@@ -368,15 +373,31 @@
                  (call ,loop (primcall %car ,gs) (primcall %cdr ,gs))))))))
 
 (define (fold-eta raw kind)
-  (case kind
-    [(sum) (left-fold-eta raw '(const 0))]
-    [(product) (left-fold-eta raw '(const 1))]
-    [(str) (left-fold-eta raw '(const ""))]
-    [(diff) (diff-eta raw)]
-    [(quot) (div-eta raw)]
-    ;; the four comparison kinds share one chain; the kind picks the pairwise test
-    [(cmp cmp-rev cmp-le cmp-ge) (cmp-chain-eta raw kind)]
-    [else (error 'parse "unknown integrable fold kind" kind)]))
+  (binary-entry-eta
+    raw
+    kind
+    (case kind
+      [(sum) (left-fold-eta raw '(const 0))]
+      [(product) (left-fold-eta raw '(const 1))]
+      [(str) (left-fold-eta raw '(const ""))]
+      [(diff) (diff-eta raw)]
+      [(quot) (div-eta raw)]
+      ;; the four comparison kinds share one chain; the kind picks the pairwise test
+      [(cmp cmp-rev cmp-le cmp-ge) (cmp-chain-eta raw kind)]
+      [else (error 'parse "unknown integrable fold kind" kind)])))
+
+;; Mark a fold eta `(lambda gs BODY)` so that a call with exactly two arguments runs the
+;; bare binary operation before any rest list exists (change: remove-hot-path-overheads,
+;; design D6; docs/PERFORMANCE.md P32).  Almost every higher-order use -- `(fold + 0 l)`,
+;; `(sort l <)` -- passes two.  The marker names the raw op and the kind; the emitter
+;; builds the two-argument result from them with the same lowering a direct `(op a b)`
+;; call gets, so results and errors match the direct call.  Every other argument count
+;; falls through to BODY, and anywhere else the marker emits nothing, so correctness
+;; never depends on it surviving to the eta's own entry.  The marker is a primcall, and
+;; no pass drops a primcall in effect position.
+(define (binary-entry-eta raw kind lam) ; lam: (lambda gs BODY)
+  `(lambda ,(cadr lam)
+     (seq (primcall %binary-entry (const ,raw) (const ,kind)) ,(caddr lam))))
 
 ;; inline-primitives: a universal pass run AFTER rename/resolve in every compile
 ;; path (compile-forms, compile-program-with-imports, repl-lower-form).

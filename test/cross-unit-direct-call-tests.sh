@@ -91,9 +91,11 @@ reject "table: fixed call row has no rest marker" "$TMP/artifacts/mylib.exports"
 want   "table: variadic row records minimum arity, rest, and fast label" \
        "$TMP/artifacts/varlib.exports" \
        '\(collect "varlib:code:collect" 2 rest "min-entry:\$varlib\$ccode\$ccollect"\)'
+# The closure captures nothing, so it is a static constant whose one word is the code
+# pointer (change: remove-hot-path-overheads, design D4) rather than a heap record.
 want   "unit: closure code pointer remains the ordinary checked entry" \
        "$TMP/artifacts/varlib.ll" \
-       'store i64 ptrtoint \(ptr @"varlib:code:collect" to i64\), ptr'
+       '@"clo\.varlib:code:collect" = private constant \[1 x i64\] \[i64 ptrtoint \(ptr @"varlib:code:collect" to i64\)\]'
 
 # --- arity mismatch: indirect, and still traps -------------------------------
 ll="$(prog_ir '(display (zero? 1 2))')"
@@ -180,8 +182,10 @@ want "local variadic minimum: direct fast call" "$ll" \
      'call fastcc i64 @"min-entry:\$code_[0-9]+"\(i64 %t[0-9]+, i64 1,'
 want "local variadic above minimum: ordinary direct call" "$ll" \
      'call fastcc i64 @code_[0-9]+\(i64 %t[0-9]+, i64 3,'
+# `prefix` folds to the constant 7, so the closure captures nothing and is a static
+# constant (P33); either way its code word is the ordinary entry, not min-entry.
 want "local variadic closure: code pointer remains ordinary" "$ll" \
-     'store i64 ptrtoint \(ptr @code_[0-9]+ to i64\), ptr'
+     '(store i64|= private constant \[[0-9]+ x i64\] \[i64) ptrtoint \(ptr @code_[0-9]+ to i64\)'
 want "local variadic apply: remains dynamic" "$ll" 'call ptr @rt_apply_argv'
 got="$(printf '%s\n' "$src" | $RUN 2>/dev/null)"
 [ "$got" = "((7 1 ()) (7 1 (2 3)) (7 1 (2 3 4)))" ] \

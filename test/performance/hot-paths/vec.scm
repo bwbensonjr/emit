@@ -1,0 +1,10 @@
+(define (sieve n)
+  (let ((v (make-vector (+ n 1) #t)))
+    (let loop ((i 2) (count 0))
+      (if (> i n) count
+          (if (vector-ref v i)
+              (begin (let mark ((j (* i i))) (if (<= j n) (begin (vector-set! v j #f) (mark (+ j i)))))
+                     (loop (+ i 1) (+ count 1)))
+              (loop (+ i 1) count))))))
+(define (rep k r) (if (= k 0) r (rep (- k 1) (sieve 2000000))))
+(display (rep 10 0)) (newline)

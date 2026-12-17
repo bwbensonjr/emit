@@ -44,6 +44,14 @@ speed items in this list.
 | [P27](#p27--a-call-with-more-than-eight-arguments-to-a-library-procedure-allocates) | A call with more than eight arguments to a library procedure allocates | speed | low | med | — | ☐ |
 | [P28](#p28--compile-time-grows-faster-than-linearly-with-the-size-of-one-body) | Compile time grows faster than linearly with the size of one body | speed | med | ? | — | ☐ |
 | [P29](#p29--hello-world-grew-24-across-r7rs-small-alignment) | Hello-world grew 2.4% across `r7rs-small-alignment` | size | low | low | — | ☐ |
+| [P30](#p30--lto-never-inlines-the-c-runtime-into-scheme-code) | LTO never inlines the C runtime into Scheme code | speed | **high** | low | `remove-hot-path-overheads` | ☐ |
+| [P31](#p31--every-escape-frame-saves-and-restores-the-signal-mask-on-macos) | Every escape frame saves and restores the signal mask on macOS | speed | **high** (call/cc, `guard`) | low | `remove-hot-path-overheads` | ☐ |
+| [P32](#p32--a-variadic-primitive-used-as-a-value-allocates-on-every-call) | A variadic primitive used as a value allocates on every call | speed | med | med | `remove-hot-path-overheads` | ☐ |
+| [P33](#p33--a-closure-with-no-free-variables-is-heap-allocated-at-every-evaluation) | A closure with no free variables is heap-allocated at every evaluation | speed | med | med | `remove-hot-path-overheads` | ☐ |
+| [P34](#p34--flonum-symbol-and-string-literals-are-rebuilt-at-every-evaluation) | Flonum, symbol, and string literals are rebuilt at every evaluation | speed | med | low–med | `remove-hot-path-overheads` (flonum, symbol) | ☐ |
+| [P35](#p35--every-allocation-is-an-out-of-line-libgc-call) | Every allocation is an out-of-line libgc call | speed | med–high | med | `remove-hot-path-overheads` | ☐ |
+| [P36](#p36--a-variadic-prologue-heap-allocates-its-argument-spill) | A variadic prologue heap-allocates its argument spill | speed | low–med | low | `remove-hot-path-overheads` | ☐ |
+| [P37](#p37--loop-carried-flonums-are-boxed-at-every-iteration) | Loop-carried flonums are boxed at every iteration | speed | med | high | — | ☐ |
 
 Legend — **Value**: benefit if fixed. **Cost**: rough implementation effort/risk. These are
 estimates to aid sequencing, not commitments.
@@ -2665,6 +2673,21 @@ Going from 500 to 1,000 tests multiplies the time by almost five.
 LLVM's handling of one large function are all candidates. Start by profiling the 1,000-test
 program by pass, with `--dump` timings or a sampling profiler on `emit run`.
 
+**One cause found and fixed, 2026-12-17 (`remove-hot-path-overheads`).** The emitter joined a
+function's lines, and a module's bodies and globals, with `(apply string-append LIST)`. Applied to
+a list, Emit's variadic `string-append` folds left over binary appends, so the join is O(n²) bytes
+in the self-hosted compiler, though not under Chez. `concat-strings` in `src/emit.ss` now joins
+by halves. For a quoted vector of 8,000 symbols, the `emit run --emit` front half went from
+7.69 s on 0.21.1 to 0.24 s. **The top-level macro case is not that cause.** Re-measured the same day on
+the same machine with `(define-syntax m (syntax-rules () ((_ x) x)))` and N uses `(m i)`:
+1,000 / 2,000 / 4,000 uses take 2.70 / 11.12 / 47.27 s of `emit run` on 0.21.1, and
+2.01 / 7.58 / 36.24 s with the fix. That is still quadratic, and far above the table's 1.61 s
+at 4,000, so the case has regressed since it was recorded. `EMIT_DUMP_LEVEL=1` shows the
+7.8 s of the 2,000-use run elapsing before the first named stage (`collect-toplevel`) is
+announced, so the cost is in reading or top-level collection, not in a pass or in LLVM.
+A user-level `(apply string-append LIST)` still has the quadratic too. A linear variadic
+`string-append` (sum the lengths, copy once) would fix it for every program.
+
 **Possible fix.** Depends on the cause. If one pass is quadratic in the forms of a body (for
 example a linear `assq` per form over the body's declarations), an eq-hashtable would fix it.
 If it is LLVM on one huge function, the remedy is outlining large bodies.
@@ -2700,6 +2723,378 @@ binary port record be a distinct record type so textual procedures never test th
 
 **Value:** low. 888 bytes is under 3% of the smallest executable. **Cost:** low: a prelude change
 and one regeneration.
+
+---
+
+## The 2026-12-17 review against Chez Scheme (P30–P37)
+
+P30–P37 come from one review: eleven small programs built with `emit build` and run beside
+`chez --optimize-level 2 --script`, then profiled with macOS `sample` and read in the emitted IR and
+the linked disassembly. Provenance: Emit 0.21.1 at `a944a12`, LLVM 23.1.4, Apple clang 21.0.0 as
+the link compiler, libgc 8.2.12 (shared), Chez Scheme 10.4.1, Apple M3, macOS 26.6.2. Times are
+the best of three runs after one warm-up run, not the alternating paired runs
+`performance-evaluation` asks for, so treat them as the evidence that justified the work. The
+change that fixes them re-measures under that spec. The Chez column includes about 0.03 s of
+startup and compile-at-load.
+
+| program | what it stresses | Emit | Chez | ratio |
+|---|---|---:|---:|---:|
+| `fib` (38) | non-tail calls, fixnum arithmetic | 0.17 s | 0.22 s | 0.8 |
+| `tak` | calls | 0.04 s | 0.05 s | 0.8 |
+| `vec` | `vector-ref`/`vector-set!` sieve | 0.13 s | 0.14 s | 0.9 |
+| `hash` | `equal?` hash table, 1M keys | 0.13 s | 0.80 s | 0.2 |
+| `compose` | closures the simplifier inlines away | 0.03 s | 0.11 s | 0.3 |
+| `nqueens` | `append`, `cons`, short lists | 0.16 s | 0.06 s | 2.7 |
+| `alloc` | `map`/`reverse` over 100k-element lists | 0.85 s | 0.20 s | 4.2 |
+| `flo` | flonum loop, 20M iterations | 1.26 s | 0.29 s | 4.3 |
+| `str` | `number->string`, `string-append`, `string-ref` | 0.87 s | 0.45 s | 1.9 |
+| `callcc` | escaping `call/cc` from `for-each` | 0.21 s | 0.09 s | 2.3 |
+| `assoc` | `assq` over 200 symbols, `equal?` on small trees | 3.86 s | 0.77 s | 5.0 |
+| `fold-plus` | `(fold + 0 lst)`, `+` passed as a value | 2.99 s | 0.13 s | 23 |
+
+Fixnum and call-heavy code is at parity or better: P5, P6, and P9 did their job. The gaps are
+allocation, runtime primitives that are never inlined, escapes, and primitives used as values.
+
+**A measurement trap:** macOS charges the *first* launch of every newly linked executable about
+0.2 s (code-signature assessment). A single timed run right after `emit build` showed `fib` as 5x
+slower than Chez when it is faster. Always discard one warm-up run.
+
+**After `remove-hot-path-overheads` (P30–P36).** Measured under `performance-evaluation`:
+`tools/performance-measure.py`, 7 alternating pairs after one warm-up, `--min-seconds 0`
+(the fixtures take no iteration argument). Each fixture's output was checked against the
+Chez-generated `.expected` file in `test/performance/hot-paths/`, the eleven review programs plus
+`callcc-3m` and `fold-lam`. The before executables are 0.21.1 at `a944a12`, and the after
+executables are the change's final tree. Same host and toolchain as above. Wall-clock medians;
+"range" is the after run's minimum to maximum; "paired" is the median of the per-pair
+process-CPU changes. The reports are `build/hot-paths-reports/final/NAME.json` in the
+measuring checkout. They are not committed, and the table is their summary.
+
+| fixture | before | after | change | after range | paired | bytes before → after |
+|---|---:|---:|---:|---|---:|---|
+| `fib` | 0.189 s | 0.194 s | +3% | 0.188–0.197 | +4% | 38,480 → 38,720 |
+| `tak` | 0.052 s | 0.039 s | −26% | 0.038–0.046 | −20% | 38,560 → 38,720 |
+| `vec` | 0.143 s | 0.142 s | −1% | 0.139–0.143 | +5% | 55,232 → 55,424 |
+| `hash` | 0.142 s | 0.092 s | −35% | 0.091–0.097 | −28% | 57,416 → 57,192 |
+| `nqueens` | 0.172 s | 0.075 s | −56% | 0.073–0.081 | −54% | 55,768 → 55,752 |
+| `alloc` | 0.882 s | 0.459 s | −48% | 0.447–0.470 | −54% | 55,960 → 55,848 |
+| `flo` | 1.314 s | 0.710 s | −46% | 0.696–0.727 | −37% | 55,136 → 38,752 |
+| `str` | 0.913 s | 0.565 s | −38% | 0.555–0.572 | −36% | 57,296 → 57,008 |
+| `callcc` | 0.234 s | 0.061 s | −74% | 0.060–0.061 | −73% | 74,264 → 73,896 |
+| `callcc-3m` | 2.261 s | 0.531 s | −77% | 0.527–0.538 | −73% | 74,264 → 73,896 |
+| `assoc` | 3.403 s | 1.396 s | −59% | 1.365–1.601 | −55% | 74,696 → 74,168 |
+| `fold-plus` | 3.003 s | 0.157 s | −95% | 0.153–0.174 | −96% | 55,320 → 38,824 |
+| `fold-lam` | 0.212 s | 0.157 s | −26% | 0.157–0.181 | −24% | 55,256 → 55,352 |
+
+Against Chez's column above, `fold-plus` goes from 23x to 1.2x, `assoc` from 5.0x to 1.8x,
+`alloc` from 4.2x to 2.3x, `flo` from 4.3x to 2.4x, `callcc` from 2.3x to 0.7x, and `nqueens`
+from 2.7x to 1.3x. `vec`'s pairs are mixed (−2% to +7%) and its wall medians agree, so it is
+within noise. `fib` is a real +3–5%, in every pair, and P30 records why. Sizes: across hello-world
+and all 84 demos, the delivered executables total 5,145,960 → 5,198,072 bytes (+1.0%), and
+hello-world is 38,184 → 38,168. A demo whose file grew more than 2% crossed a 16 KiB arm64 page
+boundary, and five demos crossed back down. In section contents (`llvm-size -m`), D1 alone
+accounts for +3.3% (the runtime inlined into Scheme code), and D2–D7 add +1.6% on top. Of that,
+about 240 bytes of text per program is the allocator's refill path, and `__bss` holds the free
+lists and one 8-byte slot per quoted symbol.
+
+---
+
+## P30 — LTO never inlines the C runtime into Scheme code
+
+**Status:** ☐ open · **Kind:** speed · **Value:** high · **Cost:** low ·
+**OpenSpec change:** `remove-hot-path-overheads`
+
+**Symptom.** The linked executable still calls `rt_car`, `rt_cdr`, `rt_null_p`, `rt_eq_p`,
+`rt_cons`, and `rt_check_callable` out of line from Scheme code, although the link is `-O2 -flto`
+and each is a few instructions. `scheme.base:code:assq` in the `assoc` executable makes four
+`bl _rt_*` calls per element.
+
+**Cause.** The emitted `.ll` units carry no function attributes, while clang compiles
+`runtime.c` with `"target-cpu"="apple-m1"` and a `"target-features"` list. LLVM refuses to inline
+a callee whose target features are not a subset of its caller's. A minimal reproduction (one C
+accessor, one attribute-free IR caller) reports
+`'rt_car' not inlined ... (cost=never): conflicting attributes`. Neither `-mcpu` given to LTO
+(`-Wl,-mcpu` or `-Wl,-mllvm,-mcpu=`) nor compiling the runtime with `-mcpu=generic` helps, since
+generic still lists `+neon,+fp-armv8`. Stamping the caller with the C compiler's two attributes
+does help. It inlines and folds.
+
+The archived `checked-primitive-arguments` design (D1, D2) and P16 both assumed that `-flto`
+inlines `rt_car` into its caller. On this platform it never did. P15 and P16's "free" verdicts are
+still right, because the checks sat inside calls that were not inlined either way. They should be
+re-read once this lands.
+
+**Measured.** I rebuilt each program with a `CC` wrapper that compiled `runtime.c` to IR and
+stripped the two attributes before the same LTO link. The output was identical and the
+executables were slightly smaller (assoc 74,696 → 73,784 B):
+
+| program | before | after | |
+|---|---:|---:|---:|
+| `assoc` | 3.84 s | 1.81 s | −53% |
+| `nqueens` | 0.16 s | 0.11 s | −31% |
+| fold with a user `add` | 0.20 s | 0.16 s | −20% |
+| `callcc` | 0.22 s | 0.18 s | −18% |
+| `alloc` | 0.85 s | 0.72 s | −15% |
+| `str` | 0.87 s | 0.75 s | −14% |
+| `fib`, `vec` | | | within noise |
+
+**Possible fix.** Stamp the units, not the runtime: at link time `emit build` gives every
+function defined in a unit the `target-cpu` and `target-features` the toolchain C compiler
+gives an empty C function. That is the probe `link_clang` already runs on riscv64 for issue #247,
+generalized. The cached portable IR stays attribute-free, because the stamp is applied to the
+link's temporary copies. Linux is unverified (x86-64's generic baseline may already be a subset),
+and the stamp is correct there too.
+
+**Not a cost (measured while here).** A library procedure's self-call goes through its global
+cell, `rt_check_callable`, and an indirect branch (`assq` loads `@"scheme.base:assq"` to recurse).
+An identical user-defined `my-assq`, whose self-call is direct, ran in 0.61 s against the
+library's 0.62 s once P30 is fixed. The branch predicts perfectly, so leave it.
+
+**Fixed by `remove-hot-path-overheads` (design D1).** `emit build` probes the toolchain C
+compiler for its `target-cpu` and `target-features` and stamps every `define` in the link's
+temporary copies of the units. The stamp is textual (`#0` plus one attribute group), because
+Apple clang 21 cannot read LLVM 23 bitcode. The cached IR stays attribute-free. Stamping all
+1,435 functions of the assembled compiler takes 26 ms. Measured alone, D1 against 0.21.1
+(7 pairs, wall medians): `assoc` −45%, `nqueens` −31%, `callcc` −16%, `alloc` −9%, `flo` −10%.
+`assq` in `assoc` now makes no `bl _rt_car`/`_rt_cdr`/`_rt_null_p`/`_rt_eq_p` call, and
+`test/hot-path-tests.sh` checks that. The cross-change table above has the final figures.
+
+**A cost it brought: `fib` +3–5%.** With the runtime inlinable, LLVM inlines `rt_lt` and
+`rt_add`, the generic (non-fixnum) fallbacks, into `fib`'s body. Their flonum code wants
+callee-saved FP registers, so the function now saves `d8`/`d9`, and its frame is 0x60 bytes
+instead of 0x50. The fixnum fast path pays that prologue on every call. A follow-up could mark
+the generic arithmetic fallbacks `cold` or `noinline` for fixnum-evident callers. Measure `flo`
+when doing so, since its mixed-type operations take those fallbacks.
+
+**P15 and P16 predate this.** Both entries measured the cost of argument and bounds checks while
+the checks sat inside runtime calls that never inlined. Their "free in time" verdicts were taken
+with the check and the call together out of line. Re-measure them when either is next touched.
+
+---
+
+## P31 — Every escape frame saves and restores the signal mask on macOS
+
+**Status:** ☐ open · **Kind:** speed · **Value:** high for `call/cc`, `guard`, and raising ·
+**Cost:** low · **OpenSpec change:** `remove-hot-path-overheads`
+
+**Symptom.** About 70% of an escaping-`call/cc` loop's samples are kernel time: `sigprocmask`
+(320 of ~800), `__sigreturn` (136), `__sigaltstack` (120).
+
+**Cause.** `rt_run_guarded` (`src/runtime/runtime.c`) `setjmp`s an escape frame for every
+`call/cc`, `guard`, and handler frame, and `rt_escape_to` `longjmp`s to it. On Darwin, as on the
+BSDs, `setjmp`/`longjmp` save and restore the signal mask, which takes two system calls per
+frame. glibc's `setjmp` does not save the mask, so Linux likely does not pay this.
+
+**Measured.** With a 3,000,000-iteration `callcc` and P30's fix in both builds, replacing the
+runtime's `setjmp`/`longjmp` with `_setjmp`/`_longjmp` took it from **1.78 s to 0.65 s (−63%)**.
+Chez ran the same program in 0.68 s.
+
+**Possible fix.** Use the mask-free pair (`_setjmp`/`_longjmp`, or `sigsetjmp(env, 0)`) for every
+jump buffer the runtime and the host share: the escape frames, `rt_trap`, and the host's landing
+pads in `src/emit.cpp`, which a runtime `longjmp` reaches. No signal handler unwinds by
+`longjmp`. The stack-exhaustion handler `rt_stack_fault` writes a report and calls `_exit`, so no
+landing pad needs the mask restored.
+
+**Fixed by `remove-hot-path-overheads` (design D2).** Every shared jump buffer in
+`runtime.c`, `src/emit.cpp`, and `src/run-boot.cpp` uses `_setjmp`/`_longjmp`. On top of D1,
+`callcc` went from −16% to −69% and `callcc-3m` from −18% to −70% against 0.21.1. With every
+item in, the cross-change table shows −74% and −77%, and `callcc` now beats Chez (0.061 s
+against 0.09 s). `test/hot-path-tests.sh` checks with `nm -u` that `build/emit` and an
+executable import only the mask-free pair (`__setjmp`/`__longjmp` on Darwin, `_setjmp` on ELF).
+
+---
+
+## P32 — A variadic primitive used as a value allocates on every call
+
+**Status:** ☐ open · **Kind:** speed · **Value:** med · **Cost:** med ·
+**OpenSpec change:** `remove-hot-path-overheads`
+
+**Symptom.** `(fold + 0 lst)` over a 1M-element list, 50 times, takes 2.99 s against Chez's 0.13 s.
+The same fold with a user `(define (add a b) (+ a b))` takes 0.20 s.
+
+**Cause.** A value reference to `+`, `-`, `*`, `/`, `=`, `<`, `>`, `<=`, `>=`, `string=?`, or
+`string-append` becomes `eta-integrable`'s rest-parameter fold (`src/parse.ss`, `left-fold-eta`
+and its siblings). Every *call* of it therefore: spills the eight positional registers to a fresh
+8-word heap block (P36), builds a rest list with `rt_build_rest`, and allocates a closure for the
+fold's `loop` (`closure-block` capturing itself). Every *reference* also allocates the
+zero-free-variable outer closure (P33). Four heap allocations to add two fixnums.
+
+**Possible fix.** Give these etas an exact-arity-2 entry that runs the bare binary primcall
+before any rest list exists, with the existing fold as the fallback for other argument counts.
+The emitter already dispatches on `%argc` in every prologue, and P9's
+`variadic-min-arity-fast-entry` already gives a variadic body a second specialized entry. This
+is one more specialized entry, for the arity that almost every higher-order use passes. P33
+removes the reference-time allocation.
+
+**Fixed by `remove-hot-path-overheads` (design D6).** `fold-eta` wraps the eta's body in a
+`(primcall %binary-entry (const RAW) (const KIND))` marker. On the non-minimum entry, the emitter
+tests `%argc` = 2 and runs the bare binary primcall on `%a0`/`%a1` before any rest list exists.
+Other counts fall through to the fold. `fold-plus` went from 3.003 s to 0.157 s (−95%),
+1.2x Chez where it was 23x. A user `add` (`fold-lam`) went from 0.212 s to 0.157 s, the
+same speed. `test/hot-path/binary-entry.scm` checks every eta kind's results and errors
+at two arguments and at other counts.
+
+---
+
+## P33 — A closure with no free variables is heap-allocated at every evaluation
+
+**Status:** ☐ open · **Kind:** speed · **Value:** med · **Cost:** med ·
+**OpenSpec change:** `remove-hot-path-overheads`
+
+**Symptom.** In the IR `emit run --emit` produces for a small program (prelude units included),
+**389 of 565** `rt_alloc_words` closure-allocation sites allocate a one-word closure: a code
+pointer and no captured values. Each runs every time control reaches the `lambda`, including inside
+loops (P32's `+` reference is one).
+
+**Cause.** `lower` emits `(make-closure label ())` for a lambda with no free variables, and the
+emitter lowers every `make-closure` to `rt_alloc_words` plus stores, whatever its capture list.
+A `closure-block` member whose only capture is itself, such as a named-`let` loop that calls
+itself through `self-app`, is the same shape one word larger.
+
+**Possible fix.** Emit a capture-free closure as a private, 8-byte-aligned constant global
+(`[1 x i64] [code pointer]`) and tag its address at the use site. It holds no heap pointer and is
+never written, so it needs no GC root, and libgc ignores pointers outside its heap. A self-only
+`closure-block` member can be a two-word constant whose second word is its own tagged address, a
+`ptrtoint (getelementptr ...)` constant expression. Identity changes in one observable way: two
+evaluations of the same capture-free `lambda` now return `eq?` procedures, which R7RS permits
+(the `eqv?` of procedures is unspecified).
+
+**Fixed by `remove-hot-path-overheads` (design D4).** A capture-free closure is a private
+`@clo.L` constant. A closure block whose members capture only each other is a set of constants,
+found as a greatest fixpoint. Across the 84 demos' IR, the change removed 39,176
+`rt_alloc_words` calls, together with P36's spill. It added 31,419 one-word and 525
+multi-word constants, re-recorded in `test/module-scaffold-baseline.sh`'s log.
+
+---
+
+## P34 — Flonum, symbol, and string literals are rebuilt at every evaluation
+
+**Status:** ☐ open · **Kind:** speed · **Value:** med · **Cost:** low–med ·
+**OpenSpec change:** `remove-hot-path-overheads` (flonums and symbols; strings stay open)
+
+P14 records this for quoted pairs, vectors, and bytevectors. It also holds for the three
+literal kinds P14 does not name, and they are cheaper to fix:
+
+- **A flonum literal** (`0.5`) calls `rt_flonum_lit`, which runs `strtod` on its decimal text and
+  heap-allocates a new flonum. `strtod`'s `fastParse64` plus `_ffpp_strtoencf64_l` are about 7%
+  of the `flo` profile. The flonum-unboxing regions avoid it only on their fast arm (`emit.ss`,
+  "the per-iteration rt_flonum_lit allocations both vanish on the hot path").
+- **A quoted symbol** calls `rt_intern` on its name at every evaluation (170 sites in the same
+  IR). P19 made each call a hash lookup rather than a scan, but it still hashes the string.
+- **A string literal** calls `rt_make_string` and copies its bytes at every evaluation (127 sites).
+
+**Possible fix.** A flonum literal becomes a constant `{ i64 HDR_FLONUM, double d }` global.
+`ir-double` already spells every double, NaNs and infinities included, as an LLVM operand.
+A symbol literal gets a per-site `i64` cache slot, filled by `rt_intern` the first time and loaded
+after that. Interned symbols are held by the uncollectable intern table, so the slot needs no root.
+Strings are left out on purpose. R7RS makes literal strings immutable, but Emit lets
+`string-set!` mutate a literal without error (the same choice `rt_set_car` documents for quoted
+pairs). Sharing one heap copy would make such a mutation visible at the next evaluation, which is
+a behavior change that needs its own decision.
+
+**Flonums and symbols fixed by `remove-hot-path-overheads` (design D5); strings stay open.**
+A flonum literal is a `@.flo.N = private constant { i64 8, double D }` used through `ptrtoint`
+and `or 7`, and the emitted program no longer calls `strtod`. A quoted symbol loads its
+`@.sym.slot.N` and calls `rt_intern` only while the slot is zero. That is nine IR lines per site
+instead of one, which exposed a quadratic join in the emitter (P28). The emitter's joins were
+made O(n log n) in the same change, so `(emit char)`'s 3,410-symbol table compiles in 1.6 s,
+down from 6.0 s on 0.21.1. `rt_flonum_lit` stays in the runtime until a bootstrap without it is
+committed.
+
+---
+
+## P35 — Every allocation is an out-of-line libgc call
+
+**Status:** ☐ open · **Kind:** speed · **Value:** med–high · **Cost:** med ·
+**OpenSpec change:** `remove-hot-path-overheads`
+
+**Symptom.** With P30 fixed, about 65% of the `alloc` program's samples are in the allocator:
+`GC_malloc_kind` (233), `GC_build_fl` (52), `GC_allochblk_nth` (34), `pthread_getspecific` and
+its stub (30), and the `GC_malloc` stub (11). `flo` shows the same pattern through
+`GC_malloc_atomic`.
+
+**Cause.** `rt_cons`, `rt_box`, `rt_alloc_words`, and `rt_make_flonum` each call `GC_MALLOC` in the
+shared libgc. That call goes through a dynamic-library stub, then a `pthread_getspecific` lookup
+of the thread-local free list, then the free-list pop. None of it can inline into Scheme code,
+whatever P30 does.
+
+**Measured (C, no Scheme).** 200M two-word allocations, each linked into a list that is dropped
+every 1,000 links: `GC_malloc` **1.84 s**, the `gc_inline.h` fast path `GC_FAST_MALLOC_GRANS` over a
+static free-list array **0.92 s**.
+
+**Possible fix.** One inline small-object allocator in `runtime.c`, used by all four, over
+`GC_FAST_MALLOC_GRANS` with runtime-owned free lists (`GC_I_NORMAL` for pairs, boxes, and
+closures; `GC_I_PTRFREE` for flonums). The free lists are static data, which libgc scans. They
+are unsynchronized, which is sound only because one thread at a time runs Scheme code and calls
+the runtime: the `rt_run_on_big_stack` handoff is synchronous. The change must state that invariant
+where the free lists are declared. With P30 fixed the fast path inlines into Scheme code.
+Separately, `GC_MARKERS=1` made `flo` 15% faster (parallel-mark contention on a small heap), but
+the other programs moved within noise. That is a tuning question, not part of this fix.
+
+**Fixed by `remove-hot-path-overheads` (design D3), with two corrections to the plan above.**
+`GC_FAST_MALLOC_GRANS` is not used as is. With interior pointers on, as Emit runs libgc, the
+collector does not trace an object's last word unless the client adds one extra byte. The macro
+does not add it, and a C reproduction corrupted lists through it. The runtime's
+`rt_alloc_small` rounds `bytes + 1` up to granules and pops a runtime-owned free list, refilling
+it through `GC_generic_malloc_many`. Second, a pointer-free free list is not safe across a
+collection: libgc does not scan its links, so it can reissue reserved objects. A
+`GC_set_start_callback` hook drops the pointer-free reserves at the start of every collection.
+`test/hot-path/gc-stress.scm` with a 1 MiB initial heap fails on either defect and passes on
+`emit run`, `emit build`, and `emit build --static-gc`. On top of D1 and D2, `alloc` went from
+−8% to −46%, `flo` from −7% to −33%, and `nqueens` from −29% to −49% against 0.21.1.
+
+---
+
+## P36 — A variadic prologue heap-allocates its argument spill
+
+**Status:** ☐ open · **Kind:** speed · **Value:** low–med · **Cost:** low ·
+**OpenSpec change:** `remove-hot-path-overheads`
+
+**Symptom.** Every call that reaches a variadic procedure's general entry allocates an 8-word heap
+block (`rt_alloc_words(8)`) before building its rest list.
+
+**Cause.** `emit-build-rest` (`src/emit.ss`) spills the `K` positional registers with
+`emit-spill`, which always heap-allocates (it also serves the overflow vector of a call, where
+the callee may read it later). `rt_build_rest` reads the block once, immediately, and keeps
+nothing.
+
+**Possible fix.** Spill the rest prologue to an entry-block `alloca`. The conservative collector
+scans the Scheme thread's stack, so the values stay visible while `rt_build_rest` allocates. The
+alloca must not reach the body's `musttail` calls (it is dead by then), and the fix must check that
+LLVM still accepts the `musttail`s in such a function. P26 and P32 both pay this cost.
+
+**Fixed by `remove-hot-path-overheads` (design D7).** `emit-build-rest` stores the positional
+registers into `%restspill = alloca [K x i64]` in the entry block. All 6,055 rest sites across
+the demos now pass it instead of a heap block. `test/hot-path-tests.sh` checks that no function
+holding a `%restspill` calls `rt_alloc_words`, and that `musttail call fastcc` survives in the
+same IR. P26's input calls are cheaper by this allocation, but they still build a rest list.
+
+---
+
+## P37 — Loop-carried flonums are boxed at every iteration
+
+**Status:** ☐ open · **Kind:** speed · **Value:** med · **Cost:** high · **OpenSpec change:** —
+
+**Symptom.** `flo`, a 20M-iteration accumulation loop, is 4.3x Chez. In the profile, `rt_add`,
+`rt_mul`, and `rt_flonum_p` are separate frames, and every iteration allocates.
+
+**Cause.** The archived `flonum-unboxing` change computes flonum-evident expression trees
+unboxed but boxes once at each root, and its D4 states the limit: loop-carried flonums cross the
+tail-call back edge boxed. The accumulator and the loop variable are boxed every iteration, and
+operands not evident as flonums take the generic `rt_*` path behind the fixnum test.
+
+**Possible fix.** Unboxed loop parameters, meaning a specialized entry for a self-tail-call loop
+whose flonum-stable parameters travel as `double`. That is Rung 2, loop-carried unboxing, of
+`openspec/explorations/flonum-unboxing.md`, which calls it the rung where the work gets
+genuinely hard. Do it after P34 and P35, which take the literal and
+allocation share out of the same loop. Measure what remains then, before taking on this cost.
+
+**Re-measured after P30–P36, 2026-12-17.** `flo` went from 1.314 s to 0.710 s (7 pairs, wall
+median; the paired CPU change is −37%). Chez runs it in 0.30 s, so the gap is now **2.4x**,
+down from 4.3x. The literal share is gone, since `0.5` is a constant, and the allocation is the
+inline fast path. What remains is this entry's premise. The loop function still has four `rt_add`
+and two `rt_mul` call sites on its generic paths, because `(+ i 0.5)` mixes a fixnum and a flonum.
+It still allocates the boxed accumulator every iteration (`rt_alloc_refill` is the out-of-line
+refill). Unboxed loop parameters would remove both. It is still worth doing, and still the
+costliest item here.
 
 ---
 
