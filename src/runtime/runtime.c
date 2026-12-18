@@ -207,6 +207,17 @@ static void rt_print_restore(intptr_t depth);
 
 #define HDR_LOAD_ENTRY 9  /* opaque ccc entry address; executable only through rt_load_invoke */
 
+/* The immutable flag (change: immutable-literals-and-hot-path-sweep, design D1).  ORed into
+ * the header of a string, vector, or bytevector that is the value of a literal: emitted as
+ * static data, or built at run time and then passed to rt_freeze.  hdr_word masks it out, so
+ * every type test, switch arm, printer, equal?, and hash that reads the header through
+ * is_ext or ext_hdr sees the plain code.  Only the three store functions (rt_string_set,
+ * rt_vector_set, rt_bytevector_u8_set) and rt_mutable_p look at the bit.
+ *
+ * Invariant: a flonum never carries the flag.  is_flonum, and the emitter's inline flonum
+ * test in unboxed regions, compare the raw header word with HDR_FLONUM and rely on it. */
+#define HDR_IMMUTABLE ((intptr_t)1 << 16)
+
 /* Tag through the unsigned representation: C leaves a left shift of a negative signed value
  * undefined, and every negative fixnum needs one (issue #188).  The unsigned shift gives the same
  * two's-complement word, and converting it back to intptr_t is the modular conversion every
@@ -275,8 +286,9 @@ static int is_fixnum(val v)   { return tag_of(v) == TAG_FIXNUM; }
  * discriminated by its header word.  A bare tag test would accept any of them --
  * which is exactly how `(vector-ref "abc" 0)` would read a string's byte pointer
  * as an element -- so the header is part of the test, never optional. */
+static intptr_t hdr_word(val v) { return (intptr_t)as_ptr(v)[0] & ~HDR_IMMUTABLE; }
 static int is_ext(val v, intptr_t hdr) {
-  return tag_of(v) == TAG_EXT && (intptr_t)as_ptr(v)[0] == hdr;
+  return tag_of(v) == TAG_EXT && hdr_word(v) == hdr;
 }
 static int is_string(val v)     { return is_ext(v, HDR_STRING); }
 static int is_vector(val v)     { return is_ext(v, HDR_VECTOR); }
@@ -309,7 +321,7 @@ static const char *rt_type_name(val v) {
       }
       return "an immediate";
     default:                                    /* TAG_EXT: dispatch on the header */
-      switch ((intptr_t)as_ptr(v)[0]) {
+      switch (hdr_word(v)) {
         case HDR_STRING:      return "a string";
         case HDR_BYTEVECTOR:  return "a bytevector";
         case HDR_VECTOR:      return "a vector";
@@ -656,6 +668,23 @@ static void rt_fatalf(const char *fmt, ...) {
 static void rt_range_error(const char *who, intptr_t i, intptr_t n) {
   rt_fatalf("%s: index out of range: %ld (length %ld)", who, (long)i, (long)n);
 }
+/* A store into a literal (change: immutable-literals-and-hot-path-sweep, design D2).  The
+ * message names the operation and the kind; the object itself is the error's irritant, so
+ * `error-object-irritants` returns it and an uncaught report writes it after the message,
+ * the same bytes either way.  Raised after the tag, fixnum, and index checks, so an
+ * out-of-range store into a literal still reports the range. */
+static val rt_trap_irritant;
+static int rt_trap_has_irritant = 0;
+static void rt_immutable_error(const char *who, const char *kind, val obj) {
+  snprintf(rt_trap_msg, sizeof rt_trap_msg, "%s: immutable %s", who, kind);
+  rt_trap_irritant = obj;
+  rt_trap_has_irritant = 1;
+  rt_trap_deliver();
+}
+#define CHECK_MUTABLE(who, kind, v)                                       \
+  do {                                                                    \
+    if ((intptr_t)as_ptr(v)[0] & HDR_IMMUTABLE) rt_immutable_error((who), (kind), (v)); \
+  } while (0)
 /* An ELEMENT index: valid over [0, n).  Range bounds (substring) are inclusive of
  * n and are checked in place, since they also carry an ordering condition. */
 #define CHECK_INDEX(who, i, n)                                   \
@@ -1069,7 +1098,22 @@ val rt_intern(const char *name) {
 /* An extended object is a heap block whose first word is a small header code
  * discriminating its type.  Further heap types (vectors, ...) add header codes
  * without needing a new primary tag. */
-static intptr_t ext_hdr(val v) { return as_ptr(v)[0]; }
+static intptr_t ext_hdr(val v) { return hdr_word(v); }
+
+/* %mutable? (design D1): #f for a string, vector, or bytevector carrying the immutable flag,
+ * #t for anything else, so a bulk mutator can refuse a literal before it writes and leave a
+ * wrong-typed destination to its own type check. */
+val rt_mutable_p(val v) {
+  return truthy(!(tag_of(v) == TAG_EXT && ((intptr_t)as_ptr(v)[0] & HDR_IMMUTABLE)));
+}
+
+/* Mark a run-time-built literal immutable (design D3): a vector literal holding a symbol or a
+ * pair cannot be static data, so it is allocated, filled, and then frozen.  Any other value is
+ * returned unchanged. */
+val rt_freeze(val v) {
+  if (is_string(v) || is_vector(v) || is_bytevector(v)) as_ptr(v)[0] |= HDR_IMMUTABLE;
+  return v;
+}
 
 /* string: { HDR_STRING, byte-length, cp-length, char *bytes, cpidx *index }
  * -- UTF-8, explicit byte length so embedded NULs are fine (the trailing NUL is
@@ -1306,11 +1350,28 @@ static intptr_t utf8_offset(const unsigned char *s, intptr_t blen, intptr_t cp) 
  * nearest breadcrumb, so a full indexed traversal is O(n) build + O(n) access
  * instead of O(n^2). */
 #define CP_STRIDE 32
+/* An immutable string's index is uncollectable (change: immutable-literals-and-hot-path-sweep,
+ * design D4).  A string literal is static data, and under `emit run` and the REPL it lives in
+ * memory LLJIT allocated, which the collector does not scan: an ordinary heap index stored in
+ * its word 4 would be reclaimed while the literal still points at it.  The leak is bounded by
+ * one index per non-ASCII literal per process, built only once that literal is indexed;
+ * ASCII strings never build one.  libgc builds GC_malloc_atomic_uncollectable unless it was
+ * configured without it (--disable-atomic-uncollectable, or CMake
+ * -Denable_atomic_uncollectable=OFF); define EMIT_GC_NO_ATOMIC_UNCOLLECTABLE when compiling
+ * the runtime against such a build, and the index is allocated scanned instead. */
+#ifdef EMIT_GC_NO_ATOMIC_UNCOLLECTABLE
+#define CPIDX_MALLOC_ROOTLESS(n) GC_MALLOC_UNCOLLECTABLE(n)
+#else
+#define CPIDX_MALLOC_ROOTLESS(n) GC_MALLOC_ATOMIC_UNCOLLECTABLE(n)
+#endif
 static intptr_t *cpidx_build(val s) {
   const unsigned char *b = (const unsigned char *)str_bytes(s);
   intptr_t blen = str_len(s), cplen = str_cplen(s);
   intptr_t nb = cplen / CP_STRIDE + 1;
-  intptr_t *idx = (intptr_t *)GC_MALLOC_ATOMIC((size_t)nb * sizeof(intptr_t));
+  size_t bytes = (size_t)nb * sizeof(intptr_t);
+  intptr_t *idx = ((intptr_t)as_ptr(s)[0] & HDR_IMMUTABLE)
+                    ? (intptr_t *)CPIDX_MALLOC_ROOTLESS(bytes)
+                    : (intptr_t *)GC_MALLOC_ATOMIC(bytes);
   intptr_t i = 0, k = 0;
   while (i < blen) {
     if (k % CP_STRIDE == 0) idx[k / CP_STRIDE] = i;   /* k/CP_STRIDE < nb */
@@ -1417,6 +1478,42 @@ val rt_string_append(val a, val b) {
   memcpy(buf + la, str_bytes(b), (size_t)lb);
   return rt_make_string(buf, la + lb);
 }
+/* A string object around BUF, which the caller allocated with GC_MALLOC_ATOMIC as BLEN bytes
+ * plus a NUL and no longer touches (change: immutable-literals-and-hot-path-sweep, design D6).
+ * Unlike rt_make_string it neither copies the bytes nor rescans them: the caller already knows
+ * the codepoint count CPLEN. */
+static val str_adopt(char *buf, intptr_t blen, intptr_t cplen) {
+  buf[blen] = '\0';
+  val *p = (val *)GC_MALLOC(5 * sizeof(val));
+  p[0] = HDR_STRING;
+  p[1] = blen;
+  p[2] = (val)cplen;
+  p[3] = (val)buf;
+  p[4] = (val)NULL;
+  return tag_ptr(p, TAG_EXT);
+}
+/* Variadic string-append over its argument list (design D6): `string-append` used as a value
+ * or through `apply`.  One walk checks every piece and sums the byte and codepoint lengths,
+ * then one allocation receives each piece exactly once, so the join is linear in its total
+ * input; the left fold over binary string-append it replaces copied each prefix again for
+ * every later piece.  The result is always fresh, even for zero or one piece. */
+val rt_string_append_list(val lst) {
+  intptr_t blen = 0, cplen = 0;
+  for (val cur = lst; tag_of(cur) == TAG_PAIR; cur = as_ptr(cur)[1]) {
+    val piece = as_ptr(cur)[0];
+    CHECK_TAG("string-append", piece, is_string, "a string");
+    blen += str_len(piece);
+    cplen += str_cplen(piece);
+  }
+  char *buf = (char *)GC_MALLOC_ATOMIC((size_t)blen + 1);
+  intptr_t off = 0;
+  for (val cur = lst; tag_of(cur) == TAG_PAIR; cur = as_ptr(cur)[1]) {
+    val piece = as_ptr(cur)[0];
+    memcpy(buf + off, str_bytes(piece), (size_t)str_len(piece));
+    off += str_len(piece);
+  }
+  return str_adopt(buf, blen, cplen);
+}
 /* a symbol's name as a fresh string. */
 val rt_symbol_to_string(val s) {
   /* sym_name reads word 0 as a `char *` and hands it to strlen, so a wrong-typed
@@ -1469,6 +1566,7 @@ val rt_string_set(val s, val idx, val ch) {
    * clamped at blen and the seq_len of the trailing NUL then made `blen - eo`
    * negative -- a memcpy size of ~2^64, which died on SIGBUS. */
   CHECK_INDEX("string-set!", UNFIX(idx), str_cplen(s));
+  CHECK_MUTABLE("string-set!", "string", s);
   /* Locate the codepoint the same way string-ref does -- byte index when the
    * string is all-ASCII, otherwise through the breadcrumb index -- rather than
    * rescanning from byte 0.  Scanning from zero made a left-to-right fill
@@ -2629,6 +2727,7 @@ val rt_vector_set(val v, val i, val x) {
   CHECK_FIXNUM("vector-set!", i);
   intptr_t k = UNFIX(i);
   CHECK_INDEX("vector-set!", k, vec_len(v));
+  CHECK_MUTABLE("vector-set!", "vector", v);
   as_ptr(v)[2 + k] = x;
   return UNSPEC_V;
 }
@@ -2748,6 +2847,7 @@ val rt_bytevector_u8_set(val v, val i, val b) {
   CHECK_FIXNUM("bytevector-u8-set!", i);
   intptr_t k = UNFIX(i);
   CHECK_INDEX("bytevector-u8-set!", k, bv_len(v));
+  CHECK_MUTABLE("bytevector-u8-set!", "bytevector", v);
   bv_bytes(v)[k] = (unsigned char)(UNFIX(b) & 0xFF);
   return UNSPEC_V;
 }
@@ -3505,14 +3605,30 @@ void rt_raiser_leave_host(intptr_t t) {
 val rt_trap_object(void) { return rt_repl_cell(&rt_trap_obj_cell, FALSE_V)[0]; }
 
 static void rt_trap_deliver(void) {
+  /* A trap with an irritant (rt_immutable_error) carries it in the error object.  Its
+   * uncaught form is the message, a space, and the written irritant: the bytes err_write
+   * gives the same error object when an unhandled raise reports it. */
+  val irritants = NIL_V;
+  if (rt_trap_has_irritant) {
+    rt_trap_has_irritant = 0;
+    if (rt_raiser_fn && !rt_trap_in_flight) {
+      irritants = rt_cons(rt_trap_irritant, NIL_V);
+    } else {
+      size_t off = strlen(rt_trap_msg);
+      err_put(rt_trap_msg, sizeof rt_trap_msg, &off, " ", 1);
+      err_write(rt_trap_msg, sizeof rt_trap_msg, &off, rt_trap_irritant);
+    }
+    rt_trap_irritant = FALSE_V;
+  }
   if (rt_raiser_fn && !rt_trap_in_flight) {
     rt_trap_in_flight = 1;
-    /* '() irritants, deliberately: err_write's HDR_ERROR arm emits the message and
-     * then one space-prefixed irritant each, so an empty list makes an UNCAUGHT trap
-     * render exactly the bytes fprintf("%s\n", rt_trap_msg) used to (design D7). */
+    /* '() irritants for every other trap, deliberately: err_write's HDR_ERROR arm emits
+     * the message and then one space-prefixed irritant each, so an empty list makes an
+     * UNCAUGHT trap render exactly the bytes fprintf("%s\n", rt_trap_msg) used to
+     * (design D7). */
     rt_repl_cell(&rt_trap_obj_cell, FALSE_V)[0] =
       rt_make_error_object_kind(rt_make_string(rt_trap_msg, (intptr_t)strlen(rt_trap_msg)),
-                                NIL_V, rt_kind(KIND_RUNTIME));
+                                irritants, rt_kind(KIND_RUNTIME));
     rt_raiser_fn(rt_raiser_cell[0]);
     /* A raiser does not return: a handler escapes, and an unhandled raise reports and
      * transfers from rt_raise.  Falling through anyway costs nothing and keeps this

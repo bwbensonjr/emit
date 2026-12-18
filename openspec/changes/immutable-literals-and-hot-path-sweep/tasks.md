@@ -12,7 +12,7 @@
 
 ## 3. riscv64 feature identifier (#248)
 
-- [ ] 3.1 Add the `__riscv && __riscv_xlen == 64` arm to `rt_platform_features` and the `rv64` machine-type mapping to `src/compile.ss`'s platform scan (design D11). Add a `(features)` and `cond-expand` check to `tools/riscv64-check.sh`. Verify the native build and `bash tools/test.sh units` pass on macOS, and, where Docker is available, that `tools/riscv64-check.sh` reports `riscv64` under `emit run` and an `emit build` executable
+- [x] 3.1 Add the `__riscv && __riscv_xlen == 64` arm to `rt_platform_features` and the `rv64` machine-type mapping to `src/compile.ss`'s platform scan (design D11). Add a `(features)` and `cond-expand` check to `tools/riscv64-check.sh`. Verify the native build and `bash tools/test.sh units` pass on macOS, and, where Docker is available, that `tools/riscv64-check.sh` reports `riscv64` under `emit run` and an `emit build` executable
 
 ## 4. Runtime: the immutable flag and new entry points (additive)
 
