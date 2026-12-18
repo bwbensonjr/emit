@@ -8,7 +8,7 @@
 
 ## 2. Handoff task grammar (#212)
 
-- [ ] 2.1 Change the task check in `tools/release-handoff.sh` to recognize only a bracket of at most one character that is not followed by `(`, rejecting any marker other than `x` or `X` (design D12). Verify `bash test/release-handoff-tests.sh` passes with the new cases: a linked evidence bullet beside checked tasks passes, `- [ ]` and `- [~]` fail, and `- [x]` and `- [X]` pass
+- [x] 2.1 Change the task check in `tools/release-handoff.sh` to recognize only a bracket of at most one character that is not followed by `(`, rejecting any marker other than `x` or `X` (design D12). Verify `bash test/release-handoff-tests.sh` passes with the new cases: a linked evidence bullet beside checked tasks passes, `- [ ]` and `- [~]` fail, and `- [x]` and `- [X]` pass
 
 ## 3. riscv64 feature identifier (#248)
 

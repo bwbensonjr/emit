@@ -135,9 +135,12 @@ preflight() {
   fi
 
   # tasks: every checkbox holds only x (OpenSpec's rule); checked boxes are not evidence.
+  # A task is a list item whose bracket holds at most one character and is not followed by
+  # `(`, so a bullet that begins with a Markdown link (`- [label](url)`) is not a task (#212).
+  # Any marker other than x or X, such as a space or `~`, counts as unchecked.
   local unchecked count
-  unchecked=$(grep -nE '^[[:space:]]*- \[[^]]*\]' "$dir/tasks.md" 2>/dev/null \
-    | grep -vE '^[0-9]+:[[:space:]]*- \[[[:space:]]*[xX][[:space:]]*\]' || true)
+  unchecked=$(grep -nE '^[[:space:]]*- \[[^]]?\]([^(]|$)' "$dir/tasks.md" 2>/dev/null \
+    | grep -vE '^[0-9]+:[[:space:]]*- \[[xX]\]' || true)
   if [ ! -f "$dir/tasks.md" ]; then
     stage tasks fail "$dir has no tasks.md"
   elif [ -n "$unchecked" ]; then
