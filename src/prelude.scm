@@ -878,6 +878,12 @@
   (if (and (pair? rest) (pair? (cdr rest))) (car (cdr rest)) len))
 (define (rng-check who s e len)
   (if (and (<= 0 s) (<= s e) (<= e len)) #t (error "range out of bounds" who s e len)))
+;; A bulk mutator refuses a literal destination before it stores anything (change:
+;; immutable-literals-and-hot-path-sweep, design D2), so the error names the procedure the
+;; user called and the destination is left whole.  An empty range stores nothing, so it is
+;; not an error even on a literal.  WHAT is the full message, "<procedure>: immutable <kind>".
+(define (mut-check what dest s e)
+  (if (or (= s e) (%mutable? dest)) #t (error what dest)))
 
 ;;; --- lists -------------------------------------------------------------------
 ;; assv completes the assq/assv/assoc family: eqv? rather than eq? or equal?.
@@ -969,6 +975,7 @@
 (define (vector-fill! v fill . rest)
   (let* ([len (vector-length v)] [s (rng-start rest)] [e (rng-end rest len)])
     (rng-check 'vector-fill! s e len)
+    (mut-check "vector-fill!: immutable vector" v s e)
     (let loop ([i s])
       (if (= i e) (void) (begin (vector-set! v i fill) (loop (+ i 1)))))))
 
@@ -979,6 +986,7 @@
   (let* ([len (vector-length from)] [s (rng-start rest)] [e (rng-end rest len)])
     (rng-check 'vector-copy! s e len)
     (rng-check 'vector-copy! at (+ at (- e s)) (vector-length to))
+    (mut-check "vector-copy!: immutable vector" to s e)
     (if
       (< s at)
       (let loop ([k (- (- e s) 1)])
@@ -1112,6 +1120,7 @@
 (define (string-fill! s fill . rest)
   (let* ([len (string-length s)] [a (rng-start rest)] [e (rng-end rest len)])
     (rng-check 'string-fill! a e len)
+    (mut-check "string-fill!: immutable string" s a e)
     (let loop ([i a])
       (if (= i e) (void) (begin (string-set! s i fill) (loop (+ i 1)))))))
 
@@ -1119,6 +1128,7 @@
   (let* ([len (string-length from)] [s (rng-start rest)] [e (rng-end rest len)])
     (rng-check 'string-copy! s e len)
     (rng-check 'string-copy! at (+ at (- e s)) (string-length to))
+    (mut-check "string-copy!: immutable string" to s e)
     (if
       (< s at)
       (let loop ([k (- (- e s) 1)])
@@ -1148,6 +1158,7 @@
   (let* ([len (bytevector-length from)] [s (rng-start rest)] [e (rng-end rest len)])
     (rng-check 'bytevector-copy! s e len)
     (rng-check 'bytevector-copy! at (+ at (- e s)) (bytevector-length to))
+    (mut-check "bytevector-copy!: immutable bytevector" to s e)
     (if (< s at)
         (let loop ([k (- (- e s) 1)])
           (if (< k 0)
