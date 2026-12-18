@@ -674,7 +674,9 @@
     (if (null? rest) acc (loop (list op acc (car rest)) (cdr rest)))))
 
 ;; N-ary `string-append` -> left-folded binary primcalls (the runtime op is
-;; binary), mirroring the arithmetic fold.  () -> "".  One argument appends it to "",
+;; binary), mirroring the arithmetic fold.  () appends "" to "": a literal "" is one shared
+;; immutable object (change: immutable-literals-and-hot-path-sweep, design D3), and the
+;; result must be newly allocated.  One argument appends it to "",
 ;; because R7RS requires a newly allocated result and the runtime op always allocates
 ;; (and checks the argument is a string); returning the argument itself made
 ;; `(eq? s (string-append s))` true (change: add-srfi-152-strings).  A bare `string-append` in value position is handled separately by the
@@ -684,7 +686,7 @@
 (define (expand-string-append exp1 args)
   (let ([xs (map-lr exp1 args)])
     (cond
-      [(null? xs) ""]
+      [(null? xs) (fold-arith 'string-append (list "" ""))]
       [(null? (cdr xs)) (fold-arith 'string-append (cons "" xs))]
       [else (fold-arith 'string-append xs)])))
 
