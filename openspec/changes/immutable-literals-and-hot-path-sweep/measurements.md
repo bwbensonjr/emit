@@ -515,3 +515,22 @@ Pass A (registering the primitives, every compiler change) converged at iteratio
 pass B (the prelude's `mut-check` calls) at iteration 2 in 399 s; the REPL table fix at
 iteration 1 in 303 s, changing only `bootstrap/embed-repl.ll`. After each, `python3
 tools/source-fingerprint.py --status` reported `matching`.
+
+## 11.3: validation
+
+On the final tree (after the third regeneration):
+
+- `bash tools/test.sh full`: 85 of 85 suites passed (936.5 s). It includes `hot-path` (81
+  checks over 15 fixtures, with the gc-stress program built both ways), `immutable-literals`,
+  `repl-interactive`, `source-load`, `cross-unit-direct-call`, and the scaffold baseline.
+- `bash tools/test.sh source`: passed (328.8 s).
+- `bash tools/test.sh units`: 18 of 18.
+- The reference suites `tools/test.sh --classify beda105` names: `self-emission`,
+  `dump-parity`, `render-datum`, and `custom-writers-source`, all passed.
+
+Triage on the way. The first full run (after pass B) failed only `module-scaffold-byte-identity`,
+whose reference had not yet been re-recorded (11.2). The new `source-load` hoisting case failed
+because it ran `emit repl` in a temporary directory without `--manifest`, where a checkout
+`emit` cannot find `(scheme load)`; the test was fixed. The REPL table fix (da417f0) is compiler
+source, so it took another regeneration and a full, source, and reference rerun, which are the
+results above.

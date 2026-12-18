@@ -61,7 +61,7 @@
 
 - [x] 11.1 Run `bash tools/gen-scheme-base.sh`, confirm `lib/scheme/{file,read,load}.sld` reference no new primitive, then run `make regen` until `tools/regen.sh` reports a fixed point (iteration 2 is expected). Verify `python3 tools/source-fingerprint.py --status` reports current source
 - [x] 11.2 Refresh `test/module-scaffold-baseline.sha256` under that script's before/after protocol, explaining the IR delta (static literals, freeze calls, optional entries). Verify the scaffold baseline check passes
-- [ ] 11.3 Run `bash tools/test.sh full`, the classified reference suites, `bash tools/test.sh source`, `test/hot-path-tests.sh` with gc-stress, and the REPL and `load` suites. Verify all pass, or that each failure is triaged to a commit and fixed before continuing. Rerun only the affected suites with `--suite ID` after a non-compiler fix, and rerun regeneration after any compiler-source fix
+- [x] 11.3 Run `bash tools/test.sh full`, the classified reference suites, `bash tools/test.sh source`, `test/hot-path-tests.sh` with gc-stress, and the REPL and `load` suites. Verify all pass, or that each failure is triaged to a commit and fixed before continuing. Rerun only the affected suites with `--suite ID` after a non-compiler fix, and rerun regeneration after any compiler-source fix
 
 ## 12. Measurements, documentation, and release metadata
 
