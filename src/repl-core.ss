@@ -658,6 +658,9 @@
 (define (repl-session-bindings)
   (define source (repl-eq-set *repl-source-names*))
   (define own (repl-eq-set *repl-own-names*))
+  ;; Each own alias's current symbol, found in a table rather than by `assq` over the
+  ;; whole environment, which made this O(aliases x environment) per form (issue #270).
+  (define first (repl-env-first-table (vector-ref *repl-env* 0)))
   (append
     (map (lambda (alias)
            (let ([m (assq (cdr alias) *repl-own-macros*)])
@@ -666,13 +669,14 @@
                    (and (hash-table-ref/default source (cdr alias) #f)
                         (assq (cdr alias) *repl-own-macros*)))
                  *repl-source-aliases*))
-    (map (lambda (alias)
-           (let ([sym (repl-env-lookup *repl-env* (cdr alias))])
-             (list (car alias) 'runtime (list 'session sym) sym)))
-         (filter (lambda (alias)
-                   (and (hash-table-ref/default source (cdr alias) #f)
-                        (hash-table-ref/default own (cdr alias) #f)))
-                 *repl-source-aliases*))
+    (map
+      (lambda (alias)
+        (let* ([p (hash-table-ref/default first (cdr alias) #f)] [sym (and p (cdr p))])
+          (list (car alias) 'runtime (list 'session sym) sym)))
+      (filter (lambda (alias)
+                (and (hash-table-ref/default source (cdr alias) #f)
+                     (hash-table-ref/default own (cdr alias) #f)))
+              *repl-source-aliases*))
     (import-tables->bindings *repl-import-views*)
     (if *repl-implicit-base?* (quote ()) (compiler-builtin-bindings))
     ;; The one raw primitive every session sees: the marker `load` puts before each
