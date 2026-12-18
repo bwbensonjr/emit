@@ -248,3 +248,17 @@ empty range.
   `rd-resolve` when the read defined no datum label, because a placeholder exists only for a
   label. The fix is a prelude edit inside the same regeneration, and it lets the "Constant
   lowering is linear" scenario hold on the Emit host as well as on Chez.
+
+  **Done in source (task 10.4).** The prelude reader under Chez (`build/sweep/rd-probe.ss`, which
+  loads `src/prelude.scm` as `test/read-all-tests.ss` does) reads one quoted list of N fixnums in:
+
+  | N | before | after |
+  |---:|---:|---:|
+  | 16,000 | 174 ms | 2 ms |
+  | 64,000 | 2,107 ms | 7 ms |
+  | 256,000 | 34,580 ms | 34 ms |
+
+  The same probe checks that `#0=(a b . #0#)`, `#1=#(1 #1# (x . #1#))`, and `(#2=(p q) #2# #3="s"
+  #3#)` still resolve to the cyclic and shared objects. A datum that does define a label still
+  takes the quadratic walk; no workload in this change needs a deep labeled datum. The
+  Emit-hosted P18 times wait for regeneration.

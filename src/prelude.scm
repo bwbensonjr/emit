@@ -1895,8 +1895,13 @@
                              x))))]
     [else x]))
 
+;; A placeholder exists only for a `#N=` label, so a datum whose read defined none is
+;; returned as read.  `rd-resolve` keeps the path from the root in a list, so walking every
+;; datum made a deep list quadratic to read (change: immutable-literals-and-hot-path-sweep).
 (define (rd-finish st r)
-  (if (rd-fail? (cdr r)) r (cons (rd-resolve st (car r) (quote ())) (cdr r))))
+  (if (or (rd-fail? (cdr r)) (null? (vector-ref st 1)))
+      r
+      (cons (rd-resolve st (car r) (quote ())) (cdr r))))
 
 (define (rd-label s n i st) ; i at first digit after #
   (let ([j (rd-label-scan s n i)])
