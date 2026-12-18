@@ -418,10 +418,10 @@ Any other form, such as an expression, an `import`, or a nested `load`, ends the
 definitions and is compiled and run on its own, after everything before it has run. So a file can
 `(load "helpers.scm")` and then define procedures that use the helpers. A definition separated from
 the procedure that calls it by an expression is not in the same run, and the earlier reference is
-reported as unbound, as it is at the prompt. Within a run, a value definition that *calls* a
-procedure defined later in the run still fails when it runs: unlike `emit run`, a run does not
-initialize its procedure definitions before evaluating the run's other initializers
-([#269](https://github.com/bwbensonjr/emit/issues/269)).
+reported as unbound, as it is at the prompt. Within a run, as under `emit run`, the procedure
+definitions are assigned before the run's other initializers, so a value definition may call a
+procedure defined later in the run. A name the session already has, or one the run defines twice,
+keeps its source-order assignment.
 
 When a run redefines a name the session already has, the new definition starts out holding the old
 value until its own `define` runs, so `(define saved-proc evolving-proc)` followed by a redefinition
