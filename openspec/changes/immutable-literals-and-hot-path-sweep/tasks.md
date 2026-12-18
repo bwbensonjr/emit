@@ -16,10 +16,10 @@
 
 ## 4. Runtime: the immutable flag and new entry points (additive)
 
-- [ ] 4.1 Define `HDR_IMMUTABLE`, route `is_ext` through a masking `ext_hdr`, document the flonum invariant beside the definition, and add `rt_mutable_p` and `rt_freeze` (design D1). Verify the native build passes and `bash tools/test.sh dev --changed main` passes, with no behavior change yet
-- [ ] 4.2 Add the immutable check after the bounds check in `rt_string_set`, `rt_vector_set`, and `rt_bytevector_u8_set`, raising the catchable `"<op>: immutable <kind>"` error (design D2). Verify with a C-level or `emit run` probe on a frozen object that each store reports and stores nothing
-- [ ] 4.3 Allocate the codepoint index of an immutable string as uncollectable, with a configure-time fallback when the atomic variant is missing (design D4). Verify the build under system libgc, bundled libgc, and `--static-gc`
-- [ ] 4.4 Add `rt_string_append_list` and the ownership-taking internal string constructor (design D6), declared but not yet called by emitted code. Verify the build, and that the seed still links (`build/emit-boot` builds from the committed bootstrap)
+- [x] 4.1 Define `HDR_IMMUTABLE`, route `is_ext` through a masking `ext_hdr`, document the flonum invariant beside the definition, and add `rt_mutable_p` and `rt_freeze` (design D1). Verify the native build passes and `bash tools/test.sh dev --changed main` passes, with no behavior change yet
+- [x] 4.2 Add the immutable check after the bounds check in `rt_string_set`, `rt_vector_set`, and `rt_bytevector_u8_set`, raising the catchable `"<op>: immutable <kind>"` error (design D2). Verify with a C-level or `emit run` probe on a frozen object that each store reports and stores nothing
+- [x] 4.3 Allocate the codepoint index of an immutable string as uncollectable, with a configure-time fallback when the atomic variant is missing (design D4). Verify the build under system libgc, bundled libgc, and `--static-gc`
+- [x] 4.4 Add `rt_string_append_list` and the ownership-taking internal string constructor (design D6), declared but not yet called by emitted code. Verify the build, and that the seed still links (`build/emit-boot` builds from the committed bootstrap)
 
 ## 5. Prelude: mutator checks and primitives
 
@@ -27,7 +27,7 @@
 
 ## 6. Emitter: static immutable literals and a linear memo (#265, #253, #261)
 
-- [ ] 6.1 Replace `*const-memo*`'s association list with a per-constant `make-eq-hash-table`, and define `make-eq-hash-table`, `hash-table-ref/default`, and `hash-table-set!` over Chez hashtables in `src/compile.ss` and every other Chez entry that includes `src/emit.ss` (design D5). Verify `bash tools/test.sh units` passes, the shared-structure and cyclic-datum fixtures still produce identical IR under Chez, and P18's warm lowering times grow linearly
+- [x] 6.1 Replace `*const-memo*`'s association list with a per-constant `make-eq-hash-table`, and define `make-eq-hash-table`, `hash-table-ref/default`, and `hash-table-set!` over Chez hashtables in `src/compile.ss` and every other Chez entry that includes `src/emit.ss` (design D5). Verify `bash tools/test.sh units` passes, the shared-structure and cyclic-datum fixtures still produce identical IR under Chez, and P18's warm lowering times grow linearly
 - [ ] 6.2 Emit static-encodable strings, bytevectors, and vectors as tagged constant globals: ASCII strings `constant`, non-ASCII strings writable, identical string text shared within a unit, and nested and cyclic references through the GEP constant expression (design D3). Verify by inspecting Chez-hosted IR for `"hello"`, `'#(1 2.5 "x" #u8(7) #(3))`, and `'#0=#(1 #0#)`, with no `rt_make_string`, `rt_make_vector`, `rt_vector_set`, `rt_make_bytevector`, or `rt_bytevector_u8_set` for them
 - [ ] 6.3 Keep allocate-then-fill for vectors holding a symbol or pair, then call `rt_freeze`, and make strings and vectors nested in quoted pairs static or frozen (design D3). Verify Chez-hosted IR for `'#(a 1)` and `'("abc" #(1))` shows the freeze call and static strings
 - [ ] 6.4 Add `test/immutable-literal-tests.sh` covering every scenario of core-language's "Literal strings, vectors, and bytevectors are immutable" and "In-place string mutation" requirements under `emit run`, the REPL, and `emit build`. Include a REPL case that indexes `"αβγδ"`, forces collections with the gc-stress small heap, and re-reads it. Register the suite in `tools/test.sh` and pin it in `test/validation-coverage-tests.py`. Verify it fails on the 0.22.0 binary and is ready to pass after regeneration

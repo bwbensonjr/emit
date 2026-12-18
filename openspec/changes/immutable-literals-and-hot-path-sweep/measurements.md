@@ -92,6 +92,22 @@ depth N, so the walk is O(N^2). With the constant pruned (no `set-car!`), the sa
 took 3.5 s at 16,000 and 55 s at 64,000. The D5 memo fix therefore makes the Chez column linear but
 not the Emit column. See "Open scope" below.
 
+**After the D5 memo (task 6.1, commit 6cdf914), Chez host, same fixtures, 3 runs each:**
+
+| N | Chez runs (s) |
+|---:|---|
+| 4,000 | 0.356, 0.327, 0.328 |
+| 16,000 | 0.373, 0.371, 0.370 |
+| 64,000 | 0.558, 0.549, 0.546 |
+
+Most of each run is Chez startup and loading the compiler. Per-stage timing (`build/sweep/stage-time.ss`)
+puts `emit-program` at 0.04 s for 16,000 and 0.21 s for 64,000, so lowering now grows linearly.
+The IR differs from the before IR only by the three `declare` lines that commit cf957d1 added
+(`rt_string_append_list`, `rt_mutable_p`, `rt_freeze`). The shared-structure and cyclic fixture
+(`build/sweep/graph-consts.scm`) gives byte-identical Chez-hosted IR at HEAD and in the work tree.
+The expander's datum walks were the remaining Chez-side cost at 64,000 (`frontend-expand`
+11.95 s). The eq-table swaps in commit 4b39c93 (see #255 below) bring that to 0.01 s.
+
 ### Reader corpus (P12)
 
 `bench/read-corpus.scm` over the corpus on stdin. `alternate.py --runs 5 --stdin
@@ -145,7 +161,7 @@ order, and therefore the IL and IR unchanged. It uses the host-neutral
 `make-eq-hash-table`/`hash-table-ref/default`/`hash-table-set!` that D5 adds. Admitted under task
 10.3.
 
-### #255: not admitted
+### #255: admitted in part
 
 `macro2000.scm` (one `syntax-rules` macro and 2,000 top-level uses) compiles in 8.2 s under
 `emit run`; `defs2000.scm` (2,000 one-line procedure definitions) in 13.1 s.
@@ -160,12 +176,27 @@ order, and therefore the IL and IR unchanged. It uses the host-neutral
   `syntax-binding-key` (374), and the expander's `walk` and `loop` frames. Tail calls hide the
   `assq` caller.
 
-D13 gate: neither cause is a lookup that a table replaces. The simplify survey needs incremental
-use counts that rules 1 to 3 update as they inline, propagate, and drop bindings, while staying
-shadow-aware. That is an algorithm change with its own IL-identity risk. The definitions case
-spreads over several expander lookups. Not admitted. The profile summary is posted on #255
-(https://github.com/bwbensonjr/emit/issues/255#issuecomment-7841709388), and the
-item leaves the bundle.
+D13 gate, first reading: neither cause is a lookup that a table replaces. The simplify survey
+needs incremental use counts that rules 1 to 3 update as they inline, propagate, and drop
+bindings, while staying shadow-aware. That is an algorithm change with its own IL-identity risk.
+The definitions case spreads over several expander lookups. The first reading was posted on #255
+(https://github.com/bwbensonjr/emit/issues/255#issuecomment-7841709388).
+
+**Revised (2026-12-18, requester decision).** Stage timing under Chez while verifying task 6.1
+showed that part of the expander cost is exactly the kind of lookup the gate admits.
+`source-syntax`, `syntax-datum`, and `reserve-data!` (`src/passes/expand.ss`) memoize visited
+data in association lists, and `frontend-expand-forms` checks reserved names with `memq`
+against a growing list. Each of these becomes an eq hash table, keeping every list and its order,
+so the IL is unchanged. Results under Chez:
+
+| workload | `frontend-expand` before | after |
+|---|---:|---:|
+| P18 quoted list, 64,000 | 11.95 s | 0.01 s |
+| `defs2000.scm` | 1.31 s | 0.45 s |
+
+Admitted for those table swaps, under task 10.3 (commit 4b39c93). Two things are still out of
+scope and stay open on #255: the `sfy-uses` survey in simplify, which needs an algorithm change,
+and the remaining expander `assq` lookups on the definitions path. The revision is posted on #255 (https://github.com/bwbensonjr/emit/issues/255#issuecomment-7842785819).
 
 ## 1.3 Literal-mutation audit
 
