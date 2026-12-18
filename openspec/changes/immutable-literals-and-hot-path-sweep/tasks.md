@@ -35,7 +35,7 @@
 
 ## 7. Variadic string-append (#254)
 
-- [ ] 7.1 Replace `string-append`'s fold eta with the `%binary-entry` marker followed by `(primcall %string-append-list gs)` in `src/parse.ss` (design D6). Verify `bash tools/test.sh units` passes, and the existing "string-append returns a newly allocated string" scenario still holds under Chez
+- [x] 7.1 Replace `string-append`'s fold eta with the `%binary-entry` marker followed by `(primcall %string-append-list gs)` in `src/parse.ss` (design D6). Verify `bash tools/test.sh units` passes, and the existing "string-append returns a newly allocated string" scenario still holds under Chez
 - [ ] 7.2 Add the scenarios of core-language's "Variadic string-append is linear in its total input" to a test: lengths and contents at 1k/2k/4k, multibyte, a non-string argument, and zero and one arguments. Add the scaling check to `test/performance/` with the P28 inputs. Verify per-character time stays flat after regeneration
 
 ## 8. Optional-argument entry (#259)
