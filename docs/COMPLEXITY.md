@@ -194,12 +194,11 @@ _BEGIN/END GENERATED markers is hand-authored and is preserved on regeneration._
   codegen, the Chez-hosted `compile.ss` driver, the parser, the REPL core, the prelude, and
   the declared `(scheme base)` surface). It moved only +113 this interval — the module-system
   build-out that added +3,782 to it last time has settled.
-- **`runtime` grew +256, and a third of that is two quadratics removed.** `runtime.c` is the
-  one authored file that is also the one place performance debt keeps landing: the
+- **`runtime` grew +256, and a third of that is two quadratics removed.** The
   `reduce-runtime-quadratics` work (net +80) replaced `rt_intern`'s linear table scan with an
-  open-addressed hash set and made `rt_string_set` write in place, recorded as P19 and P20 in
-  `docs/PERFORMANCE.md`. P21 — string ports backed by a libc `FILE` — is recorded open there
-  and is the one item that asks for its own OpenSpec change.
+  open-addressed hash set and made `rt_string_set` write in place. P19 and P20 record those
+  outcomes. The later buffer-backed string port change resolved P21. P22 covers the remaining
+  buffer retention. [Performance measurements and design history](PERFORMANCE.md)
 - **The `stdlib` row now means what it says**, and it is small: 274 LOC over 6 hand-authored
   R7RS libraries (`scheme char` 112, `emit filesystem` 48, `scheme case-lambda` 28,
   `scheme inexact` 50, `scheme process-context` 19, `scheme write` 17). The standard

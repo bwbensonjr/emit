@@ -677,5 +677,6 @@ source map, explicit regeneration procedure, and required validation.
 - [`PIPELINE.md`](PIPELINE.md) — the pass ladder behind `--dump`.
 - [`TRACING.md`](TRACING.md) — tracing procedure calls and returns with `(emit trace)`.
 - [`OUTPUT.md`](OUTPUT.md) — the narration convention.
-- [`PERFORMANCE.md`](PERFORMANCE.md) — known speed and size debt.
+- [`PERFORMANCE.md`](PERFORMANCE.md) records performance measurements and design decisions.
+  [Open performance issues](https://github.com/bwbensonjr/emit/issues?q=is%3Aissue+is%3Aopen+label%3Aperformance)
 - `demos/` — around eighty small programs, each a working example of one feature.
