@@ -68,7 +68,7 @@
 - [x] 12.1 Re-run every task 1.1 benchmark on the regenerated tree and record the after samples beside the baselines in `measurements.md`. Update `docs/PERFORMANCE.md` P12, P14, P18, P26, P28, P29, and P34 with status, numbers, and the change name. Verify each claimed improvement exceeds its recorded noise, and that any miss is written up as one
 - [x] 12.2 Update `docs/return-values.md` (literal mutation moves from unspecified to reported) and any guide that tells users literals may be mutated. Verify `grep -rn "mutat" docs/` shows no stale claim
 - [x] 12.3 Bump `VERSION` to 0.23.0 and add the `CHANGELOG.md` section, with a breaking-change migration note (copy before mutating a literal; identical literals may be `eq?`) and one line per fixed issue. Verify `tools/release-handoff.sh preflight immutable-literals-and-hot-path-sweep` passes its version, changelog, and task stages
-- [ ] 12.4 Update each issue: closing references for fully fixed issues (#265, #261, #254, #259, #269, #263, #248, #212, and #258 if fixed or closed as a measured no-go), and a comment on #253 (and on #270 or #255 if not admitted) stating the remaining scope. Verify the PR body uses `Fixes #N` only for fully resolved issues
+- [x] 12.4 Update each issue: closing references for fully fixed issues (#265, #261, #254, #259, #269, #263, #248, #212, and #258 if fixed or closed as a measured no-go), and a comment on #253 (and on #270 or #255 if not admitted) stating the remaining scope. Verify the PR body uses `Fixes #N` only for fully resolved issues
 
 ## Workflow follow-up
 

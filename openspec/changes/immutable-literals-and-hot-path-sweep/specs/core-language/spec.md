@@ -109,8 +109,8 @@ The compiler SHALL provide `string-set!` and `string-copy`. `(string-set! s i ch
 replace the character at codepoint index `i` of `s` with `ch` in place, whatever either
 character's encoded length, keeping the string's identity so every alias sees the change.
 `(string-copy s [start [end]])` SHALL return a fresh, independently mutable string holding the
-codepoint range `[start, end)`. Ranges SHALL be checked as `string-ref` checks them. Mutating a
-string literal SHALL be reported as an error.
+codepoint range `[start, end)`, by default the whole string. Ranges SHALL be checked as
+`string-ref` checks them. Mutating a string literal SHALL be reported as an error.
 
 #### Scenario: Set a character in place
 
