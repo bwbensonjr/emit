@@ -14,6 +14,7 @@
 ;;; A form that fails to compile is reported and dropped from the session.
 
 (import (chezscheme))
+(include "src/chez-host.ss") ; (emit base) hash-table names over Chez (design D5)
 (include "src/match.scm")           ; flat source (change: self-hosting-completion)
 (include "src/util.scm")
 (include "src/parse.ss")

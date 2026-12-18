@@ -1,5 +1,6 @@
 ;;; Generated baked forms preserve the declared set and independent compilation.
 (import (chezscheme))
+(include "src/chez-host.ss") ; (emit base) hash-table names over Chez (design D5)
 (include "src/match.scm") (include "src/util.scm") (include "src/parse.ss")
 (include "src/passes/expand.ss") (include "src/passes/recognize-let.ss")
 (include "src/passes/convert-assignments.ss") (include "src/passes/simplify.ss")

@@ -360,14 +360,22 @@
 
 ;; One quoted datum is a graph, not necessarily a tree: datum labels can make an
 ;; aggregate cyclic or make two edges share the same string/pair/vector/bytevector.
-;; The identity memo is reset at each outer constant and uses assq deliberately --
-;; structurally equal but distinct source objects must not be coalesced.
-(define *const-memo* (quote ()))
-(define (const-memo-ref d) (assq d *const-memo*))
+;; The identity memo is reset at each outer constant and is keyed by eq? deliberately --
+;; structurally equal but distinct source objects must not be coalesced.  It is an eq hash
+;; table, so lowering is linear in the datum's size (change:
+;; immutable-literals-and-hot-path-sweep, design D5; docs/PERFORMANCE.md P18): the
+;; association list it replaced made one large quoted list quadratic.  Under Chez the three
+;; table names come from src/chez-host.ss; Emit's collector does not move objects, so a
+;; datum's eq hash is stable for the table's lifetime on both hosts.
+;; The table is made on the first heap object, so the many immediate constants cost nothing.
+(define *const-memo* #f)
+(define (const-memo-ref d)
+  (and *const-memo* (hash-table-ref/default *const-memo* d #f)))
 (define (const-memo-put! d operand)
-  (set! *const-memo* (cons (cons d operand) *const-memo*)))
+  (unless *const-memo* (set! *const-memo* (make-eq-hash-table)))
+  (hash-table-set! *const-memo* d operand))
 
-(define (encode-const d) (set! *const-memo* (quote ())) (encode-const* d))
+(define (encode-const d) (set! *const-memo* #f) (encode-const* d))
 
 ;; Immediates encode inline to an operand with no emission.  Heap constants are
 ;; memoized by object identity; recursive aggregates publish their allocation
@@ -380,7 +388,7 @@
                     (const-memo-ref d))])
     (if
       prior
-      (cdr prior)
+      prior
       (cond
         [(and (integer? d) (exact? d)) (fixnum-word d)] ; fixnum: n<<3
         [(eq? d #t) "257"] ; TRUE_V  (subtype BOOL, payload 1)

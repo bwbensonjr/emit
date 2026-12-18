@@ -36,6 +36,7 @@
 ;; so the driver concatenates them here in the same order the `regen` recipe does.
 ;; This file remains the driver: it owns every effect -- file reads/writes, the
 ;; host target header, and the toolchain/JIT -- and delegates forms->IR to core.
+(include "src/chez-host.ss") ; (emit base) hash-table names over Chez (design D5)
 (include "src/match.scm")
 (include "src/util.scm")
 (include "src/parse.ss")

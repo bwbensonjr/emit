@@ -13,6 +13,7 @@
 ;;;
 ;;; Run from the repo root: chez --libdirs src --script test/import-set-core-tests.ss
 
+(include "src/chez-host.ss") ; (emit base) hash-table names over Chez (design D5)
 (include "src/match.scm")
 (include "src/util.scm")
 (include "src/core.ss")
