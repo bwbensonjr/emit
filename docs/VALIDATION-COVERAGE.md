@@ -52,10 +52,11 @@ New suites use their profile membership and stable coverage IDs, with an empty
 | `r7rs-alignment-units-chez` | units | `collect-toplevel` program shapes under the Chez driver: trailing definitions, definitions-only programs, and the empty-program error (change r7rs-small-alignment) |
 | `r7rs-alignment` | full | Known answers for change r7rs-small-alignment on `emit run` and a built executable: trailing definitions, `apply` as a procedure, optional arities, datum comments around the dot, barred number-like symbols, and canonical flonum exponents |
 | `string-port-retention-p22-native` | full | Dropped string output ports are reclaimed: peak resident size stays flat from N to 4N dropped 256 KB ports, against a control that keeps its ports (P22, #262) |
+| `immutable-literals` | full | Literal strings, vectors, and bytevectors refuse every store with a catchable error naming the operation, copies and fresh results stay mutable, in-place string mutation still works, and a non-ASCII literal indexes the same before and after collections, on `emit run`, the REPL, and `emit build` (#265) |
 
 The existing `scheme-base-gen-guard-native` also joins the full profile now that
 it runs without Chez. It retains its original developer-runner label and reference
-profile. The full profile currently contains 84 suites and the units profile contains 18.
+profile. The full profile currently contains 85 suites and the units profile contains 18.
 The baker contracts run in a private workspace, preserving the rule that only
 direct Chez source units share read-only source inputs.
 

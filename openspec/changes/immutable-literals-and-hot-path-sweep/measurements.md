@@ -291,3 +291,29 @@ with `comma-join`, which was a right fold over `string-append`. One quoted vecto
 fixnums plus one of 16,000 two-element vectors (`build/sweep/bigvec.scm`) took 12.26 s in
 `emit-program` under Chez. With `comma-join` going through `concat-strings` it takes 0.09 s, and
 the D3 fixture's IR is byte-identical.
+
+## 6.4, 6.5, and 7.2: tests before regeneration
+
+- `test/immutable-literal-tests.sh` (suite `immutable-literals`, full profile; pinned in
+  `test/validation-coverage-tests.py`, whose full-profile count moves from 84 to 85) against the
+  pre-regeneration `build/emit`, whose compiler is still 0.22.0's: 13 passed, 10 failed. Every
+  failure is a store into a literal succeeding (or the REPL guard printing nothing), the
+  expected pre-change behaviour. The copy, fresh-result, in-place mutation, and non-ASCII
+  indexing cases already pass.
+- `HOT_PATH_STRUCTURE=1 bash test/hot-path-tests.sh` with the new `test/hot-path/` fixtures
+  (`string-literal`, `vector-literal`, `symbol-vector`, `string-append-list`): the string-literal
+  assertions ("calls no rt_make_string", "a constant immutable string object", "share one
+  object"), the vector assertions, the freeze assertion, and the `rt_string_append_list`
+  assertion all fail, as do the `string-literal` and `vector-literal` outputs, since `(eq?
+  (hello) (hello))` is `#f` while each evaluation allocates.
+- `test/performance/hot-paths/str-append.scm` holds 7.2's scenarios (lengths and contents at
+  1,000, 2,000, and 4,000 pieces, 50 repetitions each, the change's `bench/apply-append.scm`
+  inputs; `"éxλ"`; zero and one arguments; a non-string argument), with Chez 10.4.1's output
+  as its expected file. The non-string message is checked in `test/hot-path-tests.sh`.
+
+**Found while writing them: `(string-append)` returned the literal `""`.** The expander's
+direct-call expansion of zero arguments was the literal, which D3 makes one shared object, so
+`(eq? (string-append) (string-append))` would have become `#t`, against core-language's "newly
+allocated for any number of arguments". The 1.3 audit (b) checked procedure definitions, not
+expansions. It now appends `""` to `""` (commit "fix: zero-argument string-append returns a fresh
+string"), and the suite pins `(#f 0)` for it.
