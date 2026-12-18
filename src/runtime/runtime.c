@@ -2229,36 +2229,96 @@ val rt_eof_object_p(val v)     { return truthy(is_eof(v)); }
  * nothing outside the table retains a pointer into it, so the table may double
  * freely, and get-output-string reads the buffer with no stream to flush.
  *
- * `slots` is GC_MALLOC_UNCOLLECTABLE, which Boehm defines as scanned for pointers
- * but never itself collected -- so it ROOTS each string port's buffer.  That is
- * what makes a retained port's text safe, and equally why the buffer is not
- * reclaimed before exit: a port record names its storage only through a handle, so
- * the port's reachability is not observable from here.  See docs/PERFORMANCE.md. */
+ * WHO KEEPS A STRING PORT'S STORAGE ALIVE (change: load-fidelity-and-port-
+ * reclamation, design D6; docs/PERFORMANCE.md P22, issue #262).  The table itself is
+ * GC_MALLOC_UNCOLLECTABLE -- scanned for pointers, never collected -- so an entry
+ * that holds a plain pointer ROOTS its slot, and with it the slot's buffer, until
+ * exit.  That is right for a file port, whose FILE must be closed explicitly, and it
+ * is how every entry starts.  For a string port it pinned every byte ever written to
+ * every string port, because a port record named its storage only through a handle
+ * and the port's reachability was not observable here.  So the prelude asks for the
+ * slot's address (rt_port_output_storage) and keeps it in the port record, which the
+ * collector scans; at that moment the entry is WEAKENED -- stored hidden, with a
+ * disappearing link that the collector clears when the slot dies.  The slot, and so
+ * the buffer, then lives exactly as long as the record does: get-output-string after
+ * close-port still works for as long as the port is reachable, and an unreachable
+ * port's buffer is reclaimed.  A cleared entry's handle is reused (port_alloc_slot).
+ *
+ * Reuse is safe because a handle reaches the runtime only from a live port record,
+ * or from rt_current_out_handle, whose port the current-output-port parameter holds;
+ * and every entry point resolves its handle to the slot before allocating, after
+ * which the slot pointer on the C stack keeps it alive.  Scheme runs on one mutator
+ * thread at a time, so no collection can clear an entry between reading it and that
+ * stack reference existing. */
 typedef struct {
   sink out;   /* file port: `f` set.  string port: `buf` set.  See port_sink. */
   int  open;  /* 0 once close-port has run; a closed string port keeps its buffer */
 } port_slot;
 
-static port_slot **port_slots = NULL;
-static intptr_t   port_count = 0, port_cap = 0;
+/* port_slots[i] is a plain port_slot * while port_weak[i] is 0, and a hidden one
+ * (GC_HIDE_POINTER) under a disappearing link while it is 1 -- 0 once the collector
+ * has reclaimed that slot.  port_free holds cleared indices awaiting reuse. */
+static port_slot    **port_slots = NULL;
+static unsigned char *port_weak  = NULL;
+static intptr_t      *port_free  = NULL;
+static intptr_t       port_count = 0, port_cap = 0, port_free_n = 0;
 
 #define PORT_STDOUT 0
 #define PORT_STDERR 1
 #define PORT_FIRST  2      /* first table-backed handle */
 
-/* Allocate a fresh handle, growing the table by doubling. */
-static intptr_t port_alloc_slot(void) {
-  if (port_count == port_cap) {
-    intptr_t ncap = port_cap ? port_cap * 2 : 8;
-    port_slot **ns = (port_slot **)GC_MALLOC_UNCOLLECTABLE((size_t)ncap * sizeof(port_slot *));
-    for (intptr_t i = 0; i < port_count; i++) ns[i] = port_slots[i];
-    if (port_slots) GC_free(port_slots);
-    port_slots = ns; port_cap = ncap;
+/* The slot behind table index I, or NULL for a weak entry the collector cleared. */
+static port_slot *port_slot_at(intptr_t i) {
+  if (!port_weak[i]) return port_slots[i];
+  GC_hidden_pointer w = (GC_hidden_pointer)port_slots[i];
+  return w ? (port_slot *)GC_REVEAL_POINTER(w) : NULL;
+}
+
+/* Grow the three parallel arrays to NCAP, moving each weak entry's disappearing link
+ * to its new address (the link is the table cell itself, which is moving). */
+static void port_table_grow(intptr_t ncap) {
+  port_slot **ns = (port_slot **)GC_MALLOC_UNCOLLECTABLE((size_t)ncap * sizeof(port_slot *));
+  unsigned char *nw = (unsigned char *)GC_MALLOC_ATOMIC_UNCOLLECTABLE((size_t)ncap);
+  intptr_t *nf = (intptr_t *)GC_MALLOC_ATOMIC_UNCOLLECTABLE((size_t)ncap * sizeof(intptr_t));
+  if (!ns || !nw || !nf) rt_fatal("out of memory growing the port table");
+  for (intptr_t i = 0; i < port_count; i++) {
+    ns[i] = port_slots[i];
+    nw[i] = port_weak[i];
+    if (port_weak[i] && port_slots[i])
+      GC_move_disappearing_link((void **)&port_slots[i], (void **)&ns[i]);
   }
-  port_slots[port_count] = (port_slot *)GC_MALLOC(sizeof(port_slot));
-  port_slots[port_count]->out = (sink){ NULL, NULL, 0, 0, 0 };
-  port_slots[port_count]->open = 1;
-  return port_count++ + PORT_FIRST;
+  for (intptr_t i = 0; i < port_free_n; i++) nf[i] = port_free[i];
+  if (port_slots) { GC_free(port_slots); GC_free(port_weak); GC_free(port_free); }
+  port_slots = ns; port_weak = nw; port_free = nf; port_cap = ncap;
+}
+
+/* Collect the indices of weak entries the collector has cleared.  Called only when
+ * the table is full and nothing is waiting for reuse, so each sweep is paid for by
+ * the opens that filled the table since the last one. */
+static void port_table_sweep(void) {
+  port_free_n = 0;
+  for (intptr_t i = 0; i < port_count; i++)
+    if (port_weak[i] && !port_slots[i]) port_free[port_free_n++] = i;
+}
+
+/* Allocate a handle: a cleared one if any is waiting, else a fresh index.  A full
+ * table is swept first, and doubles anyway unless the sweep reclaimed at least a
+ * quarter of it -- otherwise a table of mostly-live ports would re-sweep after every
+ * few opens and the cost per open would grow with the number of live ports, which is
+ * the P21 shape (spec io-ports: opening cost must not depend on ports already open). */
+static intptr_t port_alloc_slot(void) {
+  port_slot *slot = (port_slot *)GC_MALLOC(sizeof(port_slot));
+  if (!slot) rt_fatal("out of memory opening a port");
+  slot->out = (sink){ NULL, NULL, 0, 0, 0 };
+  slot->open = 1;
+  if (port_free_n == 0 && port_count == port_cap) {
+    port_table_sweep();
+    if (port_free_n * 4 < port_cap || port_cap == 0) port_table_grow(port_cap ? port_cap * 2 : 8);
+  }
+  intptr_t i = port_free_n > 0 ? port_free[--port_free_n] : port_count++;
+  port_slots[i] = slot;
+  port_weak[i] = 0;
+  return i + PORT_FIRST;
 }
 
 /* Resolve a handle to its live sink, or NULL.  The two reserved handles always
@@ -2269,7 +2329,8 @@ static sink *port_sink(intptr_t h) {
   if (h == PORT_STDERR) return sink_stderr();
   intptr_t i = h - PORT_FIRST;
   if (i < 0 || i >= port_count) return NULL;
-  return port_slots[i]->open ? &port_slots[i]->out : NULL;
+  port_slot *s = port_slot_at(i);
+  return s && s->open ? &s->out : NULL;
 }
 
 /* Decode the port a Scheme-level output operation was handed.  The port passed to
@@ -2349,7 +2410,7 @@ val rt_port_open_output_file(val path) {
   FILE *f = fopen(str_bytes(path), "w");
   if (!f) return FALSE_V;
   intptr_t h = port_alloc_slot();
-  port_slots[h - PORT_FIRST]->out.f = f;
+  port_slot_at(h - PORT_FIRST)->out.f = f;
   return FIX(h);
 }
 
@@ -2368,12 +2429,34 @@ val rt_port_open_output_string(void) {
   char *buf = (char *)GC_MALLOC_ATOMIC(SINK_INIT_CAP);
   if (!buf) return FALSE_V;
   intptr_t h = port_alloc_slot();
-  port_slot *s = port_slots[h - PORT_FIRST];
+  port_slot *s = port_slot_at(h - PORT_FIRST);
   s->out.f   = NULL;
   s->out.buf = buf;
   s->out.len = 0;
   s->out.cap = SINK_INIT_CAP;
   return FIX(h);
+}
+
+/* The address of a string port's slot, for the port record to keep (design D6), or
+ * #f for any other handle.  Handing it out is what weakens the table entry: from here
+ * on the record is what keeps the slot alive.  The address is a GC_MALLOC result,
+ * so its low three bits are zero and, as a `val`, it carries the fixnum tag -- Scheme
+ * never interprets it, and the conservative collector sees the slot through it.
+ * A prelude that never asks (the previous generation's, during regeneration) leaves
+ * every entry strong, which is exactly the old behavior. */
+val rt_port_output_storage(val handle) {
+  if (tag_of(handle) != TAG_FIXNUM) return FALSE_V;
+  intptr_t i = UNFIX(handle) - PORT_FIRST;
+  if (i < 0 || i >= port_count) return FALSE_V;
+  port_slot *s = port_slot_at(i);
+  if (!s || !s->out.buf) return FALSE_V;        /* dead, or a file port */
+  if (!port_weak[i]) {
+    port_slots[i] = (port_slot *)GC_HIDE_POINTER(s);
+    port_weak[i] = 1;
+    if (GC_general_register_disappearing_link((void **)&port_slots[i], s) == GC_NO_MEMORY)
+      rt_fatal("out of memory registering a string port");
+  }
+  return (val)s;
 }
 
 /* The accumulated text of a string port, as a fresh Scheme string -- a straight copy
@@ -2391,8 +2474,8 @@ val rt_port_get_output_string(val handle) {
   intptr_t h = UNFIX(handle);
   intptr_t i = h - PORT_FIRST;
   if (tag_of(handle) != TAG_FIXNUM || i < 0 || i >= port_count) return FALSE_V;
-  port_slot *s = port_slots[i];
-  if (!s->out.buf) return FALSE_V;              /* a file port: not a string port */
+  port_slot *s = port_slot_at(i);
+  if (!s || !s->out.buf) return FALSE_V;        /* a file port: not a string port */
   return rt_make_string(s->out.buf, (intptr_t)s->out.len);
 }
 
@@ -2430,8 +2513,8 @@ val rt_port_close(val handle) {
   if (tag_of(handle) != TAG_FIXNUM || h < PORT_FIRST) return UNSPEC_V;
   intptr_t i = h - PORT_FIRST;
   if (i < 0 || i >= port_count) return UNSPEC_V;
-  port_slot *s = port_slots[i];
-  if (!s->open) return UNSPEC_V;
+  port_slot *s = port_slot_at(i);
+  if (!s || !s->open) return UNSPEC_V;
   if (s->out.f) { fflush(s->out.f); fclose(s->out.f); s->out.f = NULL; }
   s->open = 0; s->out.closed = 1;
   return UNSPEC_V;

@@ -399,6 +399,9 @@ runtime must be involved.
 **Internal `%`-ops** (no plain name; the prelude's ports are built over them): `%read-file`,
 `%port-open-output-file`, `%port-open-output-string`, `%port-get-output-string`, `%port-flush`,
 `%port-close`, `%set-current-output!`, and the `%…-port` lowering targets of the table above.
+`%port-output-storage` (change: `load-fidelity-and-port-reclamation`) returns a string port's
+storage reference, which the port record keeps so that an unreachable port's buffer can be
+reclaimed; Scheme code never interprets the value.
 `%file-exists?` and `%delete-file` (change: `catchable-errors-with-kinds`) join them with no port
 record in front at all — a path string in, a boolean out — because the prelude is where a failure
 becomes an error object and only the prelude knows the kind it should carry.

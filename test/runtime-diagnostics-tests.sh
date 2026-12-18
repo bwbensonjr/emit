@@ -238,6 +238,23 @@ expect "a failed load is one !trap line with its context, and the session surviv
 if grep -q 'arity error' load.err; then bad "the REPL copied the message to stderr"; cat load.err >&2
 else ok "the REPL writes no copy of the message to stderr"; fi
 
+# A run of consecutive definitions loads as ONE unit (change:
+# load-fidelity-and-port-reclamation, design D3), but each procedure still reports
+# its own form's line, not the line the run begins on.
+cat > run.scm <<'EOF'
+(import (scheme base))
+(define (run-a x) (+ x 1))
+(define (run-b x) (run-c x))
+(define (run-c x) (vector-ref x 0))
+(run-b 5)
+EOF
+printf '(load "run.scm")\n(+ 1 2)\n' | repl loadrun
+if grep -Fq 'run-c is defined at run.scm:4' loadrun.out \
+    && grep -Fq 'while evaluating the top-level form at run.scm:5' loadrun.out \
+    && grep -qx 3 loadrun.out; then
+  ok "a procedure in a loaded run of definitions reports its own line"
+else bad "definition line inside a loaded run"; cat loadrun.out loadrun.err >&2; fi
+
 cat > inner-load.scm <<'EOF'
 (import (scheme base))
 

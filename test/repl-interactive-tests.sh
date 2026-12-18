@@ -336,6 +336,40 @@ check multibyte-string-before-form "" "αβ3" <<'EOF'
    2)
 EOF
 
+# --- a group's redefinition starts from the value it redefines --------------------
+# (change: load-fidelity-and-port-reclamation, design D4).  A top-level `begin` is
+# one form compiled as one unit; a piece that reads a name before the group's own
+# `define` of it used to get the new, still-empty generation and trap.
+check group-reads-before-redefining "" "(10 20)" <<'EOF'
+(define (ev) 10)
+(begin (define saved ev) (define (ev) 20))
+(list (saved) (ev))
+EOF
+check group-mutual-recursion "" "6" <<'EOF'
+(begin (define (f x) (g x)) (define (g x) (* x 2)))
+(f 3)
+EOF
+check group-redefinition-reaches-new-definitions "" "2" <<'EOF'
+(begin (define (f) (g)) (define (g) 1))
+(begin (define (f) (g)) (define (g) 2))
+(f)
+EOF
+check group-defined-twice-is-one-variable "" "(1 2)" <<'EOF'
+(begin (define x 1) (define y x) (define x 2))
+(list y x)
+EOF
+check group-earlier-forms-keep-capture "" "1" <<'EOF'
+(define (g) 1)
+(define (h) (g))
+(begin (define (g) 2))
+(h)
+EOF
+# The prior value of an IMPORTED name carries too: old-abs is the library's abs.
+check group-carries-imported-binding "" "(3 0)" <<'EOF'
+(begin (define old-abs abs) (define (abs x) 0))
+(list (old-abs -3) (abs -3))
+EOF
+
 # spec: end-of-input ends the session cleanly (exit code 0)
 check eof-clean-exit --no-prelude 3 <<'EOF'
 (+ 1 2)

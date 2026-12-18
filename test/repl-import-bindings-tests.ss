@@ -408,4 +408,42 @@
 (check "load restores caller reader mode" *repl-reader-fold?* #t)
 (check "load retains committed definition" (and (repl-env-lookup *repl-env* (quote load-test-value)) #t) #t)
 
+;; A group's redefinition starts from the value it replaces (change:
+;; load-fidelity-and-port-reclamation, design D4): before any piece runs, the group's
+;; thunk loads the prior generation and stores it into the new one, so a piece that
+;; reads the name ahead of its `define` sees the old procedure, not an empty slot.
+(check "group carry: prior definition compiles"
+       (car (compile-one-form (quote (define (carry-ev) 10))))
+       (quote ok))
+(define carry-prior (repl-env-lookup *repl-env* (quote carry-ev)))
+(define carry-ir
+  (cadr (compile-one-form (quote (begin (define carry-saved carry-ev)
+                                         (define (carry-ev) 20))))))
+(define (ir-index ir needle) (str-search ir needle))
+(check "group carry: the prior generation is read"
+       (>= (ir-index carry-ir
+                     (string-append "load i64, ptr @\"" (symbol->string carry-prior) "\""))
+           0)
+       #t)
+(check "group carry: the prior value is stored before the saving piece runs"
+       (< (ir-index carry-ir
+                    (string-append "load i64, ptr @\"" (symbol->string carry-prior) "\""))
+          (ir-index carry-ir "ptr @\"carry-saved"))
+       #t)
+
+;; Each procedure in a loaded run reports its own form's line (design D3): `lower`
+;; sees the whole group after its last marker, so the line comes from the per-name
+;; table, not from the single form location.
+(define located-ir
+  (cadr (compile-one-form (quote (begin (%form-location "run.scm" 1)
+                                         (define (located-p x) (vector-ref x 0))
+                                         (%form-location "run.scm" 5)
+                                         (define (located-q x) (located-p x)))))))
+(check "group location: the first procedure keeps line 1"
+       (str-contains? located-ir "ptr @.str.loc.1, i64 1 }")
+       #t)
+(check "group location: the second procedure reports line 5"
+       (str-contains? located-ir "ptr @.str.loc.1, i64 5 }")
+       #t)
+
 (printf "repl import bindings: ~a checks passed\n" checks)

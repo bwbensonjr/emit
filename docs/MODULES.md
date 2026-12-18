@@ -395,15 +395,43 @@ emit run main.scm
 
 The outer filename is resolved from the process working directory. A nested `load` resolves its
 filename beside the source file currently being loaded, so the second file above is found relative to
-`steps/first.scm`. Loaded files are read and evaluated one form at a time. In `emit repl`, they
+`steps/first.scm`. In `emit repl`, loaded files
 share the existing REPL interaction scope: definitions, macros, imports, and redefinitions from a
 loaded file persist for later prompt forms and later loads. In `emit run`, loading uses its own
 persistent interaction scope, seeded with the standard library. It is separate from the batch
 program's top-level and lexical bindings; loaded code cannot capture variables defined by the batch
 source. Put reusable code in a library when the batch program needs to import and call it directly.
 
+Loaded files are read in order, and consecutive definitions (`define`, `define-values`,
+`define-record-type`, and `define-syntax`) are compiled together as one unit, like a top-level
+`begin`. Procedures defined next to each other can therefore call each other in either order, so a
+file whose procedures are mutually recursive loads the way `emit run` runs it:
+
+```scheme
+;; fwd.scm
+(define (f x) (g x))
+(define (g x) (* x 2))
+(display (f 3))   ; prints 6 under both emit run and load
+```
+
+Any other form, such as an expression, an `import`, or a nested `load`, ends the run of
+definitions and is compiled and run on its own, after everything before it has run. So a file can
+`(load "helpers.scm")` and then define procedures that use the helpers. A definition separated from
+the procedure that calls it by an expression is not in the same run, and the earlier reference is
+reported as unbound, as it is at the prompt. Within a run, a value definition that *calls* a
+procedure defined later in the run still fails when it runs: unlike `emit run`, a run does not
+initialize its procedure definitions before evaluating the run's other initializers
+([#269](https://github.com/bwbensonjr/emit/issues/269)).
+
+When a run redefines a name the session already has, the new definition starts out holding the old
+value until its own `define` runs, so `(define saved-proc evolving-proc)` followed by a redefinition
+of `evolving-proc` saves the previous procedure.
+
 Each completed form keeps its effects. If a later form fails, loading stops and raises a catchable
 error that identifies the file; earlier definitions and runtime effects are not rolled back. A
+compile error anywhere in a run of definitions stops the whole run before any of it runs, just as
+a compile error stops an `emit run` program. The error message names each file it passed through
+once, outermost first: `load: outer.scm: load: inner.scm: expand: unbound variable helper`. A
 failure inside a nested load also stops the enclosing load unless Scheme code catches it. A
 non-local escape with `call/cc` closes the active source ports and restores the loader's nested
 context, while preserving forms that already completed.
