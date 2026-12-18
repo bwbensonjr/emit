@@ -1141,6 +1141,10 @@ val rt_platform_features(void) {
   out = rt_cons(rt_intern("x86-64"), out);
 #elif defined(__aarch64__) || defined(__arm64__)
   out = rt_cons(rt_intern("aarch64"), out);
+#elif defined(__riscv) && __riscv_xlen == 64
+  /* Not an R7RS Appendix B name; it follows `uname -m` and the Debian architecture name,
+   * as x86-64 and aarch64 do (issue #248). */
+  out = rt_cons(rt_intern("riscv64"), out);
 #endif
 #if defined(__APPLE__)
   out = rt_cons(rt_intern("darwin"), out);

@@ -1349,6 +1349,7 @@
 
 ;; cond-expand's platform identifiers (design D12), read from the host Chez's machine
 ;; type the way the native entries read them from the runtime: a6osx/arm64osx/ta6le/...
+;; A riscv64 Chez names its machine rv64le or trv64le (issue #248).
 (set-platform-features!
   (let ([m (symbol->string (machine-type))])
     (append (if (or (string-suffix? "osx" m) (string-suffix? "le" m)) '(posix) '())
@@ -1362,6 +1363,8 @@
                 [(string=? (substring m i (+ i 2)) "a6") '(x86-64)]
                 [(and (<= (+ i 5) (string-length m))
                       (string=? (substring m i (+ i 5)) "arm64")) '(aarch64)]
+                [(and (<= (+ i 4) (string-length m))
+                      (string=? (substring m i (+ i 4)) "rv64")) '(riscv64)]
                 [else (has? (+ i 1))])))))
 
 (main (command-line-arguments))
