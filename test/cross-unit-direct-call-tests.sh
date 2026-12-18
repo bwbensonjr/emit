@@ -300,6 +300,62 @@ else
   bad "REPL: redefinition/captured binding (got: $(printf '%s' "$out" | tr '\n' '/'))"
 fi
 
+# --- the optional-argument entry (change: immutable-literals-and-hot-path-sweep, D7) ----
+# A variadic body that only takes its rest list apart gets a minimum + 1 entry, advertised
+# as a sixth call-row field; a known call with exactly that count builds no rest list.
+build/emit lib test/modules/optlib.sld -o "$TMP/artifacts" >/dev/null 2>&1
+want   "table: an eligible variadic row carries its optional label" "$TMP/artifacts/optlib.exports" \
+       '\(opt-first "optlib:code:opt-first" 1 rest "min-entry:\$optlib\$ccode\$copt-first" "opt-entry:\$optlib\$ccode\$copt-first"\)'
+want   "table: a row whose rest list escapes keeps five fields" "$TMP/artifacts/optlib.exports" \
+       '\(rest-escapes "optlib:code:rest-escapes" 1 rest "min-entry:\$optlib\$ccode\$crest-escapes"\)'
+want   "unit: the optional entry is defined" "$TMP/artifacts/optlib.ll" \
+       '^define fastcc i64 @"opt-entry:\$optlib\$ccode\$copt-first"\('
+src='(import (optlib)) (write (list (opt-first 1) (opt-first 1 2) (opt-first 1 2 3) (rest-escapes 1 2)))'
+ll="$(prog_ir "$src" "$MAN")"
+want   "optional: minimum + 1 calls the optional entry" "$ll" \
+       'call fastcc i64 @"opt-entry:\$optlib\$ccode\$copt-first"\(i64 %t[0-9]+, i64 2,'
+want   "optional: the optional label is declared" "$ll" \
+       '^declare fastcc i64 @"opt-entry:\$optlib\$ccode\$copt-first"\(i64(, i64)+, ptr\)$'
+want   "optional: minimum + 2 keeps the ordinary entry" "$ll" \
+       'call fastcc i64 @"optlib:code:opt-first"\(i64 %t[0-9]+, i64 3,'
+reject "optional: an escaping rest list has no optional entry" "$ll" 'opt-entry:\$optlib\$ccode\$crest-escapes'
+got="$(printf '%s\n' "$src" | $RUN --manifest "$MAN" 2>/dev/null)"
+[ "$got" = "(1 2 2 (2))" ] && ok "optional: values agree across entries, and an escaping rest list is fresh" \
+  || bad "optional: values $got (expected (1 2 2 (2)))"
+
+# An explicit-port read-char loop calls read-char's optional entry, which builds no rest list.
+ll="$(prog_ir '(define p (open-input-string "abc")) (write (list (read-char p) (peek-char p) (read-line p)))')"
+want   "optional: (read-char p) calls the optional entry" "$ll" \
+       'call fastcc i64 @"opt-entry:\$[^"]*\$ccode\$cread-char"\(i64 %t[0-9]+, i64 1,'
+want   "optional: (peek-char p) calls the optional entry" "$ll" \
+       'call fastcc i64 @"opt-entry:\$[^"]*\$ccode\$cpeek-char"\(i64 %t[0-9]+, i64 1,'
+awk '/^define fastcc i64 @"opt-entry:\$[^"]*\$ccode\$cread-char"\(/ {f=1} f {print} f && /^}/ {f=0}' \
+  "$TMP/all.ll" > "$TMP/read-char-opt.ll"
+if [ ! -s "$TMP/read-char-opt.ll" ]; then bad "optional: read-char's optional entry is not in the library unit"
+elif grep -q 'rt_build_rest' "$TMP/read-char-opt.ll"; then bad "optional: read-char's optional entry builds a rest list"
+else ok "optional: read-char's optional entry builds no rest list"; fi
+
+# Every arity behaves as before: no port, one port, and too many arguments.
+printf '%s\n' '(define p (open-input-string "ab")) (write (list (read-char p) (peek-char p)))' \
+              '(read-char p 1)' > "$TMP/arity.scm"
+out="$($RUN "$TMP/arity.scm" 2>&1)"
+if printf '%s' "$out" | grep -q '^(#\\a #\\b)' && printf '%s' "$out" | grep -q 'read-char: too many arguments'; then
+  ok "optional: one port reads, too many arguments still reports"
+else bad "optional: arity behaviour ($out)"; fi
+got="$(printf 'xy' | $RUN <(printf '(write (read-char))\n') 2>/dev/null)"
+[ "$got" = '#\x' ] && ok "optional: no port still reads the current input port" \
+  || bad "optional: (read-char) read $got"
+
+# The same results from a program, a user library, and a REPL form.
+got="$(printf '%s\n' '(import (optlib)) (define p (open-input-string "xy"))' \
+         '(write (list (number->string 255 16) (peek-char p) (probe p)))' | $RUN --manifest "$MAN" 2>/dev/null)"
+[ "$got" = '("ff" #\x ("ff" #\x))' ] && ok "optional: program and user library agree" \
+  || bad "optional: program/library got $got"
+out="$(printf '(define p (open-input-string "xy"))\n(number->string 255 16)\n(peek-char p)\n' \
+        | build/emit repl 2>/dev/null | tr -d ' >' | grep -v '^$')"
+[ "$out" = "$(printf '"ff"\n#\\x')" ] && ok "optional: a REPL form agrees" \
+  || bad "optional: REPL got $(printf '%s' "$out" | tr '\n' '/')"
+
 echo
 echo "  $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
