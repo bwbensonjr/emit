@@ -240,12 +240,14 @@ else ok "the REPL writes no copy of the message to stderr"; fi
 
 # A run of consecutive definitions loads as ONE unit (change:
 # load-fidelity-and-port-reclamation, design D3), but each procedure still reports
-# its own form's line, not the line the run begins on.
+# its own form's line, not the line the run begins on.  The failure is an arity
+# error because that is the error whose report names the callee's definition; a
+# primitive's type error reports only the running form, under emit run as well.
 cat > run.scm <<'EOF'
 (import (scheme base))
 (define (run-a x) (+ x 1))
-(define (run-b x) (run-c x))
-(define (run-c x) (vector-ref x 0))
+(define (run-b x) (run-c x 1))
+(define (run-c x) (run-a x))
 (run-b 5)
 EOF
 printf '(load "run.scm")\n(+ 1 2)\n' | repl loadrun
