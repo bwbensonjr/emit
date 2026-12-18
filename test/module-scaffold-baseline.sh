@@ -925,6 +925,32 @@
 #     byte-identical (`RUNNER=emit-run demos/run-tests.sh` passes 84/84 on both trees, and the
 #     two transcripts are byte-identical).  Aggregate capture 120,018,036 -> 125,789,379
 #     bytes (+4.8%), mostly (2).  No new entries.
+#   immutable-literals-and-hot-path-sweep -- all 84 hashes change; no demo is added or
+#     removed.  Verified against an 84-demo capture from build/emit in a detached-HEAD
+#     worktree at beda105 (the merge base) vs the regenerated tree, classified by line shape
+#     after normalizing numeric suffixes and string contents:
+#       (1) static string literals (D3): 10,887 `rt_make_string` calls become a `ptrtoint` +
+#           `or 7` of an `@.str.obj.N` global -- 9,179 read-only (ASCII) and 6 writable
+#           (non-ASCII) objects, each pointing at its `@.str.lit.N` bytes; identical texts in a
+#           unit share one object, so 1,702 duplicate byte arrays go away.  The demos hold no
+#           vector or bytevector literal, so no `@.vec.obj`/`@.bv.obj` global or `rt_freeze`
+#           call appears; the three new runtime entries (`rt_freeze`, `rt_string_append_list`,
+#           `rt_mutable_p`) add their declares to every module header.
+#       (2) optional-argument entries (D7): 16 `opt-entry:` functions per demo in scheme.base
+#           (assoc, member, make-list, make-parameter, string->number, number->string, the
+#           five current/flush port procedures, read-char, peek-char, read-line, read-string,
+#           char-ready?, and one anonymous lambda), plus scheme.read's `read` in the one demo
+#           that imports it.  Each is a copy of its procedure's body with the rest variable
+#           bound to the optional argument, which accounts for nearly all the added control
+#           flow; calls with an explicit optional argument now target them.
+#       (3) prelude additions: `%input-port-arg` becomes `%input-port-arg1` (D7),
+#           `mut-check` (D2), `rd-number-start?` (D9), and one more `__init` chunk in each of
+#           scheme.base and emit.internal from the added definitions.
+#     Defined functions 74,386 -> 76,067 (+1,766, -85, all named above).  All 84 demos'
+#     stdout is byte-identical (`RUNNER=emit-run demos/run-tests.sh` passes 84/84 on both
+#     trees, and the two transcripts are byte-identical).  Aggregate capture 126,001,895 ->
+#     132,555,523 bytes (+5.2%); the `opt-entry:` bodies of (2) are 3,086,358 bytes of the
+#     6,553,628-byte growth.  No new entries.
 #
 # Needs an LLVM discoverable via llvm-config + libgc (to link build/emit); no Chez.  Run from anywhere.
 set -u
