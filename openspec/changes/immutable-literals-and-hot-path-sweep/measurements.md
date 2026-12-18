@@ -359,3 +359,13 @@ attribution (`build/sweep/symsize.py`, from `nm -n` gaps) puts the growth in `fl
 `rt_make_string`, and `scheme_entry` into `rt_main` in both. The binary-port kind test is not on
 the hello-world path, so per D10 nothing is folded: the attribution is recorded in P29 and #258
 closes as a measured no-go (12.4).
+
+## 10.3: the table swaps change no IR (Chez-hosted check)
+
+`build/sweep/ir-identity2.sh` compiles the same inputs to IR under Chez with the compiler at
+`cf957d1` (before) and at `2489afb` (the memo, expander, and REPL tables, nothing else): every
+import-free `demos/*.scm` program with its prelude, plus `macro2000.scm`, `defs2000.scm`,
+`graph-consts.scm`, and the 16,000-element P18 list. 83 of 85 inputs give byte-identical IR; the
+other two (`qq-nested`, `qq-splice`) fail to read under Chez with both compilers. The REPL tables
+do not reach batch compilation; the REPL unit suites cover them. The self-compile check and the
+Emit-hosted scaling of each issue's reproduction come after regeneration.
