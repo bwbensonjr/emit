@@ -2168,6 +2168,25 @@
       ]
     },
     {
+      "id": "string-port-retention-p22-native",
+      "label": "string-port retention (P22)",
+      "command": [
+        "test/string-port-retention-tests.sh"
+      ],
+      "profiles": [
+        "full"
+      ],
+      "categories": [
+        "runtime"
+      ],
+      "isolation": "workspace",
+      "chez": false,
+      "coverage": [
+        "string-port-retention-p22-native"
+      ],
+      "legacy": []
+    },
+    {
       "id": "self-emission",
       "label": "self-emission equivalence",
       "command": [

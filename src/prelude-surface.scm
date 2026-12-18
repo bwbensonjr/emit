@@ -425,7 +425,9 @@
 (define *scheme-load-private*
   '(%load-path %load-resolve %load-check %load-render %load-result %load-evaluate
     %load-reraise %load-form-start %load-count-lines %load-render-located
-    %load-file-prefix))
+    %load-file-prefix
+    ;; change: load-fidelity-and-port-reclamation -- definition runs (design D1)
+    %load-definition? %load-run-add %load-flush-run %load-read-after-run))
 
 (define *scheme-read-procs* '(read))
 (define *scheme-file-procs*
@@ -630,7 +632,8 @@
     ;; Source-loading procedure and its library-private implementation.
     load %load-path %load-resolve %load-check %load-render %load-result %load-evaluate
     %load-reraise %load-form-start %load-count-lines %load-render-located
-    %load-file-prefix
+    %load-file-prefix %load-definition? %load-run-add %load-flush-run
+    %load-read-after-run
     ;; `read` over a port with a file to locate its errors in, private to (scheme read)
     ;; and (scheme load) (change: locate-read-errors).
     %read-port

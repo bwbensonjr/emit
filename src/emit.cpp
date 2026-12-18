@@ -3684,7 +3684,18 @@ static intptr_t source_load_request(intptr_t op, intptr_t text_value, intptr_t p
       return result;
     }
     if (op != 1 && op != 4) return load_error("load: invalid request");
-    if (op == 1 && !g_load_metrics.empty()) ++g_load_metrics.back().forms;
+    // One request can carry several source forms: `load` sends a run of consecutive
+    // definitions as one `(begin MARKER FORM MARKER FORM ...)` unit (change:
+    // load-fidelity-and-port-reclamation, design D1).  Every located form carries exactly
+    // one marker, so the markers are the form count; an unmarked declaration (`import`,
+    // `define-library`) is one form.
+    if (op == 1 && !g_load_metrics.empty()) {
+      size_t markers = 0;
+      for (size_t at = text.find("(%form-location "); at != std::string::npos;
+           at = text.find("(%form-location ", at + 1))
+        ++markers;
+      g_load_metrics.back().forms += markers ? markers : 1;
+    }
     if (op == 1 && text.find("library") != std::string::npos) {
       std::vector<LibraryName> ignored;
       if (!source_imports(text, path, *g_load_resolver, ignored))

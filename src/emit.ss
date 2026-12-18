@@ -563,6 +563,7 @@
     (%utf8->string "rt_utf8_to_string")
     (%port-open-output-file "rt_port_open_output_file")
     (%port-open-output-string "rt_port_open_output_string")
+    (%port-output-storage "rt_port_output_storage")
     (%port-get-output-string "rt_port_get_output_string") (%port-flush "rt_port_flush")
     (%port-close "rt_port_close") (%set-current-output! "rt_set_current_output")
     (%write-string "rt_write_string") (%display-port "rt_port_display")
@@ -1688,6 +1689,7 @@
     "declare i64 @rt_utf8_to_string(i64)\n"
     "declare i64 @rt_port_open_output_file(i64)\n"
     "declare i64 @rt_port_open_output_string()\n"
+    "declare i64 @rt_port_output_storage(i64)\n"
     "declare i64 @rt_port_get_output_string(i64)\n"
     "declare i64 @rt_port_flush(i64)\n"
     "declare i64 @rt_port_close(i64)\n"

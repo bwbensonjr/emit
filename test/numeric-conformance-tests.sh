@@ -285,6 +285,19 @@ check "exact-integer-sqrt returns two values" \
   '(call-with-values (lambda () (exact-integer-sqrt 17)) list)' '(4 1)'
 check "exact-integer-sqrt on a perfect square" \
   '(call-with-values (lambda () (exact-integer-sqrt 16)) list)' '(4 0)'
+check "exact-integer-sqrt of zero" \
+  '(call-with-values (lambda () (exact-integer-sqrt 0)) list)' '(0 0)'
+# Outside the domain (issue #239): a catchable error naming the procedure, never
+# values such as (-1 -2) for -1 or (1.0 1.0) for 2.0.
+for arg in -1 2.0 "'a"; do
+  check "exact-integer-sqrt rejects $arg" \
+    "(guard (e ((error-object? e)
+             (let* ((m (error-object-message e)) (k (string-length \"exact-integer-sqrt\")))
+               (and (>= (string-length m) k)
+                    (string=? (substring m 0 k) \"exact-integer-sqrt\")
+                    (equal? (error-object-irritants e) (list $arg))))))
+       (call-with-values (lambda () (exact-integer-sqrt $arg)) list))" '#t'
+done
 # The overflow rule is INHERITED from + - *, not reimplemented: (abs FIXNUM_MIN) is
 # 2^60, one past the range.
 trap_msg "abs of the most negative fixnum" '(abs -1152921504606846976)' \

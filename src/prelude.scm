@@ -381,11 +381,16 @@
 ;;; exact-integer-sqrt: Newton's method on exact integers, returning TWO values --
 ;;; the root and the remainder -- through the same `values` the rest of the library
 ;;; uses.  Stays exact end to end, which is the point of it existing alongside
-;;; (scheme inexact)'s `sqrt`.
+;;; (scheme inexact)'s `sqrt`.  The argument is checked first (issue #239): Newton's
+;;; loop accepts any number, and on a negative or inexact one it returned values such
+;;; as (-1 -2) or (1.0 1.0) that break the s*s + r = k contract.
 (define (%isqrt-loop n g)
   (let ([g2 (quotient (+ g (quotient n g)) 2)]) (if (< g2 g) (%isqrt-loop n g2) g)))
 (define (%isqrt n) (if (= n 0) 0 (%isqrt-loop n n)))
-(define (exact-integer-sqrt n) (let ([s (%isqrt n)]) (values s (- n (* s s)))))
+(define (exact-integer-sqrt n)
+  (if (and (exact-integer? n) (>= n 0))
+      (let ([s (%isqrt n)]) (values s (- n (* s s))))
+      (error "exact-integer-sqrt: not an exact nonnegative integer" n)))
 
 ;;; Rounding.  An exact integer is already rounded, so it is returned UNCHANGED --
 ;;; which is both the R7RS exactness rule and the reason a large-magnitude flonum
@@ -2326,7 +2331,12 @@
 ;;;                       fixnum in slot 0 and reports an error instead of writing
 ;;;   1 input?    #t input, #f output
 ;;;   2 buf       INPUT: the whole source text, slurped (D2); #f = not yet slurped
-;;;               (the stdin port only -- see %port-buf), OUTPUT: #f
+;;;               (the stdin port only -- see %port-buf).  OUTPUT STRING port: the
+;;;               runtime's storage reference (%port-output-storage), kept here only
+;;;               so the collector sees it -- the port's buffer then lives exactly as
+;;;               long as this record (change: load-fidelity-and-port-reclamation,
+;;;               design D6; issue #262).  Never interpreted in Scheme.  Other
+;;;               OUTPUT ports: #f
 ;;;   3 pos       INPUT: cursor, a byte index into buf; OUTPUT: unused
 ;;;   4 string?   #t for a string port (get-output-string is legal on it)
 ;;;   5 closed?   #t once closed
@@ -2502,7 +2512,7 @@
 (define (open-output-string)
   (let ((h (%port-open-output-string)))
     (if h
-        (%make-port h #f #f 0 #t #f)
+        (%make-port h #f (%port-output-storage h) 0 #t #f)
         (error 'open-output-string "cannot open an output string port"))))
 
 ;;; get-output-string does NOT require the port to be open: write-then-close-then-
@@ -2795,10 +2805,13 @@
             (string-append (substring %load-path 0 (+ i 1)) filename))
           (else (loop (- i 1)))))))
 
+;;; A host failure is raised with the host's message ALONE -- no `load` who-prefix and
+;;; no path.  The guard in `load` hands every condition to %load-reraise, which is the
+;;; one place that adds "load: PATH: ".  Adding it here too printed it twice (issue
+;;; #244: "load: f.scm: load: f.scm: expand: ...").  PATH is kept in the signature so
+;;; every call site still names the file it is checking.
 (define (%load-check result path)
-  (if (eq? (car result) 'error)
-      (error 'load (string-append path ": " (cdr result)))
-      (cdr result)))
+  (if (eq? (car result) 'error) (error (cdr result)) (cdr result)))
 
 (define (%load-render form)
   (let ((out (open-output-string)))
@@ -2862,6 +2875,11 @@
         (list 'begin (list '%form-location path line) form))))
 
 (define (%load-reraise path obj)
+  ;; The ONLY place load context is added to a message (issue #244): %load-check
+  ;; raises the host's text bare, so each load a failure crosses contributes exactly
+  ;; one "load: PATH: ", outermost first -- a nested failure reads
+  ;; "load: outer.scm: load: inner.scm: MSG".
+  ;;
   ;; Error kinds survive file context, while arbitrary raised Scheme values keep
   ;; their identity.  A caller may deliberately use a symbol or heap object as an
   ;; exception protocol rather than an error object.
@@ -2884,6 +2902,39 @@
         ""
         (string-append path ": "))))
 
+;;; Consecutive definitions load as ONE unit (issue #243, change:
+;;; load-fidelity-and-port-reclamation, design D1).  The REPL compiles each submission
+;;; on its own and rejects a reference to a name no earlier submission defined, so a
+;;; file whose procedures call each other -- legal as an `emit run` program -- failed
+;;; to load one form at a time.  A top-level `begin` is already one unit whose
+;;; definitions see each other, so `load` sends each maximal run of definitions as
+;;; one: `(begin MARKER FORM MARKER FORM ...)`, every form still led by its own
+;;; location marker.  Anything else ends the run and goes alone, in file order, so a
+;;; `(load "helpers.scm")` or an `import` has taken effect before the next form is
+;;; compiled.  The test is by head symbol only: the loader cannot see session
+;;; bindings, and a misjudged boundary only ever costs the old form-at-a-time result.
+(define (%load-definition? form)
+  (and (pair? form)
+       (memq (car form) '(define define-values define-record-type define-syntax))
+       #t))
+
+;;; RUN extended by FORM and the marker that locates it (newest first).
+(define (%load-run-add run form path line)
+  (if line (cons form (cons (list '%form-location path line) run)) (cons form run)))
+
+;;; Compile and run the pending definitions, if any, as one unit.
+(define (%load-flush-run run path)
+  (if (pair? run) (%load-evaluate (%load-render (cons 'begin (reverse run))) path)))
+
+;;; Read the next form.  A read error first runs the definitions read before it, so
+;;; their effects happen before the error is raised -- forms before malformed source
+;;; run, as they did when every form was evaluated as soon as it was read.
+(define (%load-read-after-run port path run)
+  (if (null? run)
+      (%read-port port path)
+      (guard (e (#t (%load-flush-run run path) (%form-location "" 0) (raise e)))
+        (%read-port port path))))
+
 (define (load . args)
   (if (not (= (length args) 1))
       (error 'load "expected one filename; environment argument unsupported")
@@ -2899,28 +2950,37 @@
               (lambda ()
                 (set! port (open-input-file path))
                 ;; AT/LINE: how far the newline count has got, so each form's line
-                ;; costs only the text since the previous one.
+                ;; costs only the text since the previous one.  RUN: the definitions
+                ;; read ahead and not yet compiled, newest first, each led by its
+                ;; marker (design D1, change: load-fidelity-and-port-reclamation).
                 ;;
                 ;; The marker with no file clears the running form before each read
                 ;; (change: locate-read-errors, design D4).  Reading is not evaluating,
                 ;; so a read error must not report the form that ran last, and a load
                 ;; that ends -- on its EOF read -- must not leave its last form behind
                 ;; for whatever runs next.  Each form's own marker sets the real
-                ;; location again before it runs.
-                (let loop ((at 0) (line 1))
+                ;; location again before it runs.  A run flushed by an EOF or by a
+                ;; read error ran AFTER that clearing, so the clearing is repeated.
+                (let loop ((at 0) (line 1) (run '()))
                   (%form-location "" 0)
                   (let* ((start (%load-form-start port))
                          (line (if start
                                    (%load-count-lines (%port-buf port) at start line)
                                    line))
-                         (form (%read-port port path)))
-                    (if (eof-object? form)
-                        (if #f #f)
-                        (begin
-                          (%load-evaluate
-                            (%load-render-located form path (and start line))
-                            path)
-                          (loop (or start at) line))))))
+                         (form (%load-read-after-run port path run)))
+                    (cond
+                      ((eof-object? form) (%load-flush-run run path)
+                                          (%form-location "" 0)
+                                          (if #f #f))
+                      ((%load-definition? form)
+                        (loop (or start at)
+                              line
+                              (%load-run-add run form path (and start line))))
+                      (else (%load-flush-run run path)
+                            (%load-evaluate
+                              (%load-render-located form path (and start line))
+                              path)
+                            (loop (or start at) line '()))))))
               (lambda ()
                 (if port (close-input-port port))
                 (set! %load-path saved-path)

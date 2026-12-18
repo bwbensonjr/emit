@@ -225,6 +225,34 @@ check "a port is a first-class value (stored in a list, then read from)" \
   '#\h'
 
 # --- output ports -------------------------------------------------------------
+# An unreachable string port's storage is reclaimed (change: load-fidelity-and-port-
+# reclamation, design D6), so these two pin what reclamation must NOT touch: a port
+# the program still holds, closed or current, keeps its text while thousands of
+# dropped ports with large payloads drive the collector around it.  Dropped ports
+# also free table handles that later opens reuse, so the churn exercises reuse too.
+check "a closed but reachable string port survives collection" \
+  '(let ((kept (open-output-string)))
+     (write-string "kept" kept)
+     (close-port kept)
+     (do ((i 0 (+ i 1))) ((= i 2000))
+       (let ((p (open-output-string)))
+         (write-string (make-string 65536 #\x) p)
+         (get-output-string p)))
+     (get-output-string kept))' \
+  '"kept"'
+check "a current output string port survives collection" \
+  '(let ((out (open-output-string)))
+     (parameterize ((current-output-port out))
+       (do ((i 0 (+ i 1))) ((= i 200))
+         (display i)
+         (do ((j 0 (+ j 1))) ((= j 10))
+           (let ((p (open-output-string)))
+             (write-string (make-string 65536 #\y) p)
+             (get-output-string p)))))
+     (let ((s (get-output-string out)))
+       (list (string-length s) (substring s 0 5)
+             (substring s (- (string-length s) 3) (string-length s)))))' \
+  '(490 "01234" "199")'
 check "a string port accumulates what was written" \
   '(let ((p (open-output-string)))
      (display "ab" p) (write-char #\c p) (get-output-string p))' \

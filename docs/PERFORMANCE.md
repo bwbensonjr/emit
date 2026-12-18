@@ -2104,7 +2104,10 @@ rather than a matter of allocator choice. See P22.
 
 **Related performance issue** [#262](https://github.com/bwbensonjr/emit/issues/262).
 
-**Kind:** memory · **Value:** low–med · **Cost:** med · **OpenSpec change:** none · ☐
+**Kind:** memory · **Value:** low–med · **Cost:** med · **OpenSpec change:**
+`load-fidelity-and-port-reclamation` · ☑ — option A, landed. A dropped string port's storage is
+now reclaimed; see **Resolution** at the end of this entry. The analysis below is as it stood
+before the change.
 
 A string output port's accumulated bytes are never reclaimed while the process runs. They are
 `GC_MALLOC_ATOMIC` bytes hanging off the port's slot in `port_slots` (`src/runtime/runtime.c`),
@@ -2146,6 +2149,43 @@ nothing about it is quadratic — this is the flat-cost half of what P21 was. It
 paying for if a long-running process (the REPL host, a server) accumulates string-port text
 across a session, since that is the shape where "until exit" stops being a bound. Sequence it
 behind or alongside A: hanging storage off the record is the same prelude change either way.
+
+**Resolution — option A, with the table entry made weak** (change
+`load-fidelity-and-port-reclamation`, design D6). `open-output-string` stores the port's
+storage object in the record's otherwise unused `buf` field, obtained from the new primitive
+`%port-output-storage`. That gives the collector the edge it lacked: the storage is reachable
+exactly as long as the port record is. The same call turns the port table's entry for that
+handle *weak*: the slot holds the storage pointer hidden (`GC_HIDE_POINTER`) with a disappearing
+link registered on it, so the collector clears the slot when the record and its storage die and
+the table no longer roots anything. A cleared slot goes on a free list, and an allocation that
+finds the table full sweeps cleared slots before it grows, so handles are reused and the table
+stays bounded by the ports alive at once rather than ever opened.
+
+Nothing about the record's handle changed — it is still a fixnum, and the printer, `port_sink`,
+`current-output-port`, and `get-output-string` all still find the storage through the table. A
+stale handle cannot reach a reused slot because a handle outlives its slot only if its record
+does, and a live record keeps its storage, and so its slot, alive. A string port that is closed
+but still reachable keeps its text (`get-output-string` after `close-port` still works — option
+C stays rejected), and the current output port is reachable through the parameter, so it keeps
+its text across collections. A runtime driven by a prelude that never calls
+`%port-output-storage` — the seed compiler during `make regen` — keeps the old strong entries,
+which is the old behavior rather than a dangling one.
+
+Peak resident size of a program that writes 256 KB to each of N string ports and keeps none of
+them, arm64 darwin, best of three:
+
+| dropped ports | before (0.21.2) | after (0.22.0) |
+|---|---|---|
+| 100 | 34.4 MB | 4.3 MB |
+| 400 | 115.3 MB | 4.9 MB |
+| 1,600 | not measured | 4.3 MB |
+
+Before, each dropped port added its 256 KB. After, the peak is the process's own footprint and
+does not depend on how many ports the program dropped.
+
+`test/string-port-retention-tests.sh` (suite `string-port-retention-p22-native`, full profile)
+pins the shape: 4x the dropped ports must peak within 2x, against a control that keeps its ports
+and must peak at least 4x above.
 
 ---
 

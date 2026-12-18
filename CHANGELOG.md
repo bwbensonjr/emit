@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.22.0
+
+- `load` compiles each run of consecutive definitions in a file (`define`, `define-values`,
+  `define-record-type`, `define-syntax`) as one unit, like a top-level `begin`. A file whose
+  procedures call each other in either order now loads in `emit repl` the way `emit run` runs it,
+  instead of failing on the first forward reference. Any other form ends a run. A compile error
+  anywhere in a run stops the whole run before any of it runs. Fixes #243.
+- In a REPL group (a top-level `begin`, or a run of loaded definitions), a redefined name starts
+  out holding the value it redefines until its own `define` runs, so a piece that reads the name
+  first sees the old value rather than an empty slot. Procedures defined in a group report their
+  own source line in error messages and traces.
+- A `load` failure names each file once: `load: outer.scm: load: inner.scm: expand: unbound
+  variable helper`. Before, the innermost file's prefix appeared twice. Fixes #244.
+- A string output port that the program no longer references is reclaimed with its text. Before,
+  the runtime's port table kept every string port's text until the process exited: a program that
+  wrote 256 KB to each of 400 ports and kept none of them peaked at 115 MB. Port table slots are
+  reused, and `get-output-string` still works on a closed port the program holds. Fixes #262.
+- `exact-integer-sqrt` raises an error for an argument that is not an exact nonnegative integer.
+  Before, it returned wrong values for negative and inexact arguments. Fixes #239.
+
 ## 0.21.2
 
 - Compiled programs run faster on the paths a review against Chez Scheme found slow (the

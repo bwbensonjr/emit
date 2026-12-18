@@ -277,10 +277,13 @@
 ;; path as its ordinary spelling, and generated definition groups persist.
 (define (repl-compile-source-form form)
   (let* ([old-macros *repl-macro-env*]
+         ;; What every source name means BEFORE this form: the expansion resolves
+         ;; against it, and a group's redefinitions carry their values from it.
+         [old-bindings (repl-session-bindings)]
          [expanded (frontend-expand-forms (list form)
                                           old-macros
                                           *repl-known*
-                                          (repl-session-bindings)
+                                          old-bindings
                                           (list 'repl *repl-syntax-n*))]
          [forms (car expanded)]
          [macros (cadr expanded)])
@@ -311,7 +314,20 @@
                       (string-append "define " (symbol->string dn))
                       (string-append "form " (number->string (+ *repl-n* 1)))))]
              [prior (map cdr (vector-ref *repl-env* 0))]
-             [group? (pair? (cdr forms))])
+             [group? (pair? (cdr forms))]
+             ;; Read BEFORE the group registers its generations (design D4).
+             [carries (if group?
+                          (repl-group-carries *repl-env*
+                                              old-bindings
+                                              (frontend-source-aliases expanded)
+                                              forms)
+                          (quote ()))])
+        ;; A loaded run of definitions carries one `%form-location` marker per source
+        ;; form, but `lower` sees the whole group at once, after the last marker.  So
+        ;; record each top-level procedure's own line, keyed by name, exactly as a batch
+        ;; program does (design D3); `lower` consults the table before the form's single
+        ;; location.  Every other form clears it, so no entry outlives its group.
+        (set-toplevel-locations! (if group? (toplevel-form-locations forms) (quote ())))
         (for-each
           (lambda (f)
             (repl-note-defines! (cond
@@ -320,8 +336,17 @@
                                   [else (quote ())]))
             (when (and group? (define-form? f)) (repl-register-define! *repl-env* f)))
           forms)
-        (let* ([ils (map-lr (lambda (f) (repl-lower-form* *repl-env* f (not group?)))
-                            forms)]
+        (let* ([ils
+                 (append
+                   ;; Each redefined name's new generation starts out holding the value
+                   ;; it replaces, so a piece that reads the name before the group's own
+                   ;; `define` of it runs sees that value rather than an empty slot.
+                   (map
+                     (lambda (c)
+                       (list 'global-set! (repl-env-lookup *repl-env* (car c)) (cdr c)))
+                     carries)
+                   (map-lr (lambda (f) (repl-lower-form* *repl-env* f (not group?)))
+                           forms))]
                [il (let loop ([es ils])
                      (if (null? (cdr es))
                          (car es)
@@ -345,6 +370,46 @@
           (let* ([lc (repl-lcode il d)] [m (emit-repl-module lc (+ *repl-n* 1) prior)])
             (set! *repl-n* (+ *repl-n* 1))
             (cons (quote ok) (cons (car m) (cadr m)))))))))
+
+;; The names a group (a top-level `begin`, or a run of definitions `load` compiled
+;; together) redefines, each paired with the IL of the value its SOURCE name meant
+;; before the group (change: load-fidelity-and-port-reclamation, design D4).  The
+;; group's thunk stores that value into the new generation before any piece runs.
+;; Without it, `(begin (define saved ev) (define (ev) 20))` gave `saved` the new,
+;; still-empty slot, and a reloaded file that saves a procedure before redefining it
+;; trapped.
+;;
+;; A redefined binder reaches here under the expander's fresh target
+;; (`%binding.N.ev`); ALIASES maps the source name back to it, and BINDINGS -- the
+;; session's bindings before this form -- say what that source name meant:
+;;   - runtime (a session generation or an imported library slot): its global;
+;;   - primitive: the primitive's first-class value, lowered as a bare reference;
+;;   - a macro, or nothing at all: no prior value, so the generation starts empty
+;;     and calling it before its `define` runs still traps.
+;; A name the group defines twice is carried once: both definitions assign the one
+;; generation every reference in the group resolves to.
+(define (repl-group-carries env bindings aliases forms)
+  (define (source-name-of target)
+    (let loop ([as aliases])
+      (cond
+        [(null? as) target]
+        [(eq? (cdar as) target) (caar as)]
+        [else (loop (cdr as))])))
+  (define (prior-value target)
+    (let ([b (assq (source-name-of target) bindings)])
+      (cond
+        [(not b) #f]
+        [(eq? (cadr b) (quote runtime)) (list (quote global-ref) (cadddr b))]
+        [(eq? (cadr b) (quote primitive)) (repl-lower-form* env (cadddr b) #f)]
+        [else #f])))
+  (let loop ([fs forms] [seen (quote ())] [acc (quote ())])
+    (if (null? fs)
+        (reverse acc)
+        (let* ([target (and (define-form? (car fs)) (define-name (car fs)))]
+               [value (and target (not (memq target seen)) (prior-value target))])
+          (loop (cdr fs)
+                (if target (cons target seen) seen)
+                (if value (cons (cons target value) acc) acc))))))
 
 ;; A frontend definition group names globals before the REPL allocates their
 ;; persistent generations. Freeze those references once registration is complete.

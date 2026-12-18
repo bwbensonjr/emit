@@ -489,6 +489,124 @@ else
   bad "interactive import narration"; cat "$tmp/set/verbose.err" >&2
 fi
 
+# --- runs of definitions load as one unit (issue #243) ---------------------------
+# A file whose procedures call each other is a legal `emit run` program; `load`
+# compiled it one form at a time and rejected the forward reference.  Each maximal
+# run of consecutive definitions is now one unit; any other form ends the run.
+echo "consecutive loaded definitions compile as one unit"
+mkdir -p "$tmp/runs"
+cat > "$tmp/runs/fwd.scm" <<'SCHEME'
+(define (f x) (g x))
+(define (g x) (* x 2))
+(display (f 3))
+(newline)
+SCHEME
+printf '%s\n' '(load "fwd.scm")' > "$tmp/runs/fwd.in"
+(cd "$tmp/runs" && "$emit" repl --manifest "$manifest" < fwd.in > fwd-repl.out 2> fwd-repl.err) || true
+(cd "$tmp/runs" && "$emit" run --manifest "$manifest" fwd.scm > fwd-run.out 2> fwd-run.err) || true
+if has_line "$tmp/runs/fwd-repl.out" 6 && has_line "$tmp/runs/fwd-run.out" 6 \
+    && ! grep -q 'unbound variable' "$tmp/runs/fwd-repl.out" "$tmp/runs/fwd-repl.err"; then
+  ok "mutually recursive definitions load as they run under emit run"
+else
+  bad "mutually recursive load"; cat "$tmp/runs/fwd-repl.out" "$tmp/runs/fwd-repl.err" >&2
+fi
+
+# An expression between the two definitions ends the run, so the first run -- f
+# alone -- still reports g unbound, and nothing after it runs.
+cat > "$tmp/runs/split.scm" <<'SCHEME'
+(define (split-f x) (split-g x))
+(display "between")
+(define (split-g x) x)
+(display "after")
+SCHEME
+cat > "$tmp/runs/split.in" <<'SCHEME'
+(guard (e ((error-object? e) (error-object-message e))) (load "split.scm"))
+SCHEME
+(cd "$tmp/runs" && "$emit" repl --manifest "$manifest" < split.in > split.out 2> split.err) || true
+if grep -Fq 'unbound variable split-g' "$tmp/runs/split.out" \
+    && ! grep -Fq 'between' "$tmp/runs/split.out" && ! grep -Fq 'after' "$tmp/runs/split.out"; then
+  ok "a non-definition form ends a run"
+else
+  bad "run boundary at an expression"; cat "$tmp/runs/split.out" "$tmp/runs/split.err" >&2
+fi
+
+# A load inside a file runs before the next form compiles, so a definition after it
+# can use what the helper file defined.
+printf '%s\n' '(define (helper-double x) (* 2 x))' > "$tmp/runs/helpers.scm"
+cat > "$tmp/runs/uses-helper.scm" <<'SCHEME'
+(load "helpers.scm")
+(define (uses-helper x) (helper-double x))
+(define (uses-helper-twice x) (uses-helper (uses-helper x)))
+SCHEME
+printf '%s\n' '(load "uses-helper.scm")' '(uses-helper-twice 5)' > "$tmp/runs/helper.in"
+(cd "$tmp/runs" && "$emit" repl --manifest "$manifest" < helper.in > helper.out 2> helper.err) || true
+if has_line "$tmp/runs/helper.out" 20; then
+  ok "a nested load takes effect before the next form compiles"
+else
+  bad "nested load before a dependent definition"; cat "$tmp/runs/helper.out" "$tmp/runs/helper.err" >&2
+fi
+
+# A compile error in a run discards the whole run; forms before it keep their effects.
+cat > "$tmp/runs/bad-run.scm" <<'SCHEME'
+(display "before")
+(newline)
+(define bad-run-a 1)
+(define bad-run-b (undefined-bad-run-name))
+SCHEME
+cat > "$tmp/runs/bad-run.in" <<'SCHEME'
+(guard (e (#t 'run-caught)) (load "bad-run.scm"))
+(guard (e (#t 'a-undefined)) bad-run-a)
+SCHEME
+(cd "$tmp/runs" && "$emit" repl --manifest "$manifest" < bad-run.in > bad-run.out 2> bad-run.err) || true
+if has_line "$tmp/runs/bad-run.out" before && has_line "$tmp/runs/bad-run.out" run-caught \
+    && ! has_line "$tmp/runs/bad-run.out" 1; then
+  ok "a compile error in a run discards that run and keeps earlier effects"
+else
+  bad "compile error inside a run"; cat "$tmp/runs/bad-run.out" "$tmp/runs/bad-run.err" >&2
+fi
+
+# Verbose narration still counts source forms, not compile units: fwd.scm is four
+# forms even though its two definitions go to the compiler together.
+(cd "$tmp/runs" && EMIT_VERBOSITY=verbose "$emit" repl --manifest "$manifest" < fwd.in \
+   > fwd-verbose.out 2> fwd-verbose.err) || true
+if grep -Fq 'load fwd.scm -> interaction scope [4 forms,' "$tmp/runs/fwd-verbose.err"; then
+  ok "verbose load narration counts source forms"
+else
+  bad "verbose load form count"; grep -F 'interaction scope' "$tmp/runs/fwd-verbose.err" >&2 || true
+fi
+
+# --- one load prefix per file (issue #244) ---------------------------------------
+# A compile failure inside a load used to read "load: bad.scm: load: bad.scm: expand:
+# ...": %load-check added the context and %load-reraise added it again.  Each load a
+# failure crosses now contributes its prefix exactly once, outermost first.
+echo "load failure messages name each file once"
+mkdir -p "$tmp/msg"
+printf '%s\n' '(define (f x) (undefined-load-helper x))' > "$tmp/msg/bad.scm"
+printf '%s\n' '(load "inner.scm")' > "$tmp/msg/outer.scm"
+printf '%s\n' '(define (g x) (undefined-inner-helper x))' > "$tmp/msg/inner.scm"
+cat > "$tmp/msg/msg.in" <<'SCHEME'
+(load "bad.scm")
+(guard (e ((error-object? e) (string-append "caught=" (error-object-message e))))
+  (load "outer.scm"))
+SCHEME
+(cd "$tmp/msg" && "$emit" repl --manifest "$manifest" < msg.in > msg.out 2> msg.err) || true
+prefixes=$(cat "$tmp/msg/msg.out" "$tmp/msg/msg.err" | grep -o 'load: bad\.scm:' | wc -l | tr -d ' ')
+if [ "$prefixes" = 1 ] && grep -Fq 'load: bad.scm: expand: unbound variable undefined-load-helper' \
+    "$tmp/msg/msg.out" "$tmp/msg/msg.err"; then
+  ok "a compile error in a loaded file names the file exactly once"
+else
+  bad "load prefix count for a compile error is $prefixes, expected 1"
+  cat "$tmp/msg/msg.out" "$tmp/msg/msg.err" >&2
+fi
+if grep -Fq '"caught=load: outer.scm: load: inner.scm: expand: unbound variable undefined-inner-helper' \
+    "$tmp/msg/msg.out" \
+  && ! grep -Fq 'load: inner.scm: load: inner.scm:' "$tmp/msg/msg.out" \
+  && ! grep -Fq 'load: outer.scm: load: outer.scm:' "$tmp/msg/msg.out"; then
+  ok "a nested load failure names the outer file, then the failing file, each once"
+else
+  bad "nested load failure message"; cat "$tmp/msg/msg.out" "$tmp/msg/msg.err" >&2
+fi
+
 echo "-------------------------------------------"
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]
