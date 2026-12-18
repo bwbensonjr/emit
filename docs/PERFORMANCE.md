@@ -2174,10 +2174,14 @@ which is the old behavior rather than a dangling one.
 Peak resident size of a program that writes 256 KB to each of N string ports and keeps none of
 them, arm64 darwin, best of three:
 
-| dropped ports | before (0.21.2) | after |
+| dropped ports | before (0.21.2) | after (0.22.0) |
 |---|---|---|
-| 100 | 34.4 MB | POST100 |
-| 400 | 115.3 MB | POST400 |
+| 100 | 34.4 MB | 4.3 MB |
+| 400 | 115.3 MB | 4.9 MB |
+| 1,600 | not measured | 4.3 MB |
+
+Before, each dropped port added its 256 KB. After, the peak is the process's own footprint and
+does not depend on how many ports the program dropped.
 
 `test/string-port-retention-tests.sh` (suite `string-port-retention-p22-native`, full profile)
 pins the shape: 4x the dropped ports must peak within 2x, against a control that keeps its ports

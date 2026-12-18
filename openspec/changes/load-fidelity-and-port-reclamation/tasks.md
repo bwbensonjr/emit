@@ -103,7 +103,7 @@ prelude comments, is final.
       the procedure on the run's third line fails at run time. Expect `is defined at FILE:LINE`
       to name its own line and the "while evaluating" line to name the calling top-level form.
       Verify that the existing `arity.scm` expectation is byte-identical.
-- [ ] 5.4 Document definition runs in the `load` section of `docs/MODULES.md`:
+- [x] 5.4 Document definition runs in the `load` section of `docs/MODULES.md`:
       - what a run is;
       - that mutually recursive definitions load as under `emit run`;
       - that any other form ends a run;
@@ -139,7 +139,7 @@ prelude comments, is final.
       across N and 4N dropped 256 KB ports with a bound well under 4x. Register it in
       `tools/test-registry.json` beside `string-port-scaling-p21-native`, and pin the new suite in
       `test/validation-coverage-tests.py`. Verify that it fails against the current `build/emit`.
-- [ ] 6.5 Update `docs/PERFORMANCE.md` P22:
+- [x] 6.5 Update `docs/PERFORMANCE.md` P22:
       - mark it resolved by this change, with the 1.2 baseline;
       - record the post-change figure, filled in at 7.4;
       - replace the "MAY retain" rationale with the D6 mechanism.
@@ -153,30 +153,30 @@ prelude comments, is final.
       files, and tests. Verify that `test/scheme-base-gen-check.sh` passes and that the generated
       `lib/scheme/base.sld` diff is limited to `exact-integer-sqrt` and `open-output-string`, and
       the `(scheme load)` member's diff to `load`, `%load-check`, and its helpers.
-- [ ] 7.2 Run `make regen` and expect `fixed point reached [iter 2 ...]`. If pass 1 fails on
+- [x] 7.2 Run `make regen` and expect `fixed point reached [iter 2 ...]`. If pass 1 fails on
       `%port-output-storage`, follow design Risks: land the runtime and primitive registration
       first, regen, then the prelude use, and regen again. Verify that
       `python3 tools/source-fingerprint.py --status` reports a match.
-- [ ] 7.3 Run `bash tools/test.sh full`, `bash tools/test.sh units`, the classified targeted
+- [x] 7.3 Run `bash tools/test.sh full`, `bash tools/test.sh units`, the classified targeted
       reference suites, and `bash tools/test.sh source`. Verify:
       - every case from 2.2, 3.2, 4.4, 5.2, 5.3, 6.3, and 6.4 passes;
       - nothing else regressed (record known #117 lli failures as such).
 
       Refresh `test/module-scaffold-baseline.sha256` per its header protocol only if emitted IR
       moved, and explain the delta.
-- [ ] 7.4 Re-run the 1.2 measurements on the regenerated build. Verify:
+- [x] 7.4 Re-run the 1.2 measurements on the regenerated build. Verify:
       - REPL `load` of the 1,000- and 2,000-definition files is within a small factor of the
         baseline and of `emit run`, or a comment on #255 records the gap;
       - the retention RSS ratio is flat;
       - `test/string-port-scaling-tests.sh` still passes.
 
       Fill in the P22 post-change figure.
-- [ ] 7.5 Run `make format-check`. Verify that it is clean, and that any reformat landed as its
+- [x] 7.5 Run `make format-check`. Verify that it is clean, and that any reformat landed as its
       own commit before regen rather than interleaved with one.
 
 ## 8. Release
 
-- [ ] 8.1 Bump `VERSION` to `0.22.0` and add a `CHANGELOG.md` section covering:
+- [x] 8.1 Bump `VERSION` to `0.22.0` and add a `CHANGELOG.md` section covering:
       - definition runs in `load` (`Fixes #243`);
       - the group redefinition rule;
       - the single load prefix (`Fixes #244`);
