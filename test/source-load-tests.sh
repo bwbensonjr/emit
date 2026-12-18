@@ -613,8 +613,8 @@ fi
 mkdir -p "$tmp/hoist"
 printf '%s\n' '(define a (f 1))' '(define (f x) (+ x 1))' '(display a)' > "$tmp/hoist/forward.scm"
 printf '(load "forward.scm")\n' > "$tmp/hoist/repl.in"
-(cd "$tmp/hoist" && "$emit" repl < repl.in > repl.out 2> repl.err) || true
-run_out="$(cd "$tmp/hoist" && "$emit" run forward.scm 2>/dev/null)"
+(cd "$tmp/hoist" && "$emit" repl --manifest "$manifest" < repl.in > repl.out 2> repl.err) || true
+run_out="$(cd "$tmp/hoist" && "$emit" run --manifest "$manifest" forward.scm 2>/dev/null)"
 if grep -q '2' "$tmp/hoist/repl.out" && ! grep -q 'not a procedure' "$tmp/hoist/repl.err" \
   && [ "$run_out" = 2 ]; then
   ok "a loaded run's value definition calls a later procedure, as emit run does"
