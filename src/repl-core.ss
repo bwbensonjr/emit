@@ -95,6 +95,23 @@
     (set! *repl-macro-env* (cons entry *repl-macro-env*)))
   (set! *repl-known* (cons (cadr form) *repl-known*)))
 
+;; Membership tables over session lists, built where a loop would otherwise search a list
+;; once per element of another (issue #270).  The lists stay the session state; these are
+;; rebuilt from them each time and never stored.
+(define (repl-eq-set lst)
+  (let ([t (make-eq-hash-table)])
+    (for-each (lambda (x) (hash-table-set! t x #t)) lst)
+    t))
+
+;; Map each key of an environment association list to its first entry, the pair `assq` finds.
+(define (repl-env-first-table alist)
+  (let ([t (make-eq-hash-table)])
+    (for-each
+      (lambda (p)
+        (unless (hash-table-ref/default t (car p) #f) (hash-table-set! t (car p) p)))
+      alist)
+    t))
+
 ;; Register the names a definition form binds: known identifiers for hygiene, and -- since
 ;; a binding shadows a keyword (change: binding-aware-expander, issue #103) -- a keyword of
 ;; the same name is dropped from the session's macro environment, so a LATER form's use of
@@ -353,16 +370,25 @@
                          (list 'seq (car es) (loop (cdr es)))))])
           ;; Keep prior generations addressable by definition-site references
           ;; captured in transformers even after the public name is redefined.
-          (for-each
-            (lambda (n)
-              (let ([sym (repl-env-lookup *repl-env* n)])
-                (unless (memq sym *repl-owned-globals*)
-                  (set! *repl-owned-globals* (cons sym *repl-owned-globals*)))
-                (unless (assq sym (vector-ref *repl-env* 0))
-                  (vector-set! *repl-env*
-                               0
-                               (cons (cons sym sym) (vector-ref *repl-env* 0))))))
-            *repl-own-names*)
+          ;; One pass over the session's names, so the membership tests are tables built
+          ;; once per form: lists searched inside it made each form cost O(names x
+          ;; globals) (issue #270).  `first` maps each environment key to its first --
+          ;; current -- entry, as `assq` finds it; an entry consed on the front is new.
+          (let ([owned (repl-eq-set *repl-owned-globals*)]
+                [first (repl-env-first-table (vector-ref *repl-env* 0))])
+            (for-each
+              (lambda (n)
+                (let* ([p (hash-table-ref/default first n #f)] [sym (and p (cdr p))])
+                  (unless (hash-table-ref/default owned sym #f)
+                    (hash-table-set! owned sym #t)
+                    (set! *repl-owned-globals* (cons sym *repl-owned-globals*)))
+                  (unless (hash-table-ref/default first sym #f)
+                    (let ([entry (cons sym sym)])
+                      (hash-table-set! first sym entry)
+                      (vector-set! *repl-env*
+                                   0
+                                   (cons entry (vector-ref *repl-env* 0)))))))
+              *repl-own-names*))
           (repl-finalize-transformer-globals! (list 'repl (- *repl-syntax-n* 1)))
           (d "expand" forms)
           (d "parse+rename" il)
@@ -606,20 +632,22 @@
 ;; Source spellings are public aliases, while storage and transformer registries
 ;; retain actual targets. A new alias never changes a previously captured slot.
 (define (repl-session-bindings)
+  (define source (repl-eq-set *repl-source-names*))
+  (define own (repl-eq-set *repl-own-names*))
   (append
     (map (lambda (alias)
            (let ([m (assq (cdr alias) *repl-own-macros*)])
              (list (car alias) 'macro (transformer-origin m) m)))
          (filter (lambda (alias)
-                   (and (memq (cdr alias) *repl-source-names*)
+                   (and (hash-table-ref/default source (cdr alias) #f)
                         (assq (cdr alias) *repl-own-macros*)))
                  *repl-source-aliases*))
     (map (lambda (alias)
            (let ([sym (repl-env-lookup *repl-env* (cdr alias))])
              (list (car alias) 'runtime (list 'session sym) sym)))
          (filter (lambda (alias)
-                   (and (memq (cdr alias) *repl-source-names*)
-                        (memq (cdr alias) *repl-own-names*)))
+                   (and (hash-table-ref/default source (cdr alias) #f)
+                        (hash-table-ref/default own (cdr alias) #f)))
                  *repl-source-aliases*))
     (import-tables->bindings *repl-import-views*)
     (if *repl-implicit-base?* (quote ()) (compiler-builtin-bindings))
@@ -632,9 +660,8 @@
                 (quote %form-location)))))
 
 (define (repl-install-import-views! specs views)
-  (let* ([own-env (filter (lambda (p)
-                            (or (memq (car p) *repl-own-names*)
-                                (memq (car p) *repl-owned-globals*)))
+  (let* ([own (repl-eq-set (append *repl-own-names* *repl-owned-globals*))]
+         [own-env (filter (lambda (p) (hash-table-ref/default own (car p) #f))
                           (vector-ref *repl-env* 0))]
          [macro-env (prune-shadowed-macros
                       (append *repl-own-macros* (import-tables->macro-env views))
