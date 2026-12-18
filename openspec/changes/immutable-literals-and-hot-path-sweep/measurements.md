@@ -534,3 +534,9 @@ because it ran `emit repl` in a temporary directory without `--manifest`, where 
 `emit` cannot find `(scheme load)`; the test was fixed. The REPL table fix (da417f0) is compiler
 source, so it took another regeneration and a full, source, and reference rerun, which are the
 results above.
+
+**riscv64.** `tools/riscv64-check.sh --runners emit-build` on the final tree (Docker, Debian sid,
+LLVM 22, QEMU user mode): the build succeeded, `(features)` and `cond-expand` report `riscv64`
+under `emit run` and in an `emit build` executable (#248), and the demo suite passed 84 of 84
+under `emit build` (1,551 s), so the static literal data links and runs on that target too. The
+`emit-run` runner was not repeated; the JIT hosts are unchanged by this change.
