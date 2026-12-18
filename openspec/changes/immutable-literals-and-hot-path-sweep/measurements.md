@@ -539,4 +539,5 @@ results above.
 LLVM 22, QEMU user mode): the build succeeded, `(features)` and `cond-expand` report `riscv64`
 under `emit run` and in an `emit build` executable (#248), and the demo suite passed 84 of 84
 under `emit build` (1,551 s), so the static literal data links and runs on that target too. The
-`emit-run` runner was not repeated; the JIT hosts are unchanged by this change.
+`emit-run` runner was not run (about another hour under emulation), so the JIT path's
+execution of the new static data on riscv64 is covered only by the two `emit run` feature checks.
