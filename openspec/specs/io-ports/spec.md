@@ -227,9 +227,8 @@ SHALL behave the same as one that closes each in turn.
 
 A string output port's accumulated storage SHALL be a single allocation per port, sized by the
 text written to that port, and SHALL NOT require a second per-port allocation to hold its
-bookkeeping. An implementation MAY retain that storage for the lifetime of the process: a port
-record names its storage only through a runtime handle, so the reachability of the port is not
-observable to whatever owns the storage, and reclaiming it early is therefore not required here.
+bookkeeping. That storage SHALL be reclaimable once the port is unreachable, as the requirement
+on string output port storage lifetime states.
 
 `flush-output-port` SHALL make any buffered output of a port visible to other readers of its
 destination; `close-port` SHALL flush before closing. Output written to a file port SHALL be
@@ -379,3 +378,30 @@ keep reading as before.
 
 - **WHEN** a program evaluates `(read (open-input-string "(1 . #;2 3)"))`
 - **THEN** the result is `(1 . 3)`
+
+### Requirement: String output port storage lives as long as the port
+
+Once a program holds no reference to a string output port, whether or not it was closed, the collector SHALL be able to reclaim the port's accumulated storage. The memory a process retains for string ports SHALL be bounded by the ports it still references, not by every port it has opened. A reachable port SHALL keep its text, including after `close-port` and while it is the current output port.
+
+#### Scenario: Dropped string ports do not accumulate
+
+- **WHEN** one process repeatedly opens a string output port, writes a large fixed payload to it,
+  takes its text, and drops every reference to the port, for 4 times as many iterations as a
+  control run of the same program
+- **THEN** its peak resident memory stays within a small constant factor of the control run's,
+  rather than growing with the number of ports opened
+
+#### Scenario: A reachable port survives collection
+
+- **WHEN** a program writes `"kept"` to a string output port, closes it, keeps a reference to it,
+  opens and drops enough other string ports with large payloads to trigger many collections, and
+  then calls
+  `get-output-string` on the kept port
+- **THEN** the result is `"kept"`
+
+#### Scenario: A current output string port survives collection
+
+- **WHEN** a program makes a string output port the current output port with `parameterize`,
+  holds no other reference to it, and inside that extent alternates `display` calls with enough
+  allocation to trigger collections, and the port is taken back as the extent's result
+- **THEN** every write appears in the port's accumulated text
