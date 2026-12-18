@@ -369,3 +369,149 @@ import-free `demos/*.scm` program with its prelude, plus `macro2000.scm`, `defs2
 other two (`qq-nested`, `qq-splice`) fail to read under Chez with both compilers. The REPL tables
 do not reach batch compilation; the REPL unit suites cover them. The self-compile check and the
 Emit-hosted scaling of each issue's reproduction come after regeneration.
+
+## 11.2: scaffold baseline re-record
+
+84-demo `--emit` captures from `build/emit` at `beda105` (a detached worktree) and from the
+regenerated tree, classified by line shape after normalizing numbers and string contents
+(`test/module-scaffold-baseline.sh` records the breakdown). Every hash changes; no demo is added
+or removed. Static strings replace 10,887 `rt_make_string` calls; 16 `opt-entry:` functions per
+demo come from scheme.base; the prelude adds `%input-port-arg1`, `mut-check`, and
+`rd-number-start?`. Defined functions 74,386 -> 76,067. The aggregate capture grows from
+126,001,895 to 132,555,523 bytes (+5.2%), of which the optional entries' bodies are 3,086,358
+bytes. `RUNNER=emit-run demos/run-tests.sh` passes 84 of 84 on both trees, and the two
+transcripts are byte-identical.
+
+## 12.1 After
+
+Revision: the branch after the third regeneration (`da417f0` plus its bootstrap), installed with
+`make install PREFIX=$PWD/build/sweep/after-prefix`; every "after" executable is built by that
+installation's `emit build`, as the baselines were. Same machine, otherwise idle.
+
+### Executable workloads
+
+`bench/measure.sh build/sweep/before build/sweep/after build/sweep/reports/after` (2 warm-ups, 10
+alternating pairs). Process wall seconds:
+
+| workload | before median | min-max | after median | min-max | change |
+|---|---:|---|---:|---|---:|
+| `str-literal` | 0.570 | 0.559-0.594 | 0.024 | 0.021-0.028 | -95.9% |
+| `str-shared` (control) | 0.031 | 0.029-0.031 | 0.031 | 0.023-0.031 | +0.3% |
+| `vec-literal` | 0.247 | 0.205-0.264 | 0.023 | 0.021-0.024 | -90.5% |
+| `read-char-port` | 0.165 | 0.159-0.166 | 0.129 | 0.127-0.134 | -21.9% |
+| `optional-user fixed` | 0.016 | 0.015-0.016 | 0.016 | 0.016-0.016 | -0.1% |
+| `optional-user rest` | 0.060 | 0.059-0.068 | 0.016 | 0.014-0.016 | -73.7% |
+| `apply-append 1000 50` | 0.169 | 0.162-0.175 | 0.008 | 0.008-0.009 | -95.0% |
+| `apply-append 2000 50` | 0.636 | 0.622-0.659 | 0.009 | 0.008-0.009 | -98.7% |
+| `apply-append 4000 50` | 2.525 | 2.496-2.580 | 0.009 | 0.009-0.009 | -99.7% |
+
+The noise run put every workload within 1.5%; each claimed change is far outside that, and the
+control does not move. A string literal is now as cheap as a shared string. The rest-parameter
+body with one optional argument costs what the fixed-arity body does. Every workload prints the
+same output on both sides.
+
+**String-append scaling (7.2).** At 50 repetitions the 1k to 4k cases are all startup, so the
+same executable was timed at 2,000 repetitions (best of 5): 1.89, 1.83, 2.00, and 1.74 ns per
+output character at 1,000, 2,000, 4,000, and 8,000 pieces, against 34, 63, and 144 ns before.
+Time per character is flat.
+
+**No rest list on the explicit-port loop (8.4).** `GC_PRINT_STATS=1` counts 87 world-stop
+collections for `read-char-port` before and 2 after; the two left are the ones the 10 MB string
+port itself causes.
+
+### Sizes
+
+| executable | before | after |
+|---|---:|---:|
+| `hello` | 38,312 | 38,248 |
+| `read-char-port` (port-heavy) | 57,584 | 57,792 |
+| `read-corpus` | 149,832 | 133,544 |
+| `optional-user` | 55,776 | 55,760 |
+| `apply-append` | 76,048 | 76,208 |
+
+`read-char-port` grows by 208 bytes for the optional entries of the input procedures it links;
+`read-corpus` shrinks by 16 KB, mostly from string literals that no longer need a
+construction call each.
+
+### `(scheme char)` import (P14)
+
+| run | before median (s) | after (3 runs, s) |
+|---|---:|---|
+| cold import | 4.049 | 2.29, 2.28, 2.24 |
+| warm import, user cache | 0.514 | 0.45, 0.45, 0.45 |
+| warm import, installed shared cache | 0.228 | 0.16 |
+
+The unit's portable IR is 2,933,297 bytes (3,197,108 before) and its native object 1,108,912
+(1,181,520). Six fixnum tables are now static `@.vec.obj` globals. 18,325
+`rt_make_vector`/`rt_vector_set` call lines remain: the case-mapping tables hold pairs (`97
+(65)`) and `%unicode-general-category` holds symbols, and D3 builds a vector holding a pair or
+a symbol at load and freezes it. That remaining scope stays open on #253.
+
+### Quoted-list lowering (P18), Emit host
+
+`bench/qlist-measure.sh build/sweep/after-prefix/bin/emit build/sweep/qlist-after`, 3 runs:
+
+| N | Emit before (pass 1) | Emit after | Chez after |
+|---:|---:|---:|---:|
+| 4,000 | 0.439 | 0.049 | 0.342 |
+| 16,000 | 4.484 | 0.162 | 0.384 |
+| 64,000 | 72.161 | 0.830 | 0.567 |
+
+Emit-hosted time now grows 3.3x and 5.1x per 4x step, linear in the IR it writes (614,946 to
+10,225,950 bytes), where it grew 16x per step before. The reader fix (10.4) and the memo
+(6.1) each removed one of the two quadratics. The Emit and Chez IR differ only in the
+source-location records Emit adds for a file it reads (`rt_set_form`), since the Chez driver
+reads standard input.
+
+### Reader corpus (P12)
+
+`alternate.py --runs 5 --stdin build/sweep/reader-bench.scm`, before and after alternated:
+
+| path | before median (s) | after median (s) |
+|---|---:|---:|
+| `emit run -O0` | 0.287 | 0.192 |
+| `emit run -O2` | 0.280 | 0.181 |
+| `emit build` (AOT) | 0.117 | 0.087 |
+
+All three print the same digest. The gain combines the first-character rejection (D9) with
+the static literals in the baked units; it was not split further.
+
+### #270: late forms after a large group
+
+`emit repl` over `gen-late.py N 300`, whole-session wall seconds; the group alone is
+`gen-late.py N 0`. Per late form = (session - group alone) / 600.
+
+| prior definitions | session before | session after | group alone after | per late form before | after |
+|---:|---:|---:|---:|---:|---:|
+| 0 | 28.8 | 2.16 | 0.21 (startup) | 48 ms | 3.3 ms |
+| 1,000 | 232.0 | 5.74 | 2.31 | 387 ms | 5.7 ms |
+| 2,000 | | 12.33 | 5.55 | | 11.3 ms |
+
+**Found here: the first table swap left a second O(names x environment) loop.** With only
+commit 2489afb's tables, a late form cost 18 ms at 1,000 prior definitions and 55 ms at 2,000 --
+still superlinear. A `sample` named `repl-env-lookup` (an `assq` over the whole session
+environment), called by `repl-session-bindings` for each own alias. That function is the one
+1.2 already admitted, so the fix stays inside the admission: commit da417f0 resolves each alias
+through the first-entry table that the per-form loop uses. What remains is rebuilding those
+tables from the session lists on every form, O(session) per form by construction; a profile at
+2,000 definitions shows hash-table inserts and lookups, not list searches. Making the tables
+incremental is left on #270.
+
+### #255: `macro2000` and `defs2000`
+
+`emit run`, `alternate.py --runs 3`, before and after alternated:
+
+| fixture | before median (s) | after median (s) |
+|---|---:|---:|
+| `macro2000.scm` | 7.580 | 6.657 |
+| `defs2000.scm` | 12.927 | 7.211 |
+
+The definitions case drops 44% with the expander tables. The macro case is still mostly
+`sfy-uses` in simplify, which stays open on #255 with the remaining expander `assq` lookups.
+
+### Regenerations
+
+Pass A (registering the primitives, every compiler change) converged at iteration 2 in 420 s;
+pass B (the prelude's `mut-check` calls) at iteration 2 in 399 s; the REPL table fix at
+iteration 1 in 303 s, changing only `bootstrap/embed-repl.ll`. After each, `python3
+tools/source-fingerprint.py --status` reported `matching`.

@@ -1548,7 +1548,8 @@ explicit non-goal; the measurement it asked for was taken 2026-08-13 and confirm
 
 **Related performance issue** [#263](https://github.com/bwbensonjr/emit/issues/263).
 
-**Status:** ☐ not started (**re-measured and re-scoped again** by
+**Status:** ☑ first-character rejection done (`immutable-literals-and-hot-path-sweep`, design D9); the
+single-pass classifier stays unbuilt (**re-measured and re-scoped again** by
 `jit-dev-optimization-profile`; the safe backend slice recovered none of this path)
 
 **2026-08-20 re-measurement.** The new JIT profiles run LLVM's standard pipeline separately over
@@ -1648,6 +1649,16 @@ and every one of them forces a `make regen`.
 re-measured, re-scoped, and given a generator by `reader-token-path`, which dropped it from its own
 scope on the strength of the numbers above; measured again by `jit-dev-optimization-profile`.
 
+
+**First-character rejection landed (2026-12-18, `immutable-literals-and-hot-path-sweep`, design D9).** `rd-number`
+returns #f before any classifier when an unprefixed radix-10 token starts with a character other
+than a digit, `+`, `-`, or `.`, which no number can. The same 200,000-token corpus, before and after
+alternated, 5 runs: `emit run -O0` 0.287 -> 0.192 s, `-O2` 0.280 -> 0.181 s, AOT 0.117 -> 0.087 s
+(the after figures also carry the change's static literals). A 59-token differential over every
+number shape and every peculiar identifier gives the same `string->number` and `read` results
+before and after. The single-pass classifier and the `rd-token-end` summary are not done; they
+would now speed only tokens that start like a number. Numbers in `openspec/changes/immutable-literals-and-hot-path-sweep/measurements.md`.
+
 ---
 
 ## P13 — JIT/REPL backend optimization profiles
@@ -1687,7 +1698,7 @@ timings, raw samples, and the compiler-IR byte-identity hash are in the change's
 
 **Related performance issue** [#253](https://github.com/bwbensonjr/emit/issues/253).
 
-**Kind:** speed + size · **Value:** low–med · **Cost:** med · **OpenSpec change:** none · ☐
+**Kind:** speed + size · **Value:** low–med · **Cost:** med · **OpenSpec change:** `immutable-literals-and-hot-path-sweep` (half B, vectors and bytevectors) · ☑ done for vectors and bytevectors of constants; pairs and vectors holding a symbol or pair stay open
 
 A quoted **pair, vector, or bytevector** is not a constant in the emitted code — it is a
 *constructor call sequence* that runs every time control reaches it. `encode-const`
@@ -1726,6 +1737,18 @@ follow P6's constant-folding work rather than precede it.
 
 Found while implementing `reader-datum-parity` (issue #64): the vector clause was written to
 mirror the existing pair clause, and mirroring it inherited this cost.
+
+
+**Half B landed for vectors and bytevectors (2026-12-18, `immutable-literals-and-hot-path-sweep`, design D3).**
+A quoted bytevector is a static `{ i64 65537, n, ptr }` object, and a quoted vector whose
+elements are all immediates, flonums, strings, bytevectors, or such vectors (cycles included) is
+one static `[n+2 x i64]` array. Both carry the immutable header flag, and a store into either is
+reported. A vector holding a symbol or a pair is still built at run time, then frozen. A
+20-million-call loop returning `'#(1 2 3)` went from 0.247 s to 0.023 s. The `(scheme char)` unit
+shrank from 3,197,108 to 2,933,297 bytes of IR and its cold import from 4.05 s to 2.26 s. Six of
+its fixnum tables are now static; the case-mapping tables (pairs) and the general-category table
+(symbols) are still built at load, and their 18,325 construction calls are what remains of this
+entry. Pairs (half A) are unchanged. Numbers in `openspec/changes/immutable-literals-and-hot-path-sweep/measurements.md`.
 
 ---
 
@@ -1911,7 +1934,7 @@ open question and deliberately left it out of scope.
 
 **Related performance issue** [#261](https://github.com/bwbensonjr/emit/issues/261).
 
-**Status:** ☐ open (measured during `r7rs-cyclic-datum-round-trip`)
+**Status:** ☑ done (`immutable-literals-and-hot-path-sweep`, design D5; measured during `r7rs-cyclic-datum-round-trip`)
 
 **Symptom.** `encode-const` now preserves labelled sharing and cycles by memoizing each heap
 object's identity before recursively lowering its edges. The portable memo in `src/emit.ss` is an
@@ -1944,6 +1967,23 @@ conversion.
 
 **OpenSpec change:** `eq-keyed-hash-tables` supplies the Emit-side prerequisite but deliberately
 does not convert the compiler memo.
+
+
+**Fixed (2026-12-18, `immutable-literals-and-hot-path-sweep`, design D5).** `src/chez-host.ss` gives the Chez host
+Emit's `make-eq-hash-table`, `hash-table-ref/default`, and `hash-table-set!` names, and the memo is
+an eq table on both hosts. The Emit-hosted run had a second quadratic this entry did not name, in
+the reader: `rd-finish` walked every datum with `rd-resolve`, which searched the path from the
+root, so a long list cost O(n^2) to read. It now skips the walk when the read defined no label.
+The expander's datum walks were a third cost on the Chez host, fixed with eq tables in the same
+change. One quoted list of N fixnums through `--emit`:
+
+| N | Emit before | Emit after | Chez after |
+|---:|---:|---:|---:|
+| 4,000 | 0.44 s | 0.05 s | 0.34 s |
+| 16,000 | 4.48 s | 0.16 s | 0.38 s |
+| 64,000 | 72.2 s | 0.83 s | 0.57 s |
+
+Both hosts are now linear in the IR they write. The IR is unchanged. Numbers in `openspec/changes/immutable-literals-and-hot-path-sweep/measurements.md`.
 
 ---
 
@@ -2578,7 +2618,7 @@ latency improvement.
 
 **Related performance issue** [#259](https://github.com/bwbensonjr/emit/issues/259).
 
-**Status:** ☐ open (found implementing `add-srfi-132-and-default-input-port`, issue #214)
+**Status:** ☑ done (`immutable-literals-and-hot-path-sweep`, design D7; found implementing `add-srfi-132-and-default-input-port`, issue #214)
 
 **Symptom.** R7RS makes the port of `read-char`, `peek-char`, `read-line`, `read-string`, and
 `read` optional, so `src/prelude.scm` now defines each with a rest parameter
@@ -2621,6 +2661,21 @@ names.
 reading a 100 KB file pays a few milliseconds of a run measured in tens of seconds. **Cost:** med,
 because it's a calling-convention addition and needs compiler regeneration.
 
+
+**Fixed (2026-12-18, `immutable-literals-and-hot-path-sweep`, design D7).** A procedure with fewer than eight fixed
+parameters whose rest variable appears only as the operand of `null?`, `pair?`, `car`, or `cdr`,
+and is not captured, gets a third entry at minimum + 1 arguments, `opt-entry:`. That entry binds
+the rest variable to its one optional argument and rewrites those four tests on it, so it builds
+no list. Known and cross-unit direct calls with exactly one optional argument target it, and a
+sixth field in a library's call rows names it. The input procedures take their port apart
+through `%input-port-arg1`, so `read-char`, `peek-char`, `read-line`, `read-string`, `read`, and
+`char-ready?` qualify, along with `number->string`, `string->number`, `member`, `assoc`,
+`make-list`, and `make-parameter`. 10 million `(read-char p)` calls went from 0.165 s to
+0.129 s and from 87 collections to 2; a user procedure behind a rest parameter now costs what its
+fixed-arity twin does (0.060 -> 0.016 s). Each optional entry is a copy of its procedure's body:
+16 of them add 3.1 MB to the 84-demo IR capture, and `read-char-port` grows 208 bytes. Numbers
+in `openspec/changes/immutable-literals-and-hot-path-sweep/measurements.md`.
+
 ---
 
 ## P27 — A call with more than eight arguments to a library procedure allocates
@@ -2662,7 +2717,9 @@ call path and a compiler regeneration.
 
 **Related performance issues** [#255](https://github.com/bwbensonjr/emit/issues/255), [#254](https://github.com/bwbensonjr/emit/issues/254).
 
-**Status:** ☐ open (found implementing `add-srfi-152-strings`, after issue #227)
+**Status:** ☑ done for `string-append` and part of the expander (`immutable-literals-and-hot-path-sweep`, designs D6
+and D13); the simplify survey stays open (found implementing `add-srfi-152-strings`, after
+issue #227)
 
 **Symptom.** Until #227 was fixed, a body with about 1,000 sibling macro uses could not be compiled
 at all. Now it can, but the time to compile one large body grows faster than its size. The
@@ -2713,6 +2770,16 @@ If it is LLVM on one huge function, the remedy is outlining large bodies.
 
 **Value:** med. Large generated or test bodies are common in real programs, and it makes the
 SRFI 152 upstream acceptance suite expensive. **Cost:** unknown until the cause is found.
+
+
+**Partly fixed (2026-12-18, `immutable-literals-and-hot-path-sweep`).** `string-append` used as a value, which
+is what `apply` reaches, now calls `rt_string_append_list`: one pass sums the lengths and one
+copies, so `(apply string-append LIST)` over 1,000, 2,000, 4,000, and 8,000 ten-character pieces
+costs 1.7 to 2.0 ns per output character, flat, against 34, 63, and 144 ns before (#254). On the
+compile side, the expander's datum memos and its reserved-name check became eq tables (design
+D13), so `defs2000.scm` compiles in 7.2 s instead of 12.9 s. The macro case improved less (7.6 ->
+6.7 s for 2,000 uses): its cost is the `sfy-uses` occurrence survey in simplify, which needs
+incremental use counts rather than a table and stays open on #255. Numbers in `openspec/changes/immutable-literals-and-hot-path-sweep/measurements.md`.
 
 ---
 
@@ -3012,8 +3079,8 @@ multi-word constants, re-recorded in `test/module-scaffold-baseline.sh`'s log.
 
 **Related performance issue** [#265](https://github.com/bwbensonjr/emit/issues/265).
 
-**Status:** ☑ done for flonums and symbols; strings stay open (change: `remove-hot-path-overheads`, archived at `openspec/changes/archive/2026-12-17-remove-hot-path-overheads`) · **Kind:** speed · **Value:** med · **Cost:** low–med ·
-**OpenSpec change:** `remove-hot-path-overheads` (flonums and symbols; strings stay open)
+**Status:** ☑ done (flonums and symbols: `remove-hot-path-overheads`, archived at `openspec/changes/archive/2026-12-17-remove-hot-path-overheads`; strings: `immutable-literals-and-hot-path-sweep`) · **Kind:** speed · **Value:** med · **Cost:** low–med ·
+**OpenSpec change:** `remove-hot-path-overheads` (flonums and symbols), `immutable-literals-and-hot-path-sweep` (strings)
 
 P14 records this for quoted pairs, vectors, and bytevectors. It also holds for the three
 literal kinds P14 does not name, and they are cheaper to fix:
@@ -3043,6 +3110,16 @@ instead of one, which exposed a quadratic join in the emitter (P28). The emitter
 made O(n log n) in the same change, so `(emit char)`'s 3,410-symbol table compiles in 1.6 s,
 down from 6.0 s on 0.21.1. `rt_flonum_lit` stays in the runtime until a bootstrap without it is
 committed.
+
+
+**Strings fixed (2026-12-18, `immutable-literals-and-hot-path-sweep`, designs D1 to D3).** The decision the
+paragraph above asks for was taken: a literal string, vector, or bytevector is immutable, and a
+store into one reports `<procedure>: immutable <kind>`. A string literal is then a
+`@.str.obj.N` static object with the immutable header flag, shared by every occurrence of the same
+text in a unit; an ASCII one is `constant`, a non-ASCII one a writable `global` so the runtime can
+cache its index. A 20-million-call loop returning a 31-byte literal went from 0.570 s to 0.024 s,
+as cheap as returning a shared string. Across the 84 demos, 10,887 `rt_make_string` calls left
+the IR. Numbers in `openspec/changes/immutable-literals-and-hot-path-sweep/measurements.md`.
 
 ---
 

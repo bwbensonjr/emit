@@ -36,14 +36,14 @@
 ## 7. Variadic string-append (#254)
 
 - [x] 7.1 Replace `string-append`'s fold eta with the `%binary-entry` marker followed by `(primcall %string-append-list gs)` in `src/parse.ss` (design D6). Verify `bash tools/test.sh units` passes, and the existing "string-append returns a newly allocated string" scenario still holds under Chez
-- [ ] 7.2 Add the scenarios of core-language's "Variadic string-append is linear in its total input" to a test: lengths and contents at 1k/2k/4k, multibyte, a non-string argument, and zero and one arguments. Add the scaling check to `test/performance/` with the P28 inputs. Verify per-character time stays flat after regeneration
+- [x] 7.2 Add the scenarios of core-language's "Variadic string-append is linear in its total input" to a test: lengths and contents at 1k/2k/4k, multibyte, a non-string argument, and zero and one arguments. Add the scaling check to `test/performance/` with the P28 inputs. Verify per-character time stays flat after regeneration
 
 ## 8. Optional-argument entry (#259)
 
 - [x] 8.1 Implement D7's eligibility test and `optional-entry-label` in `src/passes/lower.ss`, the optional sixth export-row field, and known-call selection at minimum + 1 for self, local, and imported calls. Verify Chez-hosted IR for `(define (f x . r) (if (null? r) x (car r)))` shows the third entry, and that `(define (f x . r) r)` gets none
 - [x] 8.2 Emit the minimum + 1 entry in `src/emit.ss` with D7's substitutions. Verify IR for a direct `(f 1 2)` call targets the new label and contains no `rt_build_rest` on that path
 - [x] 8.3 Rewrite `read-char`, `peek-char`, `read-line`, `read-string`, `read`, and `char-ready?` to destructure their rest list through `%input-port-arg1`, keeping every error text unchanged, and confirm `number->string` is eligible. Verify the io-ports scenarios ("Character, line, and datum input", including too many arguments and a non-port argument) pass under Chez, and that the eligibility check accepts all seven procedures
-- [ ] 8.4 Add tests for aot-codegen's "An explicit optional argument builds no rest list" scenarios, including the cross-unit case through a user library and a REPL form. Verify the explicit-port loop allocates no rest list after regeneration, and record hello-world and a port-heavy program's sizes
+- [x] 8.4 Add tests for aot-codegen's "An explicit optional argument builds no rest list" scenarios, including the cross-unit case through a user library and a REPL form. Verify the explicit-port loop allocates no rest list after regeneration, and record hello-world and a port-heavy program's sizes
 
 ## 9. REPL group ordering (#269)
 
@@ -54,8 +54,8 @@
 
 - [x] 10.1 Add the first-character early rejection to the unprefixed branch of `rd-number` (design D9). Verify the reader suites (`test/reader-datum-parity-tests.sh`, `test/reader-whitespace-tests.sh`) and the `string->number` cases in the R7RS suite pass under Chez
 - [x] 10.2 Re-attribute hello-world size per design D10. If the binary-kind test still accounts for the bytes, fold it into `%check-output-port` and verify the binary-port error scenarios in `binary-io` still pass. Otherwise record the no-go attribution in P29
-- [ ] 10.3 Apply any fix that task 1.2 admitted for #270 or #255. Verify it changes no IR on the self-compile (byte-identical bootstrap modules) and that the issue's reproduction scales as the fix predicts. Mark this task done with "not admitted" if 1.2 rejected both
-- [ ] 10.4 Skip `rd-resolve` in `rd-finish` when the read defined no datum label, so reading a datum without labels is linear in its size (found measuring P18; see `measurements.md`, "Open scope"). Verify `test/cyclic-datum-tests.sh` and the reader suites pass under Chez, and that Emit-hosted P18 times grow linearly after regeneration
+- [x] 10.3 Apply any fix that task 1.2 admitted for #270 or #255. Verify it changes no IR on the self-compile (byte-identical bootstrap modules) and that the issue's reproduction scales as the fix predicts. Mark this task done with "not admitted" if 1.2 rejected both
+- [x] 10.4 Skip `rd-resolve` in `rd-finish` when the read defined no datum label, so reading a datum without labels is linear in its size (found measuring P18; see `measurements.md`, "Open scope"). Verify `test/cyclic-datum-tests.sh` and the reader suites pass under Chez, and that Emit-hosted P18 times grow linearly after regeneration
 
 ## 11. Regeneration and integrated validation
 
@@ -65,8 +65,8 @@
 
 ## 12. Measurements, documentation, and release metadata
 
-- [ ] 12.1 Re-run every task 1.1 benchmark on the regenerated tree and record the after samples beside the baselines in `measurements.md`. Update `docs/PERFORMANCE.md` P12, P14, P18, P26, P28, P29, and P34 with status, numbers, and the change name. Verify each claimed improvement exceeds its recorded noise, and that any miss is written up as one
-- [ ] 12.2 Update `docs/return-values.md` (literal mutation moves from unspecified to reported) and any guide that tells users literals may be mutated. Verify `grep -rn "mutat" docs/` shows no stale claim
+- [x] 12.1 Re-run every task 1.1 benchmark on the regenerated tree and record the after samples beside the baselines in `measurements.md`. Update `docs/PERFORMANCE.md` P12, P14, P18, P26, P28, P29, and P34 with status, numbers, and the change name. Verify each claimed improvement exceeds its recorded noise, and that any miss is written up as one
+- [x] 12.2 Update `docs/return-values.md` (literal mutation moves from unspecified to reported) and any guide that tells users literals may be mutated. Verify `grep -rn "mutat" docs/` shows no stale claim
 - [ ] 12.3 Bump `VERSION` to 0.23.0 and add the `CHANGELOG.md` section, with a breaking-change migration note (copy before mutating a literal; identical literals may be `eq?`) and one line per fixed issue. Verify `tools/release-handoff.sh preflight immutable-literals-and-hot-path-sweep` passes its version, changelog, and task stages
 - [ ] 12.4 Update each issue: closing references for fully fixed issues (#265, #261, #254, #259, #269, #263, #248, #212, and #258 if fixed or closed as a measured no-go), and a comment on #253 (and on #270 or #255 if not admitted) stating the remaining scope. Verify the PR body uses `Fixes #N` only for fully resolved issues
 
