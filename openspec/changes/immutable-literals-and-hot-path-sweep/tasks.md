@@ -52,7 +52,7 @@
 
 ## 10. Reader, port check, and conditional items (#263, #258, #270, #255)
 
-- [ ] 10.1 Add the first-character early rejection to the unprefixed branch of `rd-number` (design D9). Verify the reader suites (`test/reader-datum-parity-tests.sh`, `test/reader-whitespace-tests.sh`) and the `string->number` cases in the R7RS suite pass under Chez
+- [x] 10.1 Add the first-character early rejection to the unprefixed branch of `rd-number` (design D9). Verify the reader suites (`test/reader-datum-parity-tests.sh`, `test/reader-whitespace-tests.sh`) and the `string->number` cases in the R7RS suite pass under Chez
 - [ ] 10.2 Re-attribute hello-world size per design D10. If the binary-kind test still accounts for the bytes, fold it into `%check-output-port` and verify the binary-port error scenarios in `binary-io` still pass. Otherwise record the no-go attribution in P29
 - [ ] 10.3 Apply any fix that task 1.2 admitted for #270 or #255. Verify it changes no IR on the self-compile (byte-identical bootstrap modules) and that the issue's reproduction scales as the fix predicts. Mark this task done with "not admitted" if 1.2 rejected both
 - [ ] 10.4 Skip `rd-resolve` in `rd-finish` when the read defined no datum label, so reading a datum without labels is linear in its size (found measuring P18; see `measurements.md`, "Open scope"). Verify `test/cyclic-datum-tests.sh` and the reader suites pass under Chez, and that Emit-hosted P18 times grow linearly after regeneration

@@ -339,3 +339,13 @@ string"), and the suite pins `(#f 0)` for it.
   (`build/sweep/opt-names.ss`, with a program that calls all seven) gives `read-char`,
   `peek-char`, `read-line`, `read-string`, `read`, `char-ready?`, `number->string`, and also
   `current-input-port`.
+
+## 10.1: first-character rejection (Chez-hosted check)
+
+`build/sweep/d9-probe.ss` loads the prelude reader under Chez and records, for 59 tokens (numbers
+of every shape, the non-finite spellings, rationals, prefixed numbers, the peculiar identifiers
+`+`, `-`, `...`, `->x`, and identifiers starting with each special initial), `string->number` in
+radix 10 and radix 16 and `read-all-from-string`. The output is byte-identical with and without
+the change. Units pass (18 of 18). On the 200,000-token corpus (`tools/gen-reader-bench.ss`),
+`read-all-from-string` under Chez takes 34, 35, 37 ms after against 37, 38, 39 ms before; the
+Emit-hosted comparison waits for regeneration (12.1).

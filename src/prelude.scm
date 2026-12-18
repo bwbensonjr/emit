@@ -1687,26 +1687,37 @@
 ;;; argument above rather than for the measurement.)
 (define (rd-number t r0) ; token text (prefixes included) -> value/reason
   (let ([m (string-length t)])
-    (if (and (< 0 m) (= (char->integer (string-ref t 0)) 35))
-        ;; PREFIXED.  Only this path scans and allocates, and the token dispatch already
-        ;; separated it out, so the ordinary token below pays nothing for it.
-        (let ([p (rd-scan-prefixes t m 0 #f #f)])
-          (if (not p)
-              (quote rd-bad-number)
-              (let ([r (if (car p) (car p) r0)] [x (cadr p)] [b (cddr p)])
-                (let ([v (rd-body-number (substring t b m) r x)])
-                  (if (eq? v (quote rd-not-a-number))
-                      ;; a token that CARRIED a prefix and no classifier took is either
-                      ;; rational syntax or simply broken; either way it is reported,
-                      ;; never interned.
-                      (if (rd-rational-body? t m b r)
-                          (quote rd-rational)
-                          (quote rd-bad-number))
-                      v)))))
-        (let ([v (rd-body-number t r0 #f)])
-          (if (eq? v (quote rd-not-a-number))
-              (if (rd-rational-body? t m 0 r0) (quote rd-rational) v)
-              v)))))
+    (if
+      (and (< 0 m) (= (char->integer (string-ref t 0)) 35))
+      ;; PREFIXED.  Only this path scans and allocates, and the token dispatch already
+      ;; separated it out, so the ordinary token below pays nothing for it.
+      (let ([p (rd-scan-prefixes t m 0 #f #f)])
+        (if (not p)
+            (quote rd-bad-number)
+            (let ([r (if (car p) (car p) r0)] [x (cadr p)] [b (cddr p)])
+              (let ([v (rd-body-number (substring t b m) r x)])
+                (if (eq? v (quote rd-not-a-number))
+                    ;; a token that CARRIED a prefix and no classifier took is either
+                    ;; rational syntax or simply broken; either way it is reported,
+                    ;; never interned.
+                    (if (rd-rational-body? t m b r)
+                        (quote rd-rational)
+                        (quote rd-bad-number))
+                    v)))))
+      ;; UNPREFIXED.  In radix 10 only a digit, `+`, `-`, or `.` can begin a number, and
+      ;; every classifier below, rd-rational-body? included, requires one of them first,
+      ;; so any other first character answers at once (change:
+      ;; immutable-literals-and-hot-path-sweep, design D9): an ordinary identifier no
+      ;; longer runs the whole chain.  string->number takes this path too, so the two
+      ;; stay aligned; another radix (string->number "ff" 16) is untouched.
+      (if (and (= r0 10) (< 0 m) (not (rd-number-start? (string-ref t 0))))
+          (quote rd-not-a-number)
+          (let ([v (rd-body-number t r0 #f)])
+            (if (eq? v (quote rd-not-a-number))
+                (if (rd-rational-body? t m 0 r0) (quote rd-rational) v)
+                v))))))
+(define (rd-number-start? c)
+  (or (rd-digit? c) (let ([k (char->integer c)]) (or (= k 43) (= k 45) (= k 46)))))
 (define (rd-number-reason? v)
   (or (eq? v (quote rd-rational)) (eq? v (quote rd-bad-number))))
 

@@ -76,6 +76,7 @@
     rd-exactness-apply
     rd-body-number
     rd-number
+    rd-number-start?
     rd-number-reason?
     rd-fold-char
     rd-fold-token
@@ -194,7 +195,8 @@
     (define (rd-rational-body? t m i r) (let ((i0 (if (and (< i m) (rd-sign-char? (string-ref t i))) (+ i 1) i))) (let ((i1 (rd-radix-scan t m i0 r))) (and (< i0 i1) (< i1 m) (= (char->integer (string-ref t i1)) 47) (let ((i2 (rd-radix-scan t m (+ i1 1) r))) (and (< (+ i1 1) i2) (= i2 m)))))))
     (define (rd-exactness-apply v x) (cond ((not x) v) ((= x 2) (exact->inexact v)) ((exact? v) v) ((= v (%flo-truncate v)) (inexact->exact v)) (else (quote rd-rational))))
     (define (rd-body-number body r x) (if (= r 10) (cond ((rd-numeric? body) (rd-exactness-apply (rd-parse-int body) x)) ((rd-flonum? body) (rd-exactness-apply (%string->flonum body) x)) (else (let ((nf (rd-nonfinite body))) (cond ((not nf) (quote rd-not-a-number)) ((and x (= x 1)) (quote rd-bad-number)) (else (rd-exactness-apply nf x)))))) (let ((v (%string->int body r))) (if v (rd-exactness-apply v x) (quote rd-not-a-number)))))
-    (define (rd-number t r0) (let ((m (string-length t))) (if (and (< 0 m) (= (char->integer (string-ref t 0)) 35)) (let ((p (rd-scan-prefixes t m 0 #f #f))) (if (not p) (quote rd-bad-number) (let ((r (if (car p) (car p) r0)) (x (cadr p)) (b (cddr p))) (let ((v (rd-body-number (substring t b m) r x))) (if (eq? v (quote rd-not-a-number)) (if (rd-rational-body? t m b r) (quote rd-rational) (quote rd-bad-number)) v))))) (let ((v (rd-body-number t r0 #f))) (if (eq? v (quote rd-not-a-number)) (if (rd-rational-body? t m 0 r0) (quote rd-rational) v) v)))))
+    (define (rd-number t r0) (let ((m (string-length t))) (if (and (< 0 m) (= (char->integer (string-ref t 0)) 35)) (let ((p (rd-scan-prefixes t m 0 #f #f))) (if (not p) (quote rd-bad-number) (let ((r (if (car p) (car p) r0)) (x (cadr p)) (b (cddr p))) (let ((v (rd-body-number (substring t b m) r x))) (if (eq? v (quote rd-not-a-number)) (if (rd-rational-body? t m b r) (quote rd-rational) (quote rd-bad-number)) v))))) (if (and (= r0 10) (< 0 m) (not (rd-number-start? (string-ref t 0)))) (quote rd-not-a-number) (let ((v (rd-body-number t r0 #f))) (if (eq? v (quote rd-not-a-number)) (if (rd-rational-body? t m 0 r0) (quote rd-rational) v) v))))))
+    (define (rd-number-start? c) (or (rd-digit? c) (let ((k (char->integer c))) (or (= k 43) (= k 45) (= k 46)))))
     (define (rd-number-reason? v) (or (eq? v (quote rd-rational)) (eq? v (quote rd-bad-number))))
     (define (rd-fold-char c) (let ((k (char->integer c))) (if (and (< 64 k) (< k 91)) (integer->char (+ k 32)) c)))
     (define (rd-fold-token tok) (let ((m (string-length tok))) (let loop ((i 0) (acc (quote ()))) (if (= i m) (list->string (reverse acc)) (loop (+ i 1) (cons (rd-fold-char (string-ref tok i)) acc))))))

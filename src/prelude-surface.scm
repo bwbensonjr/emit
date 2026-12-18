@@ -165,8 +165,8 @@
     ;; so it is homed differently -- see *reader-report-shared-with-read* below.
     rd-fail-code rd-fail? rd-fail-pos rd-fail rd-block-open? rd-skip-block
     rd-radix-letter rd-exactness-letter rd-scan-prefixes rd-radix-scan rd-rational-body?
-    rd-exactness-apply rd-body-number rd-number rd-number-reason? rd-token-at rd-bar
-    rd-datum-comment? rd-report
+    rd-exactness-apply rd-body-number rd-number rd-number-start? rd-number-reason?
+    rd-token-at rd-bar rd-datum-comment? rd-report
     ;; ... and the read-time case folding (change: reader-token-path).  rd-all is the
     ;; worker both whole-source entry points wrap; the CI one is homed in the substrate
     ;; (see *substrate-rehomed*), the plain one stays a published (scheme base) name.
@@ -358,8 +358,8 @@
     ;; (design D10) -- it is homed like %check-input-port, below.
     rd-fail-code rd-fail? rd-fail-pos rd-fail rd-block-open? rd-skip-block
     rd-radix-letter rd-exactness-letter rd-scan-prefixes rd-radix-scan rd-rational-body?
-    rd-exactness-apply rd-body-number rd-number rd-number-reason? rd-token-at rd-bar
-    rd-datum-comment?
+    rd-exactness-apply rd-body-number rd-number rd-number-start? rd-number-reason?
+    rd-token-at rd-bar rd-datum-comment?
     ;; the R7RS lexical additions (change: r7rs-lexical-conformance).  All five answer a
     ;; value or #f and none of them raises, so the substrate is where they belong: the
     ;; unknown-character-name REPORT is rd-char's rd-fail sentinel, decoded up in
