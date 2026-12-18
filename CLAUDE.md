@@ -32,11 +32,12 @@
   Filing an issue touches no files, so it never muddies an in-flight change's diff.
   Note `gh` may have several accounts authenticated; check `gh auth status` and use
   `bwbensonjr` for this repo.
-- Speed, memory, and binary-size debt goes in `docs/PERFORMANCE.md` instead. That file is a
-  *design* backlog — entries are essays with measurements and cross-item sequencing
-  rationale — which is why it stays a document rather than a ticket queue.
-- An OpenSpec change is for work being started; issues and `PERFORMANCE.md` are for what is
-  known but not yet scheduled.
+- Track open speed, memory, binary-size, and build or validation costs in GitHub Issues
+  with the `performance` label. Follow [the performance evaluation guide](docs/PERFORMANCE-EVALUATION.md)
+  for filing, evidence, and follow-up. Keep benchmark history and design rationale in
+  [the performance record](docs/PERFORMANCE.md) or a checked-in report.
+- Link issues when starting an OpenSpec change. Reference resolved scope with `Fixes #N`
+  in the fixing pull request. Update the issue with the remaining scope after a partial fix.
 - Tools narrate what they do. Every tool, script, and pipeline stage
   announces its action, names its inputs and outputs, and reports the
   relevant metrics (sizes, durations, counts) — concise by default,

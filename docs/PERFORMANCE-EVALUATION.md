@@ -158,9 +158,26 @@ not replace semantic regression tests or source verification.
 Keep deterministic resource checks in ordinary regression coverage. Keep expensive
 sampling opt-in, with narration on stderr and machine data on stdout or in the named
 report directory, following [OUTPUT.md](OUTPUT.md). Preserve raw samples, manifests,
-accepted/rejected decisions, and a concise checked-in report. Deferred speed,
-memory, or size work belongs in [PERFORMANCE.md](PERFORMANCE.md); newly discovered
-correctness defects follow the repository's issue policy.
+accepted/rejected decisions, and a concise checked-in report.
+
+## Track performance follow-up
+
+Use the [open performance issue list](https://github.com/bwbensonjr/emit/issues?q=is%3Aissue+is%3Aopen+label%3Aperformance)
+to find outstanding speed, memory, binary-size, and build or validation work. Search
+existing issues by symptom and component before filing. Reuse an issue covering the
+same scope or file a new one with the `performance` label.
+
+Describe the observed symptom, affected compilation or execution path, available
+reproducer and baseline, and the remaining question or possible fix. Mark historical
+numbers and missing provenance explicitly and distinguish measurements from
+hypotheses. Link the checked-in report or the relevant section of
+[PERFORMANCE.md](PERFORMANCE.md). Keep detailed measurements and design reasoning
+with the checked-in evidence. Link the issue from that record when adding or updating
+the associated finding.
+
+When work starts, link the issue from the OpenSpec change and link the change from
+the issue. Use `Fixes #N` in the pull request when it resolves the issue's scope.
+For a partial fix, link the pull request from the open issue and describe what remains.
 
 ## Writer commands
 

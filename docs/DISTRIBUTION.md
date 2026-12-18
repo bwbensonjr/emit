@@ -129,8 +129,8 @@ notarized (paid Apple Developer account).
   select the right code.
 - Propose Emit support upstream in Akku's per-implementation environment
   setup.
-- Ship precompiled artifacts for bundled libraries in binary releases to cut
-  REPL startup time (see `docs/PERFORMANCE.md`).
+- Binary releases use the shared library artifact cache to cut REPL startup time.
+  [Startup measurements and design history](PERFORMANCE.md#p23--the-repl-materializes-every-manifest-library-at-startup-imported-or-not)
 
 ## Suggested sequence
 

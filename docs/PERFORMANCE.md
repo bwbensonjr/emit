@@ -1,60 +1,17 @@
 # Performance & Size Backlog
 
-Known performance, memory, and binary-size debt — each item **deferred by design**, not
-overlooked. This file is a *design* backlog: each entry is an essay with measurements and
-cross-item sequencing rationale, which is why it is a document rather than a ticket queue. Discrete
-correctness defects go to GitHub Issues instead. This is the working list the OpenSpec process chips away at: every entry names
-its symptom, its cause (with file references), a possible fix, its OpenSpec change (once one
-exists), and a check-off when remediation lands.
+This document records Emit's performance measurements, design decisions, and outcomes.
+[Open performance issues](https://github.com/bwbensonjr/emit/issues?q=is%3Aissue+is%3Aopen+label%3Aperformance)
+track current work on speed, memory, binary size, and build or validation cost. The P
+identifiers still identify the original findings. Status descriptions and estimates in the
+historical entries reflect the work and measurements recorded at the time.
 
-Binary size/cleanliness is a first-class design concern here (see `CLAUDE.md` — "small,
-clean, self-contained native executables" is a defining niche), so size items sit alongside
-speed items in this list.
+Binary size and cleanliness are first-class design concerns. See [the project instructions](../CLAUDE.md).
 
 ## Status at a glance
 
-| ID | Item | Kind | Value | Cost | OpenSpec change | Done |
-|----|------|------|-------|------|-----------------|------|
-| [P1](#p1-dead-code-elimination-for-library-units) | Dead-code elimination for library units | size | high | med | `aot-release-profile` | ☑ |
-| [P2](#p2-immediate-non-heap-characters) | Immediate (non-heap) characters | speed + cleanup | med | med | `immediate-characters` | ☑ |
-| [P3](#p3--the-chez-free-paths-recompile-the-standard-library-at-every-invocation) | The Chez-free paths recompile the standard library at every invocation | build speed | **high** | med | `baked-set-artifact-cache` | ☑ |
-| [P4](#p4-on-codepoint-string-indexing) | O(n) codepoint string indexing | speed | low–med | med–high | `codepoint-string-indexing` | ☑ |
-| [P5](#p5-arithmetic-and-call-overhead-ackermann-benchmark) | Arithmetic & call overhead (Ackermann benchmark) | speed | high | med–high | `inline-fixnum-arith-and-self-calls` (A + B-self) | ☑ |
-| [P6](#p6-no-optimizer-pass-known-call-inlining-and-constant-folding) | No optimizer pass: known-call inlining & constant folding | speed + size | med–high | med | `simplify-known-calls` (A) | ☑ |
-| [P7](#p7-boxing-driven-by-desugaring-rather-than-by-mutation) | Boxing driven by desugaring rather than by mutation | speed + size | med | low–med | — | ☑ |
-| [P8](#p8-the-emit-build-path-does-not-tree-shake) | The `emit build` path does not tree-shake | size + build speed | med–high | med | `chez-free-unit-pipeline` | ☑ |
-| [P9](#p9--an-optional-argument-costs-every-call-site-its-cross-unit-direct-call) | An optional argument costs every call site its cross-unit direct call | speed + IR size | **med** (follow-up: −5.00% confirmed) | med | `cross-unit-variadic-direct-calls`, `variadic-min-arity-fast-entry` | ☑ |
-| [P10](#p10--a-library-another-unit-imports-is-never-tree-shaken-the-substrate-ships-whole) | A library another unit imports is never tree-shaken (the substrate ships whole) | size | high | med | `import-dag-tree-shaking` | ☑ |
-| [P11](#p11--every-emit-build-recompiles-the-c-runtime-from-source) | Every `emit build` recompiles the C runtime from source | build speed | **low** (measured: 5%) | low | — | ☐ |
-| [P12](#p12--the-reader-classifier-chain-remains-expensive-after-per-module-jit-optimization) | The reader classifier chain remains expensive after per-module JIT optimization | speed | low | med | `jit-dev-optimization-profile` (measured) | ☐ |
-| [P13](#p13--jitrepl-backend-optimization-profiles) | JIT/REPL backend optimization profiles | speed | med–high | med | `jit-dev-optimization-profile` | ☑ |
-| [P14](#p14--an-aggregate-constant-is-rebuilt-at-every-evaluation) | An aggregate constant is rebuilt at every evaluation | speed + size | low–med | med | — | ☐ |
-| [P15](#p15--indexed-access-bounds-checks-measured-and-free) | Indexed-access bounds checks: measured, and free | speed | n/a | n/a | `checked-indexed-access` | ☑ |
-| [P16](#p16--argument-type-checks-free-in-time-25-in-size-and-the-size-is-where-the-choice-is) | Argument type checks: free in time, +2.5% in size | speed + size | n/a | n/a | `checked-primitive-arguments` | ☑ |
-| [P17](#p17--the-artifact-cache-has-no-eviction) | The artifact cache has no eviction | disk | low | low–med | — | ☐ |
-| [P18](#p18--graph-aware-constant-lowering-has-a-quadratic-identity-memo) | Graph-aware constant lowering has a quadratic identity memo | compile speed | low | med | `r7rs-cyclic-datum-round-trip` | ☐ |
-| [P19](#p19--rt_intern-scanned-the-whole-symbol-table-on-every-quoted-symbol) | `rt_intern` scanned the whole symbol table, on every quoted symbol | speed | **high** | low | — | ☑ |
-| [P20](#p20--string-set-reallocated-and-copied-the-whole-string) | `string-set!` reallocated and copied the whole string | speed + memory | **high** | low | — | ☑ |
-| [P21](#p21--an-output-string-port-is-a-libc-file-and-an-unclosed-one-costs-every-later-port) | An output string port is a libc `FILE`, and an unclosed one costs every later port | speed | med | med–high | `buffer-backed-string-ports` | ☑ |
-| [P22](#p22--a-string-ports-buffer-is-retained-for-the-life-of-the-process) | A string port's buffer is retained for the life of the process | memory | low–med | med | — | ☐ |
-| [P23](#p23--the-repl-materializes-every-manifest-library-at-startup-imported-or-not) | The REPL materializes every manifest library at startup, imported or not | startup speed | **high** | low–med | `defer-manifest-library-init` (fix 1) | ☐ |
-| [P24](#p24--validation-repeats-setup-and-coverage-across-local-and-ci-runs) | Validation repeats setup and coverage across local and CI runs | developer feedback + CI build time | high | med | `streamline-build-and-test` | ☐ |
-| [P25](#p25-malt-object-traversal-and-writer-retention) | Malt object traversal and writer retention | speed + size | low | medium | `improve-writer-performance` (writer investigation; tensor work deferred) | pending |
-| [P26](#p26--an-explicit-port-costs-every-textual-input-call-a-rest-list) | An explicit port costs every textual input call a rest list | speed | low | med | — | ☐ |
-| [P27](#p27--a-call-with-more-than-eight-arguments-to-a-library-procedure-allocates) | A call with more than eight arguments to a library procedure allocates | speed | low | med | — | ☐ |
-| [P28](#p28--compile-time-grows-faster-than-linearly-with-the-size-of-one-body) | Compile time grows faster than linearly with the size of one body | speed | med | ? | — | ☐ |
-| [P29](#p29--hello-world-grew-24-across-r7rs-small-alignment) | Hello-world grew 2.4% across `r7rs-small-alignment` | size | low | low | — | ☐ |
-| [P30](#p30--lto-never-inlines-the-c-runtime-into-scheme-code) | LTO never inlines the C runtime into Scheme code | speed | **high** | low | `remove-hot-path-overheads` | ☑ |
-| [P31](#p31--every-escape-frame-saves-and-restores-the-signal-mask-on-macos) | Every escape frame saves and restores the signal mask on macOS | speed | **high** (call/cc, `guard`) | low | `remove-hot-path-overheads` | ☑ |
-| [P32](#p32--a-variadic-primitive-used-as-a-value-allocates-on-every-call) | A variadic primitive used as a value allocates on every call | speed | med | med | `remove-hot-path-overheads` | ☑ |
-| [P33](#p33--a-closure-with-no-free-variables-is-heap-allocated-at-every-evaluation) | A closure with no free variables is heap-allocated at every evaluation | speed | med | med | `remove-hot-path-overheads` | ☑ |
-| [P34](#p34--flonum-symbol-and-string-literals-are-rebuilt-at-every-evaluation) | Flonum, symbol, and string literals are rebuilt at every evaluation | speed | med | low–med | `remove-hot-path-overheads` (flonum, symbol) | ☑ |
-| [P35](#p35--every-allocation-is-an-out-of-line-libgc-call) | Every allocation is an out-of-line libgc call | speed | med–high | med | `remove-hot-path-overheads` | ☑ |
-| [P36](#p36--a-variadic-prologue-heap-allocates-its-argument-spill) | A variadic prologue heap-allocates its argument spill | speed | low–med | low | `remove-hot-path-overheads` | ☑ |
-| [P37](#p37--loop-carried-flonums-are-boxed-at-every-iteration) | Loop-carried flonums are boxed at every iteration | speed | med | high | — | ☐ |
-
-Legend — **Value**: benefit if fixed. **Cost**: rough implementation effort/risk. These are
-estimates to aid sequencing, not commitments.
+Use the [open performance issue list](https://github.com/bwbensonjr/emit/issues?q=is%3Aissue+is%3Aopen+label%3Aperformance)
+for current status. The notes below preserve the original sequencing decisions.
 
 **Suggested sequencing:** P2 first (self-contained; deletes code as well as speeding things
 up), then P1 (serves the flagship size goal, but carries a design decision — see its note),
@@ -1589,6 +1546,8 @@ explicit non-goal; the measurement it asked for was taken 2026-08-13 and confirm
 
 ## P12 — The reader classifier chain remains expensive after per-module JIT optimization
 
+**Related performance issue** [#263](https://github.com/bwbensonjr/emit/issues/263).
+
 **Status:** ☐ not started (**re-measured and re-scoped again** by
 `jit-dev-optimization-profile`; the safe backend slice recovered none of this path)
 
@@ -1725,6 +1684,8 @@ timings, raw samples, and the compiler-IR byte-identity hash are in the change's
 ---
 
 ## P14 — An aggregate constant is rebuilt at every evaluation
+
+**Related performance issue** [#253](https://github.com/bwbensonjr/emit/issues/253).
 
 **Kind:** speed + size · **Value:** low–med · **Cost:** med · **OpenSpec change:** none · ☐
 
@@ -1897,6 +1858,8 @@ pressing, since it is not specific to this change at all.
 
 ## P17 — The artifact cache has no eviction
 
+**Related performance issue** [#256](https://github.com/bwbensonjr/emit/issues/256).
+
 **Status:** ☐ open
 
 **Symptom.** Nothing ever removes a cache entry. Measured on a developer machine after a single
@@ -1945,6 +1908,8 @@ open question and deliberately left it out of scope.
 ---
 
 ## P18 — Graph-aware constant lowering has a quadratic identity memo
+
+**Related performance issue** [#261](https://github.com/bwbensonjr/emit/issues/261).
 
 **Status:** ☐ open (measured during `r7rs-cyclic-datum-round-trip`)
 
@@ -2137,6 +2102,8 @@ rather than a matter of allocator choice. See P22.
 
 ## P22 — A string port's buffer is retained for the life of the process
 
+**Related performance issue** [#262](https://github.com/bwbensonjr/emit/issues/262).
+
 **Kind:** memory · **Value:** low–med · **Cost:** med · **OpenSpec change:** none · ☐
 
 A string output port's accumulated bytes are never reclaimed while the process runs. They are
@@ -2183,6 +2150,8 @@ behind or alongside A: hanging storage off the record is the same prelude change
 ---
 
 ## P23 — The REPL materializes every manifest library at startup, imported or not
+
+**Related performance issue** [#253](https://github.com/bwbensonjr/emit/issues/253).
 
 **Kind:** startup speed · **Value:** **high** · **Cost:** low–med · **OpenSpec change:**
 `defer-manifest-library-init` (fix 1, landed) · ☐ — **fix 1 is done and measured below**; the
@@ -2444,6 +2413,8 @@ remain explicit release-matrix work rather than inferred successes.
 
 ## P24 — Validation repeats setup and coverage across local and CI runs
 
+**Related performance issues** [#267](https://github.com/bwbensonjr/emit/issues/267), [#266](https://github.com/bwbensonjr/emit/issues/266).
+
 **Kind:** developer feedback and CI build time · **Value:** high · **Cost:** med · **OpenSpec change:** `streamline-build-and-test` · ☐
 
 **Symptom.** At baseline commit `a6238520b38551b1042e9f35a5768e0bcdd29d36`, the full Chez-free native runner executed 53 suites in **2466 s (41:06)** with LLVM 23.1.2 and no Chez. The archived suite log records 0 failures. Six suites account for most elapsed time: R7RS sections, library partition, upstream SRFIs, import sets, installed layout, and binding contexts. The design investigation separately measured three direct Chez unit suites at 0.12, 0.18, and 0.22 s. The two classes of feedback have very different cost and should not be one unconditional developer obligation.
@@ -2494,6 +2465,8 @@ changing that sequencing; it is separate from the current within-workflow
 deduplication and ordinary warmed development loop.
 
 ## P25: Malt object traversal and writer retention
+
+**Related performance issue** [#260](https://github.com/bwbensonjr/emit/issues/260).
 
 **OpenSpec change:** `improve-writer-performance` isolates generic writer costs;
 tensor traversal and renderer-retention optimization remain unscheduled. The
@@ -2563,6 +2536,8 @@ latency improvement.
 
 ## P26 — An explicit port costs every textual input call a rest list
 
+**Related performance issue** [#259](https://github.com/bwbensonjr/emit/issues/259).
+
 **Status:** ☐ open (found implementing `add-srfi-132-and-default-input-port`, issue #214)
 
 **Symptom.** R7RS makes the port of `read-char`, `peek-char`, `read-line`, `read-string`, and
@@ -2610,6 +2585,8 @@ because it's a calling-convention addition and needs compiler regeneration.
 
 ## P27 — A call with more than eight arguments to a library procedure allocates
 
+**Related performance issue** [#264](https://github.com/bwbensonjr/emit/issues/264).
+
 **Status:** ☐ open (found implementing `fix-arity-stack-and-scheme-time`, issue #215)
 
 **Symptom.** Library, REPL, and baked units compile at the pinned closure arity `K` = 8, so a call
@@ -2642,6 +2619,8 @@ call path and a compiler regeneration.
 ---
 
 ## P28 — Compile time grows faster than linearly with the size of one body
+
+**Related performance issues** [#255](https://github.com/bwbensonjr/emit/issues/255), [#254](https://github.com/bwbensonjr/emit/issues/254).
 
 **Status:** ☐ open (found implementing `add-srfi-152-strings`, after issue #227)
 
@@ -2698,6 +2677,8 @@ SRFI 152 upstream acceptance suite expensive. **Cost:** unknown until the cause 
 ---
 
 ## P29 — Hello-world grew 2.4% across `r7rs-small-alignment`
+
+**Related performance issue** [#258](https://github.com/bwbensonjr/emit/issues/258).
 
 **Status:** ☐ open (recorded by `r7rs-small-alignment`, whose design caps unexplained growth at 2%)
 
@@ -2970,6 +2951,8 @@ multi-word constants, re-recorded in `test/module-scaffold-baseline.sh`'s log.
 
 ## P34 — Flonum, symbol, and string literals are rebuilt at every evaluation
 
+**Related performance issue** [#265](https://github.com/bwbensonjr/emit/issues/265).
+
 **Status:** ☑ done for flonums and symbols; strings stay open (change: `remove-hot-path-overheads`, archived at `openspec/changes/archive/2026-12-17-remove-hot-path-overheads`) · **Kind:** speed · **Value:** med · **Cost:** low–med ·
 **OpenSpec change:** `remove-hot-path-overheads` (flonums and symbols; strings stay open)
 
@@ -3074,6 +3057,8 @@ same IR. P26's input calls are cheaper by this allocation, but they still build 
 
 ## P37 — Loop-carried flonums are boxed at every iteration
 
+**Related performance issue** [#257](https://github.com/bwbensonjr/emit/issues/257).
+
 **Status:** ☐ open · **Kind:** speed · **Value:** med · **Cost:** high · **OpenSpec change:** —
 
 **Symptom.** `flo`, a 20M-iteration accumulation loop, is 4.3x Chez. In the profile, `rt_add`,
@@ -3103,9 +3088,10 @@ costliest item here.
 
 ## Maintaining this file
 
-- When an OpenSpec change is proposed for an item, fill its **OpenSpec change** line and the
-  status-table cell with the change name.
-- When remediation lands and the change is archived, tick the ☐ → ☑ in both the item heading
-  and the status table, and add a one-line note pointing at the archived change.
-- New performance/size debt discovered during development goes here first (with cause + fix
-  sketch), so the backlog stays the single source of truth the README points to.
+Keep existing P headings and anchors when updating the historical record. Preserve
+measurements, relevant trade-offs, and links to completed OpenSpec changes. Record new
+measurements or design decisions here or in a checked-in report and link that evidence from
+the relevant issue.
+
+Follow the [performance evaluation process](PERFORMANCE-EVALUATION.md) to
+file or update an issue, link the work to an OpenSpec change, and record its resolution.

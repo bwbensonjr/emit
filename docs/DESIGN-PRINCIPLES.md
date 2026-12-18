@@ -70,8 +70,10 @@ generation of small, stand-alone executables.
 ## Process rules that support the above
 
 - **Planning:** OpenSpec holds designs and work being started (`openspec/`).
-- **Bugs and performance debt:** correctness bugs go in GitHub Issues. Speed, memory
-  and binary-size debt goes in [`PERFORMANCE.md`](PERFORMANCE.md) as design essays.
+- Track correctness defects and open performance work in GitHub Issues. Use the
+  `performance` label for speed, memory, binary-size, and build or validation costs.
+  Preserve benchmark evidence and design rationale in checked-in reports.
+  [Performance evaluation process](PERFORMANCE-EVALUATION.md#track-performance-follow-up)
 - **Formatting:** Scheme layout is applied by pitch, a formatter that Emit itself
   compiles.
 - **Versioning:** every non-trivial change bumps the version under SemVer and adds a
