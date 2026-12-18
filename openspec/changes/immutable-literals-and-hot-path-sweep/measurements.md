@@ -1,0 +1,219 @@
+# Measurements
+
+Evidence for `immutable-literals-and-hot-path-sweep`, recorded under
+`docs/PERFORMANCE-EVALUATION.md`. Baselines are taken on the unmodified 0.22.0 tree; the after
+samples are added by task 12.1 beside each baseline.
+
+## Setup
+
+- **Revision:** `beda1058e51a1de8f7db8f222b10fb665189efd9` (0.22.0, `main` at branch point), clean
+  compiler inputs (`python3 tools/source-fingerprint.py --status` reported `matching`).
+- **Machine:** Apple M3, macOS 26.6.2, arm64, otherwise idle.
+- **Toolchain:** Homebrew LLVM 23.1.4 (`clang++`, `libLLVM.23.1.dylib`), Apple clang 21.0.0 for
+  the runtime, bdw-gc 8.2.12 (Homebrew), Chez Scheme 10.4.1.
+- **Baseline installation:** `make install PREFIX=$PWD/build/sweep/before-prefix`, then `make` to
+  restore the checkout build. Every "before" executable is built by
+  `build/sweep/before-prefix/bin/emit build bench/NAME.scm -o build/sweep/before/NAME`, so an
+  installed library cache, not the checkout, resolves the standard libraries.
+- **Fixtures:** `bench/` beside this file. `bench/measure.sh` runs
+  `tools/performance-measure.py` (2 warm-ups, 10 alternating pairs, process wall and CPU time per
+  child) over every executable workload. Given the same directory twice, it measures a byte copy
+  against the original, so the delta is run-to-run noise. `bench/alternate.py` times shell
+  commands round-robin for the compile-time workloads and keeps every raw sample.
+- **Reader corpus:** `chez --script tools/gen-reader-bench.ss build/sweep/reader-bench.scm`:
+  1,939,560 bytes, 200,000 tokens, sha256
+  `6248636f095f57b3de55c813e3e3d6ebe5189cc7dc8314ae4c64397e865b7708`.
+
+## 1.1 Baselines
+
+### Executable workloads (`emit build`)
+
+`bench/measure.sh build/sweep/before build/sweep/before build/sweep/reports/baseline`. Process wall
+seconds. The "after" columns are the noise run: a byte copy of the same executable.
+
+| workload | median | min-max | copy median | min-max | delta |
+|---|---:|---|---:|---|---:|
+| `str-literal` (20M calls returning a 31-byte literal) | 0.611 | 0.563-0.630 | 0.614 | 0.564-0.649 | +0.4% |
+| `str-shared` (control: one shared string) | 0.023 | 0.023-0.030 | 0.023 | 0.023-0.030 | -0.1% |
+| `vec-literal` (20M calls returning `'#(1 2 3)`, P14) | 0.207 | 0.200-0.214 | 0.207 | 0.199-0.213 | -0.1% |
+| `read-char-port` (10M explicit-port `read-char`, P26) | 0.157 | 0.153-0.162 | 0.157 | 0.155-0.160 | +0.3% |
+| `optional-user fixed` (10M fixed-arity calls) | 0.016 | 0.014-0.016 | 0.016 | 0.016-0.016 | +0.0% |
+| `optional-user rest` (the same body behind a rest parameter) | 0.061 | 0.059-0.067 | 0.061 | 0.059-0.067 | +0.0% |
+| `apply-append 1000 50` (P28, 50 reps) | 0.172 | 0.167-0.200 | 0.171 | 0.163-0.202 | -0.4% |
+| `apply-append 2000 50` | 0.633 | 0.618-0.654 | 0.630 | 0.618-0.685 | -0.5% |
+| `apply-append 4000 50` | 2.889 | 2.823-2.948 | 2.855 | 2.785-2.939 | -1.2% |
+
+Every workload reproduces within 1.5% between the two sides. The string literal costs
+0.59 s over the shared-string control: about 29 ns per evaluation. `apply string-append` grows
+by 3.7x per doubling, so the time per character grows with the piece count: 34, 63, and 144 ns
+per output character at 1k, 2k, and 4k pieces.
+
+Raw paired samples: `build/sweep/reports/baseline/*.json` (the `samples` field).
+
+### Hello-world size
+
+`bench/hello.scm` (`(display "hello, world") (newline)`): **38,312 bytes**, 130 `nm` symbols, 19
+of them text (`nm build/sweep/before/hello | grep -c ' [Tt] '`).
+
+### `(scheme char)` import (P14)
+
+`bench/char-import.scm`. A cold run uses an empty user cache and an empty shared cache
+(`EMIT_SHARED_CACHE=build/sweep/shared-empty EMIT_CACHE=<fresh dir>`); a warm run reuses that
+user cache.
+
+| run | pass 1 median (s) | pass 2 median (s) |
+|---|---:|---:|
+| cold import | 4.049 (3.968-4.055) | 4.248 (4.168-4.402) |
+| warm import, user cache | 0.514 (0.510-0.522) | 0.533 (0.525-0.535) |
+| warm import, installed shared cache | 0.228 (0.227-0.233) | |
+
+The `(scheme char)` unit's portable IR is **3,197,108 bytes**, its native object 1,181,520
+bytes. Its IR holds 22,768 `rt_make_vector`/`rt_vector_set` call lines: the Unicode tables are
+vector literals rebuilt by the unit's initializer.
+
+### Quoted-list lowering (P18)
+
+`bench/qlist-measure.sh EMIT OUTDIR`: `--emit` of one top-level quoted list of N fixnums, kept live
+by a `set-car!` (`bench/gen-quoted-list.sh`), with `--no-prelude`, warm (one untimed run first).
+
+| N | Emit pass 1 | Emit pass 2 | Chez pass 1 | Chez pass 2 | IR bytes |
+|---:|---:|---:|---:|---:|---:|
+| 4,000 | 0.439 | 0.353 | 0.416 | 0.434 | 614,946 |
+| 16,000 | 4.484 | 4.650 | 1.398 | 1.491 | 2,507,947 |
+| 64,000 | 72.161 | 74.696 | 14.395 | 16.237 | 10,225,950 |
+
+The IR grows linearly. Time grows 10x per 4x under Chez and 16x per 4x under Emit.
+
+**The Emit side has a second quadratic, in the reader, not in lowering.** A `sample` of the
+64,000-pair Emit run put `emit.internal:code:rd-seen?` at the top of the stack. `rd-finish`
+(`src/prelude.scm`) runs `rd-resolve` over every datum it reads, labels or not, and `rd-resolve`
+keeps the path from the root in a list it searches with `rd-seen?`. A list of N pairs is a path of
+depth N, so the walk is O(N^2). With the constant pruned (no `set-car!`), the same compile still
+took 3.5 s at 16,000 and 55 s at 64,000. The D5 memo fix therefore makes the Chez column linear but
+not the Emit column. See "Open scope" below.
+
+### Reader corpus (P12)
+
+`bench/read-corpus.scm` over the corpus on stdin. `alternate.py --runs 5 --stdin
+build/sweep/reader-bench.scm`. `hello` is `bench/hello.scm` on the same path, the fixed startup and
+JIT cost.
+
+| path | pass 1 median (s) | pass 2 median (s) |
+|---|---:|---:|
+| `emit run -O0` | 0.283 (0.278-0.285) | 0.284 (0.279-0.291) |
+| `emit run -O2` | 0.275 (0.272-0.282) | 0.274 (0.263-0.281) |
+| `emit build` (AOT) | 0.109 (0.108-0.121) | 0.108 (0.107-0.120) |
+| `emit run -O0`, `hello` | 0.124 | 0.125 |
+| `emit run -O2`, `hello` | 0.124 | 0.125 |
+
+The read itself is about 0.16 s on the JIT and 0.11 s AOT. P12 recorded 3.6 s and 2.9 s for this
+corpus on 2026-08-20; the runtime fixes P19 to P21 removed most of that since.
+
+## 1.2 Profiles and the D13 gate
+
+All profiles: `sample PID SECONDS` against `build/sweep/before-prefix/bin/emit`. Compiled Scheme
+procedures appear as `code_N`; their names come from the `@.proc.N` arity-error constant in
+`bootstrap/embed-repl.ll`. Tail calls flatten the stacks, so inclusive counts below are per
+function, not per caller chain. Fixtures: `build/sweep/gen-late.py`, plus the generators quoted
+in each issue.
+
+### #270: admitted
+
+A session that groups 1,000 definitions in one `begin`, then enters 300 definitions each followed
+by `#t`, one form at a time (`python3 gen-late.py 1000 300`):
+
+| session | 600 late forms | per form |
+|---|---:|---:|
+| no prior definitions (`gen-late.py 0 300`) | 28.8 s | 48 ms |
+| 1,000 prior definitions | 232.0 s | 387 ms |
+
+A 15 s sample taken 40 s in (during the late forms): 11,336 samples on the compiler thread, of which
+**10,525 (93%) are in `memq`** and 708 in `assq`. Every other function has fewer than 600.
+
+The per-form work in `src/repl-core.ss` that scans session-sized lists:
+
+- After lowering each form, `repl-compile-source-form` loops over every name in
+  `*repl-own-names*`, and for each one tests `memq` against `*repl-owned-globals*` and `assq`
+  against the session environment. That is O(names x globals) per form.
+- `repl-session-bindings`, called for each form, filters `*repl-source-aliases*` by `memq`
+  against `*repl-source-names*` and `*repl-own-names*`. That is O(aliases x names) per form.
+
+D13 gate: the profile names one data structure (the session name lists, searched linearly inside
+a per-form loop over the same lists), and the fix is a list lookup becoming a table. Building an
+eq hash set from each list once per form, then testing membership in it, keeps every list, its
+order, and therefore the IL and IR unchanged. It uses the host-neutral
+`make-eq-hash-table`/`hash-table-ref/default`/`hash-table-set!` that D5 adds. Admitted under task
+10.3.
+
+### #255: not admitted
+
+`macro2000.scm` (one `syntax-rules` macro and 2,000 top-level uses) compiles in 8.2 s under
+`emit run`; `defs2000.scm` (2,000 one-line procedure definitions) in 13.1 s.
+
+- **Macro case** (5 s sample, 2 s in): mostly collector work, `GC_push_contents_hdr`,
+  `GC_mark_from`, and `rt_alloc_refill`, then `sfy-uses` (625) and `sfy-rewrite` (310), followed
+  by `%map1`, `append`, and `rt_build_rest`. 2,000 top-level expressions become 2,000 bindings
+  of the program's `letrec`. `sfy-bind` (`src/passes/simplify.ss`) runs `sfy-uses` for each
+  binding over all of its siblings and the body, so the occurrence survey is O(bindings x body)
+  and allocates a list per survey.
+- **Definitions case** (8 s sample, 3 s in): `assq` (1,745 of 6,045, 29%), `memq` (617),
+  `syntax-binding-key` (374), and the expander's `walk` and `loop` frames. Tail calls hide the
+  `assq` caller.
+
+D13 gate: neither cause is a lookup that a table replaces. The simplify survey needs incremental
+use counts that rules 1 to 3 update as they inline, propagate, and drop bindings, while staying
+shadow-aware. That is an algorithm change with its own IL-identity risk. The definitions case
+spreads over several expander lookups. Not admitted. The profile summary is posted on #255
+(https://github.com/bwbensonjr/emit/issues/255#issuecomment-7841709388), and the
+item leaves the bundle.
+
+## 1.3 Literal-mutation audit
+
+Scope: `src/` (prelude and compiler), hand-authored `lib/**/*.sld` and their included `.scm`
+files, `demos/`, `test/` (Scheme files and the Scheme embedded in test scripts), `tools/`.
+
+**(a) A name bound to a string, vector, or bytevector literal that is later mutated.** The
+scanner `bench/audit-literal-mutation.py` (run as `python3 openspec/changes/immutable-literals-and-hot-path-sweep/bench/audit-literal-mutation.py src lib
+demos test tools` from the repository root) looked for every binding
+form whose initializer is a string, `#(`, `'#(`, `#u8(`, or `(quote #` literal, every mutator
+(`string-set!`, `string-fill!`, `string-copy!`, `vector-set!`, `vector-fill!`, `vector-copy!`,
+`bytevector-u8-set!`, `bytevector-copy!`, `read-bytevector!`, `vector-sort!`) whose first operand
+is such a name in the same file, and every mutator whose first operand is itself a literal. It
+reported four sites, all false positives:
+
+| site | why it is not a finding |
+|---|---|
+| `test/typed-argument-tests.sh:151` | `(vector-set! "abc" 0 1)`: a type-error test; the tag check reports "not a vector" before any immutable check |
+| `test/typed-argument-tests.sh:310` | `(vector-set! a 0 999)` with `a` bound to `"abc"`: the same type-error test at the REPL |
+| `test/cyclic-datum-tests.sh:107` | `x` is `(vector (quote a) #f)` here; the scanner matched an unrelated `x` |
+| `test/indexed-access-tests.sh:101` | `s` is `(make-string 2 #\x)` here; the scanner matched an unrelated `s` |
+
+No mutated name in the compiler sources is bound to a literal, which is what the regeneration
+depends on.
+
+**(b) A procedure R7RS calls newly allocated that returns a nonempty literal.** Checked every
+prelude and library definition of `string`, `make-string`, `substring`, `string-append`,
+`string-copy`, `list->string`, `string-map`, `vector->string`, `string->vector`, `vector-copy`,
+`vector-append`, `vector-map`, `bytevector-copy`, `bytevector-append`, `utf8->string`,
+`string->utf8`, `number->string`, `read-line`, `read-string`, and `get-output-string`.
+
+| finding | fix |
+|---|---|
+| `number->string` returned the literal `"0"` for an exact zero (`src/prelude.scm`) | `(string-copy "0")` |
+
+Every other one builds its result with `make-string`, `make-vector`, `make-bytevector`,
+`list->string`, `substring`, or a runtime constructor. `string-map`'s `str-map-piece` passes
+through a string the user's procedure returned, which is then joined into a fresh result. An
+empty literal (`""`, `#()`) needs no fix: no store can reach it, and the bulk mutators skip an
+empty range.
+
+`bash tools/test.sh units` after the fix: 18 of 18 suites passed.
+
+## Open scope
+
+- **The reader's `rd-resolve` walk is quadratic in datum depth** (found while measuring P18,
+  above). It is not a lowering cost, and neither #261 nor this change's tasks named it.
+  **Decision (2026-12-18, requester):** fix it in this change as task 10.4. `rd-finish` skips
+  `rd-resolve` when the read defined no datum label, because a placeholder exists only for a
+  label. The fix is a prelude edit inside the same regeneration, and it lets the "Constant
+  lowering is linear" scenario hold on the Emit host as well as on Chez.
