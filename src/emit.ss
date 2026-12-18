@@ -41,9 +41,9 @@
 
 ;; --- private byte-array constants (module-level globals, reset per program) ---
 ;; Symbol names and string literals both become private constant globals holding
-;; their UTF-8 bytes; a symbol adds a per-use rt_intern call, a string a per-use
-;; rt_make_string.  Globals are accumulated here and prepended to the module by
-;; emit-program.
+;; their UTF-8 bytes; a symbol adds a per-site interned-symbol slot, a string a static
+;; string object around the bytes (design D3).  Globals are accumulated here and
+;; prepended to the module by emit-program.
 ;; list of "@.str.*.N = ..." definition lines
 (define sym-globals '())
 
@@ -53,6 +53,10 @@
 (define sym-n 0)
 (define clo-table '()) ; code label -> its static closure constant (design D4)
 (define flo-table '()) ; ir-double text -> its constant flonum object (design D5)
+;; string text -> its static immutable string object (change:
+;; immutable-literals-and-hot-path-sweep, design D3).  An equal? hash table, made on the
+;; first string literal: a unit such as the compiler has thousands of them.
+(define str-table #f)
 (define slot-table '()) ; symbol name -> its interned-symbol cache slot (design D5)
 (define loc-table '()) ; file name -> its private C-string global (design D3)
 (define (reset-symbols!)
@@ -61,6 +65,7 @@
   (set! loc-table '())
   (set! clo-table '())
   (set! flo-table '())
+  (set! str-table #f)
   (set! slot-table '())
   (set! sym-n 0))
 (define (symbol-globals) (concat-strings (reverse sym-globals)))
@@ -358,6 +363,191 @@
               (set! flo-table (cons (cons text g) flo-table))
               g)])))
 
+;; --- static immutable literals (change: immutable-literals-and-hot-path-sweep, design D3) ---
+;; A string, a bytevector, and a vector whose elements are all static-encodable become
+;; private globals laid out as the runtime lays out the heap object, with HDR_IMMUTABLE
+;; (1 << 16, src/runtime/runtime.c) ORed into the header so every store refuses them.  They
+;; are 8-byte aligned so the TAG_EXT tag fits, and they hold no heap pointer, so they need
+;; no GC root, in JIT memory too.  The one word written later is a non-ASCII string's
+;; codepoint index, which the runtime allocates uncollectable for an immutable string
+;; (design D4); that string is therefore a writable `global`, and every other static
+;; object is `constant`.
+(define (immutable-header code) (number->string (+ code 65536)))
+
+;; The tagged value of static object G inside another global's initializer, as a constant
+;; expression: G + 7 is G | TAG_EXT because G is 8-aligned.
+(define (static-object-const g)
+  (string-append "ptrtoint (ptr getelementptr (i8, ptr " g ", i64 7) to i64)"))
+
+;; The tagged value of static object G at a use site.
+(define (static-object-operand g)
+  (let* ([raw (fresh-temp)] [t (fresh-temp)])
+    (emit! (string-append raw " = ptrtoint ptr " g " to i64"))
+    (emit! (string-append t " = or i64 " raw ", 7"))
+    t))
+
+;; `{ HDR_STRING|HDR_IMMUTABLE, byte-length, cp-length, bytes, index }`, one per distinct
+;; text per unit, as R7RS permits for literals.  The bytes keep rt_make_string's
+;; trailing NUL.
+(define (static-string-global d)
+  (or (and str-table (hash-table-ref/default str-table d #f))
+      (let* ([g+len (emit-cstring-global "@.str.lit." d)]
+             [bytes (car g+len)]
+             [blen (cadr g+len)]
+             [cplen (string-length d)]
+             [g (string-append "@.str.obj." (number->string sym-n))]
+             [def (string-append
+                    g
+                    (if (= blen cplen) " = private constant " " = private global ")
+                    "{ i64, i64, i64, ptr, ptr } { i64 "
+                    (immutable-header 0)
+                    ", i64 "
+                    (number->string blen)
+                    ", i64 "
+                    (number->string cplen)
+                    ", ptr "
+                    bytes
+                    ", ptr null }, align 8\n")])
+        (set! sym-n (+ sym-n 1))
+        (set! sym-globals (cons def sym-globals))
+        (unless str-table (set! str-table (make-hash-table)))
+        (hash-table-set! str-table d g)
+        g)))
+
+;; The c"..." body of a bytevector's bytes.  An empty one gets one zero byte, as
+;; rt_make_bytevector allocates one.
+(define (bytevector-cstring d)
+  (let ([n (bytevector-length d)])
+    (if (= n 0)
+        "\\00"
+        (let loop ([i (- n 1)] [acc '()])
+          (if (< i 0)
+              (concat-strings acc)
+              (loop (- i 1) (cons (byte-escape (bytevector-u8-ref d i)) acc)))))))
+
+;; `{ HDR_BYTEVECTOR|HDR_IMMUTABLE, length, bytes }`.
+(define (static-bytevector-global d)
+  (let* ([n (bytevector-length d)]
+         [suffix (number->string sym-n)]
+         [bytes (string-append "@.bv.bytes." suffix)]
+         [g (string-append "@.bv.obj." suffix)]
+         [def (string-append bytes
+                             " = private unnamed_addr constant ["
+                             (number->string (if (= n 0) 1 n))
+                             " x i8] c\""
+                             (bytevector-cstring d)
+                             "\"\n"
+                             g
+                             " = private constant { i64, i64, ptr } { i64 "
+                             (immutable-header 1)
+                             ", i64 "
+                             (number->string n)
+                             ", ptr "
+                             bytes
+                             " }, align 8\n")])
+    (set! sym-n (+ sym-n 1))
+    (set! sym-globals (cons def sym-globals))
+    g))
+
+;; `{ HDR_VECTOR|HDR_IMMUTABLE, length, e0, ... }`.  The global is named, and published in
+;; the static memo, before its elements are encoded, so a cycle back to D refers to it.
+(define (static-vector-global d)
+  (let ([g (string-append "@.vec.obj." (number->string sym-n))] [n (vector-length d)])
+    (set! sym-n (+ sym-n 1))
+    (static-memo-put! d g)
+    (let* ([elems
+             (let loop ([i 0] [acc '()])
+               (if (= i n)
+                   (reverse acc)
+                   (loop (+ i 1)
+                         (cons (string-append "i64 "
+                                              (static-element-const (vector-ref d i)))
+                               acc))))]
+           [words (cons (string-append "i64 " (immutable-header 2))
+                        (cons (string-append "i64 " (number->string n)) elems))]
+           [def (string-append g
+                               " = private constant ["
+                               (number->string (+ n 2))
+                               " x i64] ["
+                               (comma-join words)
+                               "], align 8\n")])
+      (set! sym-globals (cons def sym-globals))
+      g)))
+
+;; A static vector's element as an initializer word: an immediate's own word, or a nested
+;; static object's tagged constant expression.
+(define (static-element-const e)
+  (cond
+    [(string? e) (static-object-const (static-string-global e))]
+    [(or (vector? e) (bytevector? e)) (static-object-const (static-global e))]
+    [(and (real? e) (not (exact? e))) (static-object-const (flonum-literal-global e))]
+    ;; an immediate: encode-const* returns its word and emits nothing
+    [else (encode-const* e)]))
+
+;; A vector's or bytevector's static global, once per object within one outer constant.
+(define (static-global d)
+  (or (static-memo-ref d)
+      (if (vector? d)
+          (static-vector-global d)
+          (let ([g (static-bytevector-global d)]) (static-memo-put! d g) g))))
+
+;; Per outer constant, like the identity memo below: a static object's global by identity,
+;; and each vector's classification, 'static or 'dynamic.
+(define *static-memo* #f)
+(define *static-class* #f)
+(define (static-memo-ref d)
+  (and *static-memo* (hash-table-ref/default *static-memo* d #f)))
+(define (static-memo-put! d g)
+  (unless *static-memo* (set! *static-memo* (make-eq-hash-table)))
+  (hash-table-set! *static-memo* d g))
+(define (static-class v)
+  (and *static-class* (hash-table-ref/default *static-class* v #f)))
+(define (static-class-set! v c)
+  (unless *static-class* (set! *static-class* (make-eq-hash-table)))
+  (hash-table-set! *static-class* v c))
+
+;; Whether vector D is static-encodable: no symbol or pair is reachable from it through
+;; vector elements.  Every vector reachable that way is classified at once, so a cycle needs
+;; no special case and the work is linear: collect them with the vectors that contain each,
+;; mark the ones holding a symbol or a pair (or an already-dynamic vector) dynamic, and
+;; spread "dynamic" back to every container.
+(define (vector-static? d)
+  (unless (static-class d) (classify-vectors! d))
+  (eq? (static-class d) 'static))
+
+(define (classify-vectors! root)
+  (let ([parents (make-eq-hash-table)] [members '()] [bad '()])
+    (hash-table-set! parents root '())
+    (let loop ([stack (list root)])
+      (unless (null? stack)
+        (let ([v (car stack)])
+          (set! members (cons v members))
+          (let scan ([i 0] [stack (cdr stack)])
+            (if (= i (vector-length v))
+                (loop stack)
+                (let ([e (vector-ref v i)])
+                  (cond
+                    [(or (symbol? e)
+                         (pair? e)
+                         (and (vector? e) (eq? (static-class e) 'dynamic)))
+                      (set! bad (cons v bad))
+                      (scan (+ i 1) stack)]
+                    [(and (vector? e) (not (static-class e)))
+                      (let ([ps (hash-table-ref/default parents e #f)])
+                        (hash-table-set! parents e (cons v (or ps '())))
+                        (scan (+ i 1) (if ps stack (cons e stack))))]
+                    [else (scan (+ i 1) stack)])))))))
+    (for-each (lambda (v) (static-class-set! v 'static)) members)
+    (let spread ([work bad])
+      (unless (null? work)
+        (let ([v (car work)])
+          (if (eq? (static-class v) 'dynamic)
+              (spread (cdr work))
+              (begin
+                (static-class-set! v 'dynamic)
+                (spread (append (hash-table-ref/default parents v '())
+                                (cdr work))))))))))
+
 ;; One quoted datum is a graph, not necessarily a tree: datum labels can make an
 ;; aggregate cyclic or make two edges share the same string/pair/vector/bytevector.
 ;; The identity memo is reset at each outer constant and is keyed by eq? deliberately --
@@ -375,7 +565,11 @@
   (unless *const-memo* (set! *const-memo* (make-eq-hash-table)))
   (hash-table-set! *const-memo* d operand))
 
-(define (encode-const d) (set! *const-memo* #f) (encode-const* d))
+(define (encode-const d)
+  (set! *const-memo* #f)
+  (set! *static-memo* #f)
+  (set! *static-class* #f)
+  (encode-const* d))
 
 ;; Immediates encode inline to an operand with no emission.  Heap constants are
 ;; memoized by object identity; recursive aggregates publish their allocation
@@ -420,19 +614,11 @@
             (emit!
               (string-append t " = phi i64 [ " v ", %" from " ], [ " i ", %" ib " ]"))
             t)]
-        [(string? d) ; UTF-8 bytes + rt_make_string
-          (let* ([g+len (emit-cstring-global "@.str.lit." d)]
-                 [g (car g+len)]
-                 [len (cadr g+len)])
-            (let ([t (fresh-temp)])
-              (emit! (string-append t
-                                    " = call i64 @rt_make_string(ptr "
-                                    g
-                                    ", i64 "
-                                    (number->string len)
-                                    ")"))
-              (const-memo-put! d t)
-              t))]
+        ;; A string literal is a static immutable string object, one per distinct text
+        ;; per unit (design D3): evaluating it neither copies nor allocates.
+        [(string? d) (let ([t (static-object-operand (static-string-global d))])
+                       (const-memo-put! d t)
+                       t)]
         [(pair? d) ; allocate, publish, fill
           (let ([t (fresh-temp)])
             (emit! (string-append t
@@ -449,71 +635,50 @@
               (emit!
                 (string-append sd " = call i64 @rt_set_cdr(i64 " t ", i64 " dd ")")))
             t)]
-        ;; Vector and bytevector constants materialize at runtime like a pair does, but
-        ;; ALLOCATE-THEN-FILL rather than build bottom-up: rt_make_vector once, then one
-        ;; rt_vector_set per element, each element operand from a recursive encode-const
-        ;; (change: reader-datum-parity; issue #64).  The reader reads #(...) and #u8(...)
-        ;; and core-language requires that it SHALL, so refusing them here was a datum the
-        ;; compiler could read and not compile -- `emit: bad const ?`, naming nothing because
-        ;; the renderer had no vector arm either.
-        ;;
-        ;; The fill is the unspecified value; every slot is assigned immediately after, so it
-        ;; is never observable.  A static LLVM global (what strings do) would only work for an
-        ;; all-immediate vector -- a symbol element needs rt_intern at run time -- so it would
-        ;; mean two paths for one clause; noted in PERFORMANCE.md instead.
+        ;; A vector whose elements are all static-encodable, and every bytevector, is a
+        ;; static immutable object (design D3).  A vector that reaches a symbol or a pair
+        ;; through its elements is built at run time, ALLOCATE-THEN-FILL like a pair:
+        ;; rt_make_vector, published in the memo so a cycle back to it finds the operand,
+        ;; one rt_vector_set per element, then rt_freeze, which makes it immutable only once
+        ;; it is filled.  The fill value is never observable: every slot is assigned
+        ;; before the vector escapes.
         [(vector? d)
-          (let ([t (fresh-temp)] [n (vector-length d)])
-            (emit! (string-append t
-                                  " = call i64 @rt_make_vector(i64 "
-                                  (fixnum-word n)
-                                  ", i64 "
-                                  (encode-const-unspec)
-                                  ")"))
-            (const-memo-put! d t)
-            (let loop ([i 0])
-              (if (>= i n)
-                  t
-                  (let ([e (encode-const* (vector-ref d i))] [s (fresh-temp)])
-                    (emit! (string-append s
-                                          " = call i64 @rt_vector_set(i64 "
-                                          t
-                                          ", i64 "
-                                          (fixnum-word i)
-                                          ", i64 "
-                                          e
-                                          ")"))
-                    (loop (+ i 1))))))]
+          (if (vector-static? d)
+              (let ([t (static-object-operand (static-global d))])
+                (const-memo-put! d t)
+                t)
+              (let ([t (fresh-temp)] [n (vector-length d)])
+                (emit! (string-append t
+                                      " = call i64 @rt_make_vector(i64 "
+                                      (fixnum-word n)
+                                      ", i64 "
+                                      (encode-const-unspec)
+                                      ")"))
+                (const-memo-put! d t)
+                (let loop ([i 0])
+                  (if (>= i n)
+                      (let ([f (fresh-temp)])
+                        (emit! (string-append f " = call i64 @rt_freeze(i64 " t ")"))
+                        t)
+                      (let ([e (encode-const* (vector-ref d i))] [s (fresh-temp)])
+                        (emit! (string-append s
+                                              " = call i64 @rt_vector_set(i64 "
+                                              t
+                                              ", i64 "
+                                              (fixnum-word i)
+                                              ", i64 "
+                                              e
+                                              ")"))
+                        (loop (+ i 1)))))))]
         [(bytevector? d)
-          (let ([t (fresh-temp)] [n (bytevector-length d)])
-            (emit! (string-append t
-                                  " = call i64 @rt_make_bytevector(i64 "
-                                  (fixnum-word n)
-                                  ", i64 "
-                                  (fixnum-word 0)
-                                  ")"))
-            (const-memo-put! d t)
-            (let loop ([i 0])
-              (if (>= i n)
-                  t
-                  (let ([s (fresh-temp)])
-                    (emit! (string-append s
-                                          " = call i64 @rt_bytevector_u8_set(i64 "
-                                          t
-                                          ", i64 "
-                                          (fixnum-word i)
-                                          ", i64 "
-                                          (fixnum-word (bytevector-u8-ref d i))
-                                          ")"))
-                    (loop (+ i 1))))))]
+          (let ([t (static-object-operand (static-global d))]) (const-memo-put! d t) t)]
         ;; inexact real (flonum) literal (change: inexact-numbers): emit its canonical
         ;; decimal as a C string constant and rebuild the flonum at runtime with
         ;; A constant flonum object (flonum-literal-global above), tagged TAG_EXT.  Placed
         ;; after the exact/char/symbol/string/pair clauses; an integral flonum (3.0)
         ;; reaches here because it fails clause 1's exact? test.
         [(and (real? d) (not (exact? d)))
-          (let* ([g (flonum-literal-global d)] [raw (fresh-temp)] [t (fresh-temp)])
-            (emit! (string-append raw " = ptrtoint ptr " g " to i64"))
-            (emit! (string-append t " = or i64 " raw ", 7"))
+          (let ([t (static-object-operand (flonum-literal-global d))])
             (const-memo-put! d t)
             t)]
         [else (error 'emit "bad const" d)]))))
@@ -617,11 +782,15 @@
     (%load-request "rt_load_request") (%load-invoke "rt_load_invoke")))
 
 ;; --- string helpers ---
+;; Through concat-strings (below), so a static vector literal's thousands of words join in
+;; linear time; a right fold over string-append recopied the joined tail at every step.
 (define (comma-join lst)
-  (cond
-    [(null? lst) ""]
-    [(null? (cdr lst)) (car lst)]
-    [else (string-append (car lst) ", " (comma-join (cdr lst)))]))
+  (if (null? lst)
+      ""
+      (let loop ([xs (cdr lst)] [acc (list (car lst))])
+        (if (null? xs)
+            (concat-strings (reverse acc))
+            (loop (cdr xs) (cons (car xs) (cons ", " acc)))))))
 (define (i64s ops) (comma-join (map (lambda (o) (string-append "i64 " o)) ops)))
 (define (label-line? l)
   (let ([n (string-length l)]) (and (> n 0) (char=? (string-ref l (- n 1)) #\:))))

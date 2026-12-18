@@ -6,11 +6,13 @@
 ;;; which every compiler unit imports; Chez has its own eq hashtable under different names.
 ;;; Each Chez entry that includes the flat core (src/compile.ss and the Chez test drivers)
 ;;; includes this file first, so both hosts run the same core text.  Only the operations the
-;;; core uses are here; an eq table is the only kind it needs, because its keys are datums
-;;; and session symbols compared by identity.
+;;; core uses are here.  Most of its tables are eq tables, keyed by datums and session
+;;; symbols compared by identity; the one equal? table shares a unit's string literals by
+;;; their text (design D3).
 ;;;
 ;;; This file is not a compiler input: Emit never reads it.
 
 (define (make-eq-hash-table) (make-eq-hashtable))
+(define (make-hash-table) (make-hashtable equal-hash equal?))
 (define (hash-table-ref/default table key default) (hashtable-ref table key default))
 (define (hash-table-set! table key value) (hashtable-set! table key value))

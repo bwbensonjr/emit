@@ -262,3 +262,32 @@ empty range.
   #3#)` still resolve to the cyclic and shared objects. A datum that does define a label still
   takes the quadratic walk; no workload in this change needs a deep labeled datum. The
   Emit-hosted P18 times wait for regeneration.
+
+## 6.2 and 6.3: static literals (Chez-hosted check)
+
+`build/sweep/d3.scm` (the task's literals, with Chez's `#vu8(` spelling for `#u8(`, since the Chez
+driver reads source with Chez's reader) compiled with `src/compile.ss --emit-ir`, then linked
+directly with `src/runtime/runtime.c`:
+
+- `"hello"` is `@.str.obj.N`, `private constant`, header `65536`, with no `rt_make_string`. A
+  second `"hello"` in another procedure refers to the same global, and `(eq? (f) (s))` is `#t`.
+- `'#(1 2.5 "x" #u8(7) #(3))` is one `[7 x i64]` constant whose elements are the tagged GEP
+  constant expressions of `@.flo`, `@.str.obj`, `@.bv.obj`, and `@.vec.obj` globals. There is no
+  `rt_make_vector`, `rt_vector_set`, `rt_make_bytevector`, or `rt_bytevector_u8_set` for it.
+- `'#0=#(1 #0#)` is a `[4 x i64]` constant whose second element refers to itself.
+- `'#(a 1)` is built with `rt_make_vector` and filled, then `rt_freeze`. `'#1=#(#(#1# x))`, two
+  vectors that reach a symbol through a cycle, both take that path and are both frozen.
+- `'("abc" #(1))` keeps the pair code, with a static string and a static vector inside it.
+- `"αβγδ"` is a writable `private global` (word 4 receives the index), `'#(#u8() "")` gets a
+  one-byte bytes array for the empty bytevector.
+
+The linked program prints every value correctly and preserves both cycles. A second probe
+(`build/sweep/d3b.scm`) shows `string-set!`, `vector-set!` (static and frozen), and
+`bytevector-u8-set!` on literals reporting `"<op>: immutable <kind>"`, `string-copy` of a literal
+staying mutable, and `"αβγδ"` indexing the same before and after 200,000 allocations.
+
+**A quadratic in `comma-join`, found here.** The static vector path joins every element word
+with `comma-join`, which was a right fold over `string-append`. One quoted vector of 64,000
+fixnums plus one of 16,000 two-element vectors (`build/sweep/bigvec.scm`) took 12.26 s in
+`emit-program` under Chez. With `comma-join` going through `concat-strings` it takes 0.09 s, and
+the D3 fixture's IR is byte-identical.
