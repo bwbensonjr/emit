@@ -674,7 +674,9 @@
     (if (null? rest) acc (loop (list op acc (car rest)) (cdr rest)))))
 
 ;; N-ary `string-append` -> left-folded binary primcalls (the runtime op is
-;; binary), mirroring the arithmetic fold.  () -> "".  One argument appends it to "",
+;; binary), mirroring the arithmetic fold.  () appends "" to "": a literal "" is one shared
+;; immutable object (change: immutable-literals-and-hot-path-sweep, design D3), and the
+;; result must be newly allocated.  One argument appends it to "",
 ;; because R7RS requires a newly allocated result and the runtime op always allocates
 ;; (and checks the argument is a string); returning the argument itself made
 ;; `(eq? s (string-append s))` true (change: add-srfi-152-strings).  A bare `string-append` in value position is handled separately by the
@@ -684,7 +686,7 @@
 (define (expand-string-append exp1 args)
   (let ([xs (map-lr exp1 args)])
     (cond
-      [(null? xs) ""]
+      [(null? xs) (fold-arith 'string-append (list "" ""))]
       [(null? (cdr xs)) (fold-arith 'string-append (cons "" xs))]
       [else (fold-arith 'string-append xs)])))
 
@@ -745,25 +747,25 @@
   ;; Every reader vector is wrapped once at ingress, so a datum cannot forge an
   ;; identifier by spelling its serialized tag. Saved transformer syntax is
   ;; already trusted compiler output and does not cross this ingress again.
-  (let ([seen '()])
+  (let ([seen (make-eq-hash-table)])
     (let walk ([x x])
       (cond
-        [(vector? x) (let ([old (assq x seen)])
+        [(vector? x) (let ([old (hash-table-ref/default seen x #f)])
                        (if old
-                           (cdr old)
+                           old
                            (let* ([payload (make-vector (vector-length x))]
                                   [out (vector '%syntax-reader-vector-v2 payload)])
-                             (set! seen (cons (cons x out) seen))
+                             (hash-table-set! seen x out)
                              (let loop ([i 0])
                                (unless (= i (vector-length x))
                                  (vector-set! payload i (walk (vector-ref x i)))
                                  (loop (+ i 1))))
                              out)))]
-        [(pair? x) (let ([old (assq x seen)])
+        [(pair? x) (let ([old (hash-table-ref/default seen x #f)])
                      (if old
-                         (cdr old)
+                         old
                          (let ([out (cons #f #f)])
-                           (set! seen (cons (cons x out) seen))
+                           (hash-table-set! seen x out)
                            (when (pair? options) ((car options) out x))
                            (set-car! out (walk (car x)))
                            (set-cdr! out (walk (cdr x)))
@@ -983,27 +985,27 @@
   (unless (syntax-proper-list? x)
     (error 'expand "expected a proper syntax list" who x)))
 (define (syntax-datum x)
-  (let ([seen '()])
+  (let ([seen (make-eq-hash-table)])
     (let walk ([x x])
       (cond
         [(syntax-reader-vector? x)
-          (let ([old (assq x seen)])
+          (let ([old (hash-table-ref/default seen x #f)])
             (if old
-                (cdr old)
+                old
                 (let* ([payload (vector-ref x 1)]
                        [out (make-vector (vector-length payload))])
-                  (set! seen (cons (cons x out) seen))
+                  (hash-table-set! seen x out)
                   (let loop ([i 0])
                     (unless (= i (vector-length payload))
                       (vector-set! out i (walk (vector-ref payload i)))
                       (loop (+ i 1))))
                   out)))]
         [(syntax-id? x) (syntax-name x)]
-        [(pair? x) (let ([old (assq x seen)])
+        [(pair? x) (let ([old (hash-table-ref/default seen x #f)])
                      (if old
-                         (cdr old)
+                         old
                          (let ([out (cons #f #f)])
-                           (set! seen (cons (cons x out) seen))
+                           (hash-table-set! seen x out)
                            (set-car! out (walk (car x)))
                            (set-cdr! out (walk (cdr x)))
                            out)))]
@@ -1117,13 +1119,20 @@
         [source-aliases '()]
         [top-targets '()]
         [macro-targets '()])
+    ;; `reserved` keeps its order; the table answers membership in constant time.
+    (define reserved-set (make-eq-hash-table))
+    (define (reserved? x) (hash-table-ref/default reserved-set x #f))
+    (define (reserve! x)
+      (unless (reserved? x)
+        (hash-table-set! reserved-set x #t)
+        (set! reserved (cons x reserved))))
     (define (reserve-data! data)
-      (let ([seen '()])
+      (let ([seen (make-eq-hash-table)])
         (let walk ([x data])
           (cond
-            [(symbol? x) (unless (memq x reserved) (set! reserved (cons x reserved)))]
-            [(or (pair? x) (vector? x)) (unless (memq x seen)
-                                          (set! seen (cons x seen))
+            [(symbol? x) (reserve! x)]
+            [(or (pair? x) (vector? x)) (unless (hash-table-ref/default seen x #f)
+                                          (hash-table-set! seen x #t)
                                           (if (pair? x)
                                               (begin (walk (car x)) (walk (cdr x)))
                                               (let loop ([i 0])
@@ -1145,9 +1154,7 @@
                                                          "."
                                                          (number->string n)))])
           (set! serial (+ n 1))
-          (if (memq candidate reserved)
-              (loop)
-              (begin (set! reserved (cons candidate reserved)) candidate)))))
+          (if (reserved? candidate) (loop) (begin (reserve! candidate) candidate)))))
     ;; Keep canonical primitive references free even when source defines the
     ;; same spelling; exported aliases still retain that source spelling.
     (define (top-target name)
@@ -1177,9 +1184,7 @@
                  [candidate (string->symbol
                               (string-append "%binding." (number->string n) suffix))])
             (set! target-serial (+ n 1))
-            (if (memq candidate reserved)
-                (loop)
-                (begin (set! reserved (cons candidate reserved)) candidate))))))
+            (if (reserved? candidate) (loop) (begin (reserve! candidate) candidate))))))
     (define (note-top-target! name target)
       (if (equal? (syntax-key name) (syntax-name name))
           (begin

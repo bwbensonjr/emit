@@ -24,6 +24,7 @@
  (library (dia-c)      (source "dia-c.sld"))
  (library (rename-lib) (source "rename-lib.sld"))
  (library (varlib)     (source "varlib.sld"))
+ (library (optlib)     (source "optlib.sld"))
  ;; macro-exporting libraries (change: library-macro-export)
  (library (macrolib)          (source "macrolib.sld"))
  (library (macro-helper-lib)  (source "macro-helper-lib.sld"))

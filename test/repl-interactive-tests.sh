@@ -370,6 +370,28 @@ check group-carries-imported-binding "" "(3 0)" <<'EOF'
 (list (old-abs -3) (abs -3))
 EOF
 
+# --- a group assigns its new procedures before its other definitions run ------------
+# (change: immutable-literals-and-hot-path-sweep, design D8; issue #269).  A new, once-defined
+# lambda-valued definition is hoisted ahead of the group's other pieces, as the batch top
+# level binds procedures first; a carried or twice-defined name keeps its source order.
+check group-value-calls-later-procedure "" "2" <<'EOF'
+(begin (define a (f 1)) (define (f x) (+ x 1)))
+a
+EOF
+check group-hoists-plain-define-lambda "" "10" <<'EOF'
+(begin (define a (f 1)) (define f (lambda (x) (* x 10))))
+a
+EOF
+check group-defined-twice-keeps-source-order "" "1" <<'EOF'
+(begin (define x 1) (define y x) (define x (lambda () 2)))
+y
+EOF
+# A value definition is never hoisted: `a` still reads `b`'s slot before it is assigned.
+check group-value-forward-reference-unchanged "" "(0 1)" <<'EOF'
+(begin (define a b) (define b 1))
+(list a b)
+EOF
+
 # spec: end-of-input ends the session cleanly (exit code 0)
 check eof-clean-exit --no-prelude 3 <<'EOF'
 (+ 1 2)

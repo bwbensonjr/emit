@@ -10,6 +10,7 @@
 ;;; This is a batch stand-in for the Group 5 interactive driver's transport.
 
 (import (chezscheme))
+(include "src/chez-host.ss") ; (emit base) hash-table names over Chez (design D5)
 (include "src/match.scm")           ; flat source (change: self-hosting-completion)
 (include "src/util.scm")
 (include "src/parse.ss")

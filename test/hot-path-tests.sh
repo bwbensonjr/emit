@@ -213,6 +213,38 @@ if [ "$calls" -ge 1 ] && [ "$calls" = "$guarded" ]; then
 else fail "rt_intern calls ($calls) are not all behind a slot test ($guarded)"; fi
 check_has "a quoted symbol has a cache slot" "$TMP/symbol-literal.ll" "@.sym.slot."
 
+# Change immutable-literals-and-hot-path-sweep, design D3: string, bytevector, and constant
+# vector literals are static immutable objects, built at most once.
+ir_of string-literal
+check_lacks "a string literal in a loop calls no rt_make_string" "$TMP/string-literal.ll" \
+  "call i64 @rt_make_string("
+check_has "a string literal is a constant immutable string object" "$TMP/string-literal.ll" \
+  "{ i64, i64, i64, ptr, ptr } { i64 65536, i64 5, i64 5,"
+objs="$(grep -c '^@\.str\.obj\.[0-9]* = ' "$TMP/string-literal.ll" || true)"
+if [ "$objs" = 1 ]; then ok "two occurrences of one string literal share one object"
+else fail "two occurrences of \"hello\" produced $objs string objects"; fi
+
+ir_of vector-literal
+if grep -Eq 'call i64 @rt_(make_vector|vector_set|make_bytevector|bytevector_u8_set)\(' "$TMP/vector-literal.ll"; then
+  fail "a vector of constants is built at run time"
+else ok "a vector of constants, and the bytevector and vector inside it, are static data"; fi
+check_has "a constant vector refers to its flonum, string, bytevector, and inner vector" \
+  "$TMP/vector-literal.ll" "[7 x i64] [i64 65538, i64 5, i64 8, i64 ptrtoint (ptr getelementptr (i8, ptr @.flo."
+
+ir_of symbol-vector
+check_has "a vector holding a symbol is built at run time" "$TMP/symbol-vector.ll" "call i64 @rt_make_vector("
+check_has "a vector holding a symbol is frozen once filled" "$TMP/symbol-vector.ll" "call i64 @rt_freeze("
+
+# Design D6: string-append used as a value joins its argument list in one runtime walk, and a
+# non-string argument is still reported as a string-append error.
+ir_of string-append-list
+check_has "string-append as a value calls rt_string_append_list" "$TMP/string-append-list.ll" \
+  "call i64 @rt_string_append_list("
+printf '%s\n' '(display (guard (e ((error-object? e) (error-object-message e))) (apply string-append (list "a" 1 "b"))))' \
+  > "$TMP/append-error.scm"
+EMIT_VERBOSITY=quiet "$EMIT" run "$TMP/append-error.scm" > "$TMP/append-error.out" 2>&1 || true
+check_has "apply string-append reports a non-string argument" "$TMP/append-error.out" "string-append: not a string"
+
 # P36 / design D7: a variadic entry stages its positional arguments on the stack.
 ir_of variadic
 # Each function with a rest spill, whole: none may heap-allocate.  (A CALL's overflow

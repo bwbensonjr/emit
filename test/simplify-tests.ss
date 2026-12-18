@@ -7,6 +7,7 @@
 ;;; distinct), with `set!` already gone.
 
 (import (chezscheme))
+(include "src/chez-host.ss") ; (emit base) hash-table names over Chez (design D5)
 (include "src/match.scm")           ; flat source (change: self-hosting-completion)
 (include "src/util.scm")
 (include "src/parse.ss")            ; param-names / param-rest

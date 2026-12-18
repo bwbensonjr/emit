@@ -17,6 +17,7 @@
 ;;; -- exactly as src/compile.ss supplies its own for the same reason.  They are test
 ;;; scaffolding, not a second implementation: nothing under test touches them.
 (import (chezscheme))
+(include "src/chez-host.ss") ; (emit base) hash-table names over Chez (design D5)
 (include "src/match.scm") (include "src/util.scm") (include "src/parse.ss")
 (include "src/passes/expand.ss") (include "src/passes/recognize-let.ss")
 (include "src/passes/convert-assignments.ss") (include "src/passes/simplify.ss")
@@ -130,6 +131,25 @@
 (check "old variadic row uses its ordinary label at the minimum"
        (known-import 'old:collect 1)
        "old:code:collect")
+;; A six-field row carries the optional-argument entry (change:
+;; immutable-literals-and-hot-path-sweep, design D7): minimum + 1 arguments select it, the
+;; minimum keeps its own entry, and any other count keeps the ordinary label.
+(define opt-call-alist
+  (import-tables->call-alist
+    '(((olib) ((rd . "olib:rd"))
+       ((rd "olib:code:rd" 0 rest "min-entry:$olib$ccode$crd" "opt-entry:$olib$ccode$crd"))))))
+(check "optional call row decodes its optional entry"
+       (assq 'olib:rd opt-call-alist)
+       '(olib:rd "olib:code:rd" 0 #t "min-entry:$olib$ccode$crd" "opt-entry:$olib$ccode$crd"))
+(set-import-calls! opt-call-alist)
+(check "optional descriptor matches its minimum" (known-import 'olib:rd 0)
+       "min-entry:$olib$ccode$crd")
+(check "optional descriptor matches minimum + 1" (known-import 'olib:rd 1)
+       "opt-entry:$olib$ccode$crd")
+(check "optional descriptor matches above minimum + 1" (known-import 'olib:rd 2)
+       "olib:code:rd")
+(check "optional entry label is collision-safe" (optional-entry-label "u$:code:foo")
+       "opt-entry:$u$d$ccode$cfoo")
 (check "unknown call-row marker is rejected"
        (guard (e [#t 'rejected])
          (import-tables->call-alist

@@ -506,7 +506,7 @@
     (if (%radix-ok? r)
         (if (exact? n)
             (cond
-              [(= n 0) "0"]
+              [(= n 0) (string-copy "0")]
               [(< n 0) (list->string (cons #\- (ns-digits-radix n r (quote ()))))]
               [else (list->string (ns-digits-radix (- 0 n) r (quote ())))])
             (if (= r 10)
@@ -878,6 +878,12 @@
   (if (and (pair? rest) (pair? (cdr rest))) (car (cdr rest)) len))
 (define (rng-check who s e len)
   (if (and (<= 0 s) (<= s e) (<= e len)) #t (error "range out of bounds" who s e len)))
+;; A bulk mutator refuses a literal destination before it stores anything (change:
+;; immutable-literals-and-hot-path-sweep, design D2), so the error names the procedure the
+;; user called and the destination is left whole.  An empty range stores nothing, so it is
+;; not an error even on a literal.  WHAT is the full message, "<procedure>: immutable <kind>".
+(define (mut-check what dest s e)
+  (if (or (= s e) (%mutable? dest)) #t (error what dest)))
 
 ;;; --- lists -------------------------------------------------------------------
 ;; assv completes the assq/assv/assoc family: eqv? rather than eq? or equal?.
@@ -969,6 +975,7 @@
 (define (vector-fill! v fill . rest)
   (let* ([len (vector-length v)] [s (rng-start rest)] [e (rng-end rest len)])
     (rng-check 'vector-fill! s e len)
+    (mut-check "vector-fill!: immutable vector" v s e)
     (let loop ([i s])
       (if (= i e) (void) (begin (vector-set! v i fill) (loop (+ i 1)))))))
 
@@ -979,6 +986,7 @@
   (let* ([len (vector-length from)] [s (rng-start rest)] [e (rng-end rest len)])
     (rng-check 'vector-copy! s e len)
     (rng-check 'vector-copy! at (+ at (- e s)) (vector-length to))
+    (mut-check "vector-copy!: immutable vector" to s e)
     (if
       (< s at)
       (let loop ([k (- (- e s) 1)])
@@ -1112,6 +1120,7 @@
 (define (string-fill! s fill . rest)
   (let* ([len (string-length s)] [a (rng-start rest)] [e (rng-end rest len)])
     (rng-check 'string-fill! a e len)
+    (mut-check "string-fill!: immutable string" s a e)
     (let loop ([i a])
       (if (= i e) (void) (begin (string-set! s i fill) (loop (+ i 1)))))))
 
@@ -1119,6 +1128,7 @@
   (let* ([len (string-length from)] [s (rng-start rest)] [e (rng-end rest len)])
     (rng-check 'string-copy! s e len)
     (rng-check 'string-copy! at (+ at (- e s)) (string-length to))
+    (mut-check "string-copy!: immutable string" to s e)
     (if
       (< s at)
       (let loop ([k (- (- e s) 1)])
@@ -1148,6 +1158,7 @@
   (let* ([len (bytevector-length from)] [s (rng-start rest)] [e (rng-end rest len)])
     (rng-check 'bytevector-copy! s e len)
     (rng-check 'bytevector-copy! at (+ at (- e s)) (bytevector-length to))
+    (mut-check "bytevector-copy!: immutable bytevector" to s e)
     (if (< s at)
         (let loop ([k (- (- e s) 1)])
           (if (< k 0)
@@ -1687,26 +1698,37 @@
 ;;; argument above rather than for the measurement.)
 (define (rd-number t r0) ; token text (prefixes included) -> value/reason
   (let ([m (string-length t)])
-    (if (and (< 0 m) (= (char->integer (string-ref t 0)) 35))
-        ;; PREFIXED.  Only this path scans and allocates, and the token dispatch already
-        ;; separated it out, so the ordinary token below pays nothing for it.
-        (let ([p (rd-scan-prefixes t m 0 #f #f)])
-          (if (not p)
-              (quote rd-bad-number)
-              (let ([r (if (car p) (car p) r0)] [x (cadr p)] [b (cddr p)])
-                (let ([v (rd-body-number (substring t b m) r x)])
-                  (if (eq? v (quote rd-not-a-number))
-                      ;; a token that CARRIED a prefix and no classifier took is either
-                      ;; rational syntax or simply broken; either way it is reported,
-                      ;; never interned.
-                      (if (rd-rational-body? t m b r)
-                          (quote rd-rational)
-                          (quote rd-bad-number))
-                      v)))))
-        (let ([v (rd-body-number t r0 #f)])
-          (if (eq? v (quote rd-not-a-number))
-              (if (rd-rational-body? t m 0 r0) (quote rd-rational) v)
-              v)))))
+    (if
+      (and (< 0 m) (= (char->integer (string-ref t 0)) 35))
+      ;; PREFIXED.  Only this path scans and allocates, and the token dispatch already
+      ;; separated it out, so the ordinary token below pays nothing for it.
+      (let ([p (rd-scan-prefixes t m 0 #f #f)])
+        (if (not p)
+            (quote rd-bad-number)
+            (let ([r (if (car p) (car p) r0)] [x (cadr p)] [b (cddr p)])
+              (let ([v (rd-body-number (substring t b m) r x)])
+                (if (eq? v (quote rd-not-a-number))
+                    ;; a token that CARRIED a prefix and no classifier took is either
+                    ;; rational syntax or simply broken; either way it is reported,
+                    ;; never interned.
+                    (if (rd-rational-body? t m b r)
+                        (quote rd-rational)
+                        (quote rd-bad-number))
+                    v)))))
+      ;; UNPREFIXED.  In radix 10 only a digit, `+`, `-`, or `.` can begin a number, and
+      ;; every classifier below, rd-rational-body? included, requires one of them first,
+      ;; so any other first character answers at once (change:
+      ;; immutable-literals-and-hot-path-sweep, design D9): an ordinary identifier no
+      ;; longer runs the whole chain.  string->number takes this path too, so the two
+      ;; stay aligned; another radix (string->number "ff" 16) is untouched.
+      (if (and (= r0 10) (< 0 m) (not (rd-number-start? (string-ref t 0))))
+          (quote rd-not-a-number)
+          (let ([v (rd-body-number t r0 #f)])
+            (if (eq? v (quote rd-not-a-number))
+                (if (rd-rational-body? t m 0 r0) (quote rd-rational) v)
+                v))))))
+(define (rd-number-start? c)
+  (or (rd-digit? c) (let ([k (char->integer c)]) (or (= k 43) (= k 45) (= k 46)))))
 (define (rd-number-reason? v)
   (or (eq? v (quote rd-rational)) (eq? v (quote rd-bad-number))))
 
@@ -1895,8 +1917,13 @@
                              x))))]
     [else x]))
 
+;; A placeholder exists only for a `#N=` label, so a datum whose read defined none is
+;; returned as read.  `rd-resolve` keeps the path from the root in a list, so walking every
+;; datum made a deep list quadratic to read (change: immutable-literals-and-hot-path-sweep).
 (define (rd-finish st r)
-  (if (rd-fail? (cdr r)) r (cons (rd-resolve st (car r) (quote ())) (cdr r))))
+  (if (or (rd-fail? (cdr r)) (null? (vector-ref st 1)))
+      r
+      (cons (rd-resolve st (car r) (quote ())) (cdr r))))
 
 (define (rd-label s n i st) ; i at first digit after #
   (let ([j (rd-label-scan s n i)])
@@ -2392,13 +2419,17 @@
 ;;; empty rest list means the current input port, read at the time of the call, so a
 ;;; rebinding by with-input-from-file or parameterize is followed.  Either way the
 ;;; port goes through %check-input-port, so a non-port or a closed port reports
-;;; exactly as an explicit argument always has.  An explicit port costs one pair for
-;;; the rest list; case-lambda is a library macro and is not available here.
-(define (%input-port-arg rest who)
-  (cond
-    ((null? rest) (%check-input-port (current-input-port) who))
-    ((null? (cdr rest)) (%check-input-port (car rest) who))
-    (else (error who "too many arguments" rest))))
+;;; exactly as an explicit argument always has.  Each procedure takes its rest list apart
+;;; itself -- `(null? port)`, then `(car port)` and `(cdr port)` handed to %input-port-arg1 --
+;;; and passes the list to nothing, so the compiler gives it an entry for exactly one more
+;;; argument that builds no rest list (change: immutable-literals-and-hot-path-sweep, design
+;;; D7): an explicit port costs no pair.  The too-many-arguments irritant is the rest list
+;;; rebuilt, so its text is unchanged.  case-lambda is a library macro and is not
+;;; available here.
+(define (%input-port-arg1 p more who)
+  (if (null? more)
+      (%check-input-port p who)
+      (error who "too many arguments" (cons p more))))
 (define (%check-output-port p who)
   (if (not (output-port? p))
       (error who "not an output port" p)
@@ -2430,9 +2461,11 @@
 (define (%port-at-eof? p) (>= (%record-ref p 3) (string-length (%port-buf p))))
 
 ;;; read-char, peek-char, read-line, read-string and read each take an OPTIONAL
-;;; trailing port, defaulting to (current-input-port); see %input-port-arg.
+;;; trailing port, defaulting to (current-input-port); see %input-port-arg1.
 (define (read-char . port)
-  (let ((p (%input-port-arg port 'read-char)))
+  (let ((p (if (null? port)
+               (%check-input-port (current-input-port) 'read-char)
+               (%input-port-arg1 (car port) (cdr port) 'read-char))))
     (if (%port-at-eof? p)
         (eof-object)
         (let ((i (%record-ref p 3)))
@@ -2440,13 +2473,17 @@
           (string-ref (%port-buf p) i)))))
 
 (define (peek-char . port)
-  (let ((p (%input-port-arg port 'peek-char)))
+  (let ((p (if (null? port)
+               (%check-input-port (current-input-port) 'peek-char)
+               (%input-port-arg1 (car port) (cdr port) 'peek-char))))
     (if (%port-at-eof? p) (eof-object) (string-ref (%port-buf p) (%record-ref p 3)))))
 
 ;;; read-line: up to but NOT including the next line feed, which is consumed; a
 ;;; final line with no terminator is returned as-is.
 (define (read-line . port)
-  (let ((p (%input-port-arg port 'read-line)))
+  (let ((p (if (null? port)
+               (%check-input-port (current-input-port) 'read-line)
+               (%input-port-arg1 (car port) (cdr port) 'read-line))))
     (if (%port-at-eof? p)
         (eof-object)
         (let* ((s (%port-buf p)) (n (string-length s)))
@@ -2463,7 +2500,9 @@
 
 ;;; read-string: up to k characters, short ONLY at end of input.
 (define (read-string k . port)
-  (let ((p (%input-port-arg port 'read-string)))
+  (let ((p (if (null? port)
+               (%check-input-port (current-input-port) 'read-string)
+               (%input-port-arg1 (car port) (cdr port) 'read-string))))
     (if (%port-at-eof? p)
         (eof-object)
         (let* ((s (%port-buf p))
@@ -2479,7 +2518,11 @@
 ;;; rd-skip-ws is what makes leading whitespace and ; comments disappear.  Sharing
 ;;; one reader means a user-visible `read` and the compiler's own front end accept
 ;;; the same external representations by construction.
-(define (read . port) (%read-port (%input-port-arg port 'read) #f))
+(define (read . port)
+  (%read-port (if (null? port)
+                  (%check-input-port (current-input-port) 'read)
+                  (%input-port-arg1 (car port) (cdr port) 'read))
+              #f))
 
 ;;; `read` over an input port P, its error located in FILE when there is one (change:
 ;;; locate-read-errors, design D3).  `load` is the caller that has a file: a port does
@@ -2559,7 +2602,11 @@
 ;;; Every input port Emit creates holds its whole input in memory, so the next read
 ;;; never blocks: #t is the exact answer, not an approximation.  A streaming port would
 ;;; need a poll(2) primitive here.
-(define (char-ready? . port) (%input-port-arg port 'char-ready?) #t)
+(define (char-ready? . port)
+  (if (null? port)
+      (%check-input-port (current-input-port) 'char-ready?)
+      (%input-port-arg1 (car port) (cdr port) 'char-ready?))
+  #t)
 (define (u8-ready? . port) (%binary-input-arg port 'u8-ready?) #t)
 
 ;;; --- binary ports (R7RS 6.13; change: r7rs-small-alignment, design D7) ------

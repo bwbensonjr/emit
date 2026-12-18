@@ -138,6 +138,23 @@ expect tasks fail "2 unchecked: 1.2 1.3"
 git checkout -q -- openspec/changes/demo/tasks.md
 pass
 
+# A bullet that begins with a Markdown link is evidence, not a task (#212): beside checked
+# tasks, in either case of x, the stage passes.
+printf '# Tasks\n\n- [x] 1.1 Do it\n- [X] 1.2 Check it\n- [Native evidence](https://example.com/run): passed\n' \
+  > openspec/changes/demo/tasks.md
+status=0; preflight demo --no-fetch || status=$?
+expect tasks ok
+git checkout -q -- openspec/changes/demo/tasks.md
+pass
+
+# Unknown markers are still unchecked, and a link bullet does not hide them.
+printf '# Tasks\n\n- [ ] pending\n- [~] partial\n- [x] done\n- [Evidence](https://example.com/run)\n' \
+  > openspec/changes/demo/tasks.md
+status=0; preflight demo --no-fetch || status=$?
+expect tasks fail "2 unchecked: pending partial"
+git checkout -q -- openspec/changes/demo/tasks.md
+pass
+
 # A concurrent version merged first: v0.2.0 now exists on the remote.
 git -C "$work/origin.git" tag v0.2.0 "$(git rev-parse main)"
 preflight demo || true

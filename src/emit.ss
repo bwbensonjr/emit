@@ -41,9 +41,9 @@
 
 ;; --- private byte-array constants (module-level globals, reset per program) ---
 ;; Symbol names and string literals both become private constant globals holding
-;; their UTF-8 bytes; a symbol adds a per-use rt_intern call, a string a per-use
-;; rt_make_string.  Globals are accumulated here and prepended to the module by
-;; emit-program.
+;; their UTF-8 bytes; a symbol adds a per-site interned-symbol slot, a string a static
+;; string object around the bytes (design D3).  Globals are accumulated here and
+;; prepended to the module by emit-program.
 ;; list of "@.str.*.N = ..." definition lines
 (define sym-globals '())
 
@@ -53,6 +53,10 @@
 (define sym-n 0)
 (define clo-table '()) ; code label -> its static closure constant (design D4)
 (define flo-table '()) ; ir-double text -> its constant flonum object (design D5)
+;; string text -> its static immutable string object (change:
+;; immutable-literals-and-hot-path-sweep, design D3).  An equal? hash table, made on the
+;; first string literal: a unit such as the compiler has thousands of them.
+(define str-table #f)
 (define slot-table '()) ; symbol name -> its interned-symbol cache slot (design D5)
 (define loc-table '()) ; file name -> its private C-string global (design D3)
 (define (reset-symbols!)
@@ -61,6 +65,7 @@
   (set! loc-table '())
   (set! clo-table '())
   (set! flo-table '())
+  (set! str-table #f)
   (set! slot-table '())
   (set! sym-n 0))
 (define (symbol-globals) (concat-strings (reverse sym-globals)))
@@ -358,16 +363,213 @@
               (set! flo-table (cons (cons text g) flo-table))
               g)])))
 
+;; --- static immutable literals (change: immutable-literals-and-hot-path-sweep, design D3) ---
+;; A string, a bytevector, and a vector whose elements are all static-encodable become
+;; private globals laid out as the runtime lays out the heap object, with HDR_IMMUTABLE
+;; (1 << 16, src/runtime/runtime.c) ORed into the header so every store refuses them.  They
+;; are 8-byte aligned so the TAG_EXT tag fits, and they hold no heap pointer, so they need
+;; no GC root, in JIT memory too.  The one word written later is a non-ASCII string's
+;; codepoint index, which the runtime allocates uncollectable for an immutable string
+;; (design D4); that string is therefore a writable `global`, and every other static
+;; object is `constant`.
+(define (immutable-header code) (number->string (+ code 65536)))
+
+;; The tagged value of static object G inside another global's initializer, as a constant
+;; expression: G + 7 is G | TAG_EXT because G is 8-aligned.
+(define (static-object-const g)
+  (string-append "ptrtoint (ptr getelementptr (i8, ptr " g ", i64 7) to i64)"))
+
+;; The tagged value of static object G at a use site.
+(define (static-object-operand g)
+  (let* ([raw (fresh-temp)] [t (fresh-temp)])
+    (emit! (string-append raw " = ptrtoint ptr " g " to i64"))
+    (emit! (string-append t " = or i64 " raw ", 7"))
+    t))
+
+;; `{ HDR_STRING|HDR_IMMUTABLE, byte-length, cp-length, bytes, index }`, one per distinct
+;; text per unit, as R7RS permits for literals.  The bytes keep rt_make_string's
+;; trailing NUL.
+(define (static-string-global d)
+  (or (and str-table (hash-table-ref/default str-table d #f))
+      (let* ([g+len (emit-cstring-global "@.str.lit." d)]
+             [bytes (car g+len)]
+             [blen (cadr g+len)]
+             [cplen (string-length d)]
+             [g (string-append "@.str.obj." (number->string sym-n))]
+             [def (string-append
+                    g
+                    (if (= blen cplen) " = private constant " " = private global ")
+                    "{ i64, i64, i64, ptr, ptr } { i64 "
+                    (immutable-header 0)
+                    ", i64 "
+                    (number->string blen)
+                    ", i64 "
+                    (number->string cplen)
+                    ", ptr "
+                    bytes
+                    ", ptr null }, align 8\n")])
+        (set! sym-n (+ sym-n 1))
+        (set! sym-globals (cons def sym-globals))
+        (unless str-table (set! str-table (make-hash-table)))
+        (hash-table-set! str-table d g)
+        g)))
+
+;; The c"..." body of a bytevector's bytes.  An empty one gets one zero byte, as
+;; rt_make_bytevector allocates one.
+(define (bytevector-cstring d)
+  (let ([n (bytevector-length d)])
+    (if (= n 0)
+        "\\00"
+        (let loop ([i (- n 1)] [acc '()])
+          (if (< i 0)
+              (concat-strings acc)
+              (loop (- i 1) (cons (byte-escape (bytevector-u8-ref d i)) acc)))))))
+
+;; `{ HDR_BYTEVECTOR|HDR_IMMUTABLE, length, bytes }`.
+(define (static-bytevector-global d)
+  (let* ([n (bytevector-length d)]
+         [suffix (number->string sym-n)]
+         [bytes (string-append "@.bv.bytes." suffix)]
+         [g (string-append "@.bv.obj." suffix)]
+         [def (string-append bytes
+                             " = private unnamed_addr constant ["
+                             (number->string (if (= n 0) 1 n))
+                             " x i8] c\""
+                             (bytevector-cstring d)
+                             "\"\n"
+                             g
+                             " = private constant { i64, i64, ptr } { i64 "
+                             (immutable-header 1)
+                             ", i64 "
+                             (number->string n)
+                             ", ptr "
+                             bytes
+                             " }, align 8\n")])
+    (set! sym-n (+ sym-n 1))
+    (set! sym-globals (cons def sym-globals))
+    g))
+
+;; `{ HDR_VECTOR|HDR_IMMUTABLE, length, e0, ... }`.  The global is named, and published in
+;; the static memo, before its elements are encoded, so a cycle back to D refers to it.
+(define (static-vector-global d)
+  (let ([g (string-append "@.vec.obj." (number->string sym-n))] [n (vector-length d)])
+    (set! sym-n (+ sym-n 1))
+    (static-memo-put! d g)
+    (let* ([elems
+             (let loop ([i 0] [acc '()])
+               (if (= i n)
+                   (reverse acc)
+                   (loop (+ i 1)
+                         (cons (string-append "i64 "
+                                              (static-element-const (vector-ref d i)))
+                               acc))))]
+           [words (cons (string-append "i64 " (immutable-header 2))
+                        (cons (string-append "i64 " (number->string n)) elems))]
+           [def (string-append g
+                               " = private constant ["
+                               (number->string (+ n 2))
+                               " x i64] ["
+                               (comma-join words)
+                               "], align 8\n")])
+      (set! sym-globals (cons def sym-globals))
+      g)))
+
+;; A static vector's element as an initializer word: an immediate's own word, or a nested
+;; static object's tagged constant expression.
+(define (static-element-const e)
+  (cond
+    [(string? e) (static-object-const (static-string-global e))]
+    [(or (vector? e) (bytevector? e)) (static-object-const (static-global e))]
+    [(and (real? e) (not (exact? e))) (static-object-const (flonum-literal-global e))]
+    ;; an immediate: encode-const* returns its word and emits nothing
+    [else (encode-const* e)]))
+
+;; A vector's or bytevector's static global, once per object within one outer constant.
+(define (static-global d)
+  (or (static-memo-ref d)
+      (if (vector? d)
+          (static-vector-global d)
+          (let ([g (static-bytevector-global d)]) (static-memo-put! d g) g))))
+
+;; Per outer constant, like the identity memo below: a static object's global by identity,
+;; and each vector's classification, 'static or 'dynamic.
+(define *static-memo* #f)
+(define *static-class* #f)
+(define (static-memo-ref d)
+  (and *static-memo* (hash-table-ref/default *static-memo* d #f)))
+(define (static-memo-put! d g)
+  (unless *static-memo* (set! *static-memo* (make-eq-hash-table)))
+  (hash-table-set! *static-memo* d g))
+(define (static-class v)
+  (and *static-class* (hash-table-ref/default *static-class* v #f)))
+(define (static-class-set! v c)
+  (unless *static-class* (set! *static-class* (make-eq-hash-table)))
+  (hash-table-set! *static-class* v c))
+
+;; Whether vector D is static-encodable: no symbol or pair is reachable from it through
+;; vector elements.  Every vector reachable that way is classified at once, so a cycle needs
+;; no special case and the work is linear: collect them with the vectors that contain each,
+;; mark the ones holding a symbol or a pair (or an already-dynamic vector) dynamic, and
+;; spread "dynamic" back to every container.
+(define (vector-static? d)
+  (unless (static-class d) (classify-vectors! d))
+  (eq? (static-class d) 'static))
+
+(define (classify-vectors! root)
+  (let ([parents (make-eq-hash-table)] [members '()] [bad '()])
+    (hash-table-set! parents root '())
+    (let loop ([stack (list root)])
+      (unless (null? stack)
+        (let ([v (car stack)])
+          (set! members (cons v members))
+          (let scan ([i 0] [stack (cdr stack)])
+            (if (= i (vector-length v))
+                (loop stack)
+                (let ([e (vector-ref v i)])
+                  (cond
+                    [(or (symbol? e)
+                         (pair? e)
+                         (and (vector? e) (eq? (static-class e) 'dynamic)))
+                      (set! bad (cons v bad))
+                      (scan (+ i 1) stack)]
+                    [(and (vector? e) (not (static-class e)))
+                      (let ([ps (hash-table-ref/default parents e #f)])
+                        (hash-table-set! parents e (cons v (or ps '())))
+                        (scan (+ i 1) (if ps stack (cons e stack))))]
+                    [else (scan (+ i 1) stack)])))))))
+    (for-each (lambda (v) (static-class-set! v 'static)) members)
+    (let spread ([work bad])
+      (unless (null? work)
+        (let ([v (car work)])
+          (if (eq? (static-class v) 'dynamic)
+              (spread (cdr work))
+              (begin
+                (static-class-set! v 'dynamic)
+                (spread (append (hash-table-ref/default parents v '())
+                                (cdr work))))))))))
+
 ;; One quoted datum is a graph, not necessarily a tree: datum labels can make an
 ;; aggregate cyclic or make two edges share the same string/pair/vector/bytevector.
-;; The identity memo is reset at each outer constant and uses assq deliberately --
-;; structurally equal but distinct source objects must not be coalesced.
-(define *const-memo* (quote ()))
-(define (const-memo-ref d) (assq d *const-memo*))
+;; The identity memo is reset at each outer constant and is keyed by eq? deliberately --
+;; structurally equal but distinct source objects must not be coalesced.  It is an eq hash
+;; table, so lowering is linear in the datum's size (change:
+;; immutable-literals-and-hot-path-sweep, design D5; docs/PERFORMANCE.md P18): the
+;; association list it replaced made one large quoted list quadratic.  Under Chez the three
+;; table names come from src/chez-host.ss; Emit's collector does not move objects, so a
+;; datum's eq hash is stable for the table's lifetime on both hosts.
+;; The table is made on the first heap object, so the many immediate constants cost nothing.
+(define *const-memo* #f)
+(define (const-memo-ref d)
+  (and *const-memo* (hash-table-ref/default *const-memo* d #f)))
 (define (const-memo-put! d operand)
-  (set! *const-memo* (cons (cons d operand) *const-memo*)))
+  (unless *const-memo* (set! *const-memo* (make-eq-hash-table)))
+  (hash-table-set! *const-memo* d operand))
 
-(define (encode-const d) (set! *const-memo* (quote ())) (encode-const* d))
+(define (encode-const d)
+  (set! *const-memo* #f)
+  (set! *static-memo* #f)
+  (set! *static-class* #f)
+  (encode-const* d))
 
 ;; Immediates encode inline to an operand with no emission.  Heap constants are
 ;; memoized by object identity; recursive aggregates publish their allocation
@@ -380,7 +582,7 @@
                     (const-memo-ref d))])
     (if
       prior
-      (cdr prior)
+      prior
       (cond
         [(and (integer? d) (exact? d)) (fixnum-word d)] ; fixnum: n<<3
         [(eq? d #t) "257"] ; TRUE_V  (subtype BOOL, payload 1)
@@ -412,19 +614,11 @@
             (emit!
               (string-append t " = phi i64 [ " v ", %" from " ], [ " i ", %" ib " ]"))
             t)]
-        [(string? d) ; UTF-8 bytes + rt_make_string
-          (let* ([g+len (emit-cstring-global "@.str.lit." d)]
-                 [g (car g+len)]
-                 [len (cadr g+len)])
-            (let ([t (fresh-temp)])
-              (emit! (string-append t
-                                    " = call i64 @rt_make_string(ptr "
-                                    g
-                                    ", i64 "
-                                    (number->string len)
-                                    ")"))
-              (const-memo-put! d t)
-              t))]
+        ;; A string literal is a static immutable string object, one per distinct text
+        ;; per unit (design D3): evaluating it neither copies nor allocates.
+        [(string? d) (let ([t (static-object-operand (static-string-global d))])
+                       (const-memo-put! d t)
+                       t)]
         [(pair? d) ; allocate, publish, fill
           (let ([t (fresh-temp)])
             (emit! (string-append t
@@ -441,71 +635,50 @@
               (emit!
                 (string-append sd " = call i64 @rt_set_cdr(i64 " t ", i64 " dd ")")))
             t)]
-        ;; Vector and bytevector constants materialize at runtime like a pair does, but
-        ;; ALLOCATE-THEN-FILL rather than build bottom-up: rt_make_vector once, then one
-        ;; rt_vector_set per element, each element operand from a recursive encode-const
-        ;; (change: reader-datum-parity; issue #64).  The reader reads #(...) and #u8(...)
-        ;; and core-language requires that it SHALL, so refusing them here was a datum the
-        ;; compiler could read and not compile -- `emit: bad const ?`, naming nothing because
-        ;; the renderer had no vector arm either.
-        ;;
-        ;; The fill is the unspecified value; every slot is assigned immediately after, so it
-        ;; is never observable.  A static LLVM global (what strings do) would only work for an
-        ;; all-immediate vector -- a symbol element needs rt_intern at run time -- so it would
-        ;; mean two paths for one clause; noted in PERFORMANCE.md instead.
+        ;; A vector whose elements are all static-encodable, and every bytevector, is a
+        ;; static immutable object (design D3).  A vector that reaches a symbol or a pair
+        ;; through its elements is built at run time, ALLOCATE-THEN-FILL like a pair:
+        ;; rt_make_vector, published in the memo so a cycle back to it finds the operand,
+        ;; one rt_vector_set per element, then rt_freeze, which makes it immutable only once
+        ;; it is filled.  The fill value is never observable: every slot is assigned
+        ;; before the vector escapes.
         [(vector? d)
-          (let ([t (fresh-temp)] [n (vector-length d)])
-            (emit! (string-append t
-                                  " = call i64 @rt_make_vector(i64 "
-                                  (fixnum-word n)
-                                  ", i64 "
-                                  (encode-const-unspec)
-                                  ")"))
-            (const-memo-put! d t)
-            (let loop ([i 0])
-              (if (>= i n)
-                  t
-                  (let ([e (encode-const* (vector-ref d i))] [s (fresh-temp)])
-                    (emit! (string-append s
-                                          " = call i64 @rt_vector_set(i64 "
-                                          t
-                                          ", i64 "
-                                          (fixnum-word i)
-                                          ", i64 "
-                                          e
-                                          ")"))
-                    (loop (+ i 1))))))]
+          (if (vector-static? d)
+              (let ([t (static-object-operand (static-global d))])
+                (const-memo-put! d t)
+                t)
+              (let ([t (fresh-temp)] [n (vector-length d)])
+                (emit! (string-append t
+                                      " = call i64 @rt_make_vector(i64 "
+                                      (fixnum-word n)
+                                      ", i64 "
+                                      (encode-const-unspec)
+                                      ")"))
+                (const-memo-put! d t)
+                (let loop ([i 0])
+                  (if (>= i n)
+                      (let ([f (fresh-temp)])
+                        (emit! (string-append f " = call i64 @rt_freeze(i64 " t ")"))
+                        t)
+                      (let ([e (encode-const* (vector-ref d i))] [s (fresh-temp)])
+                        (emit! (string-append s
+                                              " = call i64 @rt_vector_set(i64 "
+                                              t
+                                              ", i64 "
+                                              (fixnum-word i)
+                                              ", i64 "
+                                              e
+                                              ")"))
+                        (loop (+ i 1)))))))]
         [(bytevector? d)
-          (let ([t (fresh-temp)] [n (bytevector-length d)])
-            (emit! (string-append t
-                                  " = call i64 @rt_make_bytevector(i64 "
-                                  (fixnum-word n)
-                                  ", i64 "
-                                  (fixnum-word 0)
-                                  ")"))
-            (const-memo-put! d t)
-            (let loop ([i 0])
-              (if (>= i n)
-                  t
-                  (let ([s (fresh-temp)])
-                    (emit! (string-append s
-                                          " = call i64 @rt_bytevector_u8_set(i64 "
-                                          t
-                                          ", i64 "
-                                          (fixnum-word i)
-                                          ", i64 "
-                                          (fixnum-word (bytevector-u8-ref d i))
-                                          ")"))
-                    (loop (+ i 1))))))]
+          (let ([t (static-object-operand (static-global d))]) (const-memo-put! d t) t)]
         ;; inexact real (flonum) literal (change: inexact-numbers): emit its canonical
         ;; decimal as a C string constant and rebuild the flonum at runtime with
         ;; A constant flonum object (flonum-literal-global above), tagged TAG_EXT.  Placed
         ;; after the exact/char/symbol/string/pair clauses; an integral flonum (3.0)
         ;; reaches here because it fails clause 1's exact? test.
         [(and (real? d) (not (exact? d)))
-          (let* ([g (flonum-literal-global d)] [raw (fresh-temp)] [t (fresh-temp)])
-            (emit! (string-append raw " = ptrtoint ptr " g " to i64"))
-            (emit! (string-append t " = or i64 " raw ", 7"))
+          (let ([t (static-object-operand (flonum-literal-global d))])
             (const-memo-put! d t)
             t)]
         [else (error 'emit "bad const" d)]))))
@@ -533,6 +706,7 @@
     (%string-length "rt_string_length") (%string-ref "rt_string_ref")
     (%substring "rt_substring") (%string->symbol "rt_string_to_symbol")
     (%string=? "rt_string_eq") (%string-append "rt_string_append")
+    (%string-append-list "rt_string_append_list") (%mutable? "rt_mutable_p")
     (%symbol->string "rt_symbol_to_string") (%list->string "rt_list_to_string")
     (%make-string "rt_make_string_fill") (%make-string-1 "rt_make_string_1")
     (%make-vector-1 "rt_make_vector_1") (%make-bytevector-1 "rt_make_bytevector_1")
@@ -608,11 +782,15 @@
     (%load-request "rt_load_request") (%load-invoke "rt_load_invoke")))
 
 ;; --- string helpers ---
+;; Through concat-strings (below), so a static vector literal's thousands of words join in
+;; linear time; a right fold over string-append recopied the joined tail at every step.
 (define (comma-join lst)
-  (cond
-    [(null? lst) ""]
-    [(null? (cdr lst)) (car lst)]
-    [else (string-append (car lst) ", " (comma-join (cdr lst)))]))
+  (if (null? lst)
+      ""
+      (let loop ([xs (cdr lst)] [acc (list (car lst))])
+        (if (null? xs)
+            (concat-strings (reverse acc))
+            (loop (cdr xs) (cons (car xs) (cons ", " acc)))))))
 (define (i64s ops) (comma-join (map (lambda (o) (string-append "i64 " o)) ops)))
 (define (label-line? l)
   (let ([n (string-length l)]) (and (> n 0) (char=? (string-ref l (- n 1)) #\:))))
@@ -1626,6 +1804,9 @@
     "declare i64 @rt_string_to_symbol(i64)\n"
     "declare i64 @rt_string_eq(i64, i64)\n"
     "declare i64 @rt_string_append(i64, i64)\n"
+    "declare i64 @rt_string_append_list(i64)\n"
+    "declare i64 @rt_mutable_p(i64)\n"
+    "declare i64 @rt_freeze(i64)\n"
     "declare i64 @rt_symbol_to_string(i64)\n"
     "declare i64 @rt_list_to_string(i64)\n"
     "declare i64 @rt_make_string_fill(i64, i64)\n"
@@ -1883,12 +2064,15 @@
             (start-bb foldbb))))]
     [else (void)]))
 
-;; Emit one callable entry for a lifted body.  MINIMUM? selects the exact-minimum
-;; entry for a variadic procedure: the lowering proof supplies the
-;; accepted argc, and the rest binding is therefore the empty list without a
-;; spill or runtime call.  ANALYSIS-LABEL remains the ordinary label so both
-;; entries use the same self-call facts for flonum-region selection.
-(define (emit-code-entry label analysis-label fixed rest body k minimum?)
+;; Emit one callable entry for a lifted body.  MODE is #f for the ordinary entry.  For a
+;; variadic procedure, 'minimum selects the exact-minimum entry: the lowering proof
+;; supplies the accepted argc, and the rest binding is therefore the empty list without a
+;; spill or runtime call.  'optional selects the minimum + 1 entry of a body that only
+;; takes its rest list apart (design D7): the extra argument is loaded as fixed parameter
+;; f, bound to the rest name, and optional-entry-body rewrites the body's four uses of the
+;; list around it, so no list is built.  ANALYSIS-LABEL remains the ordinary label so every
+;; entry uses the same self-call facts for flonum-region selection.
+(define (emit-code-entry label analysis-label fixed rest body0 k mode)
   (set! emit-lines '())
   (set! current-bb "entry")
   (let* ([f (length fixed)]
@@ -1899,9 +2083,9 @@
                (map (lambda (i) (string-append "i64 %a" (number->string i))) (iota k))
                (list "ptr %overflow")))])
     (start-bb "entry")
-    (when (and rest (not minimum?)) (emit-rest-spill k))
-    (unless minimum? (emit-arity-check f rest))
-    (unless minimum? (emit-binary-entry fixed rest body k))
+    (when (and rest (not mode)) (emit-rest-spill k))
+    (unless mode (emit-arity-check f rest))
+    (unless mode (emit-binary-entry fixed rest body0 k))
     ;; Fixed parameter i < K arrives in slot %a<i>; one at i >= K arrives in the
     ;; caller's heap overflow vector at index i-K (issue #215).  The arity check above
     ;; (or the minimum entry's static proof) guarantees argc >= f, so the vector is
@@ -1911,8 +2095,14 @@
     (let* ([ops (map-lr (lambda (i) (emit-fixed-param i k)) (iota f))]
            [env0 (map cons fixed ops)]
            [env (if rest
-                    (cons (cons rest (if minimum? "2" (emit-build-rest f k))) env0)
+                    (cons (cons rest
+                                (case mode
+                                  [(minimum) "2"]
+                                  [(optional) (emit-fixed-param f k)]
+                                  [else (emit-build-rest f k)]))
+                          env0)
                     env0)]
+           [body (if (eq? mode 'optional) (optional-entry-body rest body0) body0)]
            [saved-fset *fset*])
       ;; flonum-stable params of THIS code block drive f64 region selection in
       ;; its body (change: flonum-unboxing).  Empty for flonum-free code, so
@@ -1928,11 +2118,35 @@
                    (lines->string (reverse emit-lines))
                    "}\n\n")))
 
+;; The optional entry's body (design D7): with the rest name bound to the one extra
+;; argument, `(%car r)` is that argument, `(%cdr r)` the empty list, `(%null? r)` false,
+;; and `(%pair? r)` true.  lower admitted the body only if these are its sole uses of r.
+(define (optional-entry-body r e)
+  (cond
+    [(not (pair? e)) e]
+    [(eq? (car e) 'const) e]
+    [(and (eq? (car e) 'primcall)
+          (pair? (cddr e))
+          (null? (cdddr e))
+          (equal? (caddr e) (list 'local r))
+          (memq (cadr e) '(%null? %pair? %car %cdr))) (case (cadr e)
+                                                        [(%null?) '(const #f)]
+                                                        [(%pair?) '(const #t)]
+                                                        [(%car) (caddr e)]
+                                                        [else '(const ())])]
+    [else (optional-entry-map r e)]))
+
+;; optional-entry-body over every element of the possibly improper list E.
+(define (optional-entry-map r e)
+  (cond
+    [(pair? e) (cons (optional-entry-body r (car e)) (optional-entry-map r (cdr e)))]
+    [else e]))
+
 (define (emit-code-def def k)
   (match def
     [(code ,label ,self ,fixed ,rest ,body . ,info)
       (set! *code-descriptor*
-        (and (pair? info) (procedure-descriptor-global (car info))))
+        (and (pair? info) (car info) (procedure-descriptor-global (car info))))
       (let* ([ordinary (emit-code-entry label label fixed rest body k #f)]
              [minimum (if rest
                           (emit-code-entry (minimum-entry-label label)
@@ -1941,9 +2155,14 @@
                                            rest
                                            body
                                            k
-                                           #t)
-                          "")])
-        (string-append ordinary minimum))]))
+                                           'minimum)
+                          "")]
+             [optional-label (code-optional-label def)]
+             [optional
+               (if optional-label
+                   (emit-code-entry optional-label label fixed rest body k 'optional)
+                   "")])
+        (string-append ordinary minimum optional))]))
 
 (define (emit-entry entry)
   (set! emit-lines '())
@@ -2091,6 +2310,8 @@
                               (if rest
                                   (cons (minimum-entry-label l) (cons l defined))
                                   (cons l defined)))
+                            (let ([o (code-optional-label d)])
+                              (when o (set! defined (cons o defined))))
                             (S body)]))
                       cdefs)
             (S entry)]))

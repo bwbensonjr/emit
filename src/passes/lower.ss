@@ -21,7 +21,8 @@
 (define *code-defs* '())
 (define (add-code! def) (set! *code-defs* (cons def *code-defs*)))
 
-;; Statically-known closures: (name code-label arity rest? minimum-label), for every
+;; Statically-known closures: (name code-label arity rest? minimum-label optional-label),
+;; for every
 ;; closure-block binding in the unit (P5-B-general).  A call whose operator is one
 ;; of these needs no code-pointer load -- the label is known here -- though the
 ;; closure value is still passed as the callee's `self`.
@@ -35,19 +36,24 @@
 ;; closure-block binding, so redefinition keeps working exactly as before.
 (define *known-closures* '())
 (define (known-closure x) (assq x *known-closures*))
-(define (add-known! xs labels paramss)
+(define (add-known! xs labels lams)
   (set! *known-closures*
-    (append (map-lr2 (lambda (x label+params)
-                       (let ([label (car label+params)] [params (cdr label+params)])
-                         (let ([rest? (and (param-rest params) #t)])
-                           (list x
-                                 label
-                                 (length (param-fixed params))
-                                 rest?
-                                 (and rest? (minimum-entry-label label))))))
+    (append (map-lr2 (lambda (x label+lam)
+                       (let ([label (car label+lam)] [lam (cdr label+lam)])
+                         (call-row x label (cadr lam) (caddr lam))))
                      xs
-                     (map-lr2 cons labels paramss))
+                     (map-lr2 cons labels lams))
             *known-closures*)))
+
+;; The known-call row of a procedure NAME hoisted under LABEL from (lambda PARAMS BODY).
+(define (call-row name label params body)
+  (let ([rest? (and (param-rest params) #t)])
+    (list name
+          label
+          (length (param-fixed params))
+          rest?
+          (and rest? (minimum-entry-label label))
+          (optional-entry-label-of label params body))))
 
 ;; The empty-rest entry has the same ABI as LABEL, but is reachable only from a
 ;; statically-known call with exactly the variadic minimum arity.  Encode the
@@ -57,8 +63,14 @@
 ;; legal binding such as `foo.min` cannot collide with `foo`'s minimum entry.
 ;; The pure, reversible derivation makes separately emitted callers and callees
 ;; agree without consulting mutable compiler state.
-(define (minimum-entry-label label)
-  (let loop ([i 0] [out "min-entry:$"])
+(define (minimum-entry-label label) (derived-entry-label "min-entry:$" label))
+
+;; The minimum + 1 entry of an eligible variadic body (change:
+;; immutable-literals-and-hot-path-sweep, design D7), in its own disjoint namespace.
+(define (optional-entry-label label) (derived-entry-label "opt-entry:$" label))
+
+(define (derived-entry-label prefix label)
+  (let loop ([i 0] [out prefix])
     (if (= i (string-length label))
         out
         (let* ([c (string-ref label i)]
@@ -68,17 +80,79 @@
                         [else (string c)])])
           (loop (+ i 1) (string-append out piece))))))
 
-;; P is (name label arity rest? minimum-label).  Local/self rows always carry the
-;; derived minimum label; an imported row read from an older four-field artifact
-;; carries #f and therefore stays on its ordinary label.  Local/self calls already
-;; name the callee even when the count is invalid (the ordinary entry reports the
-;; error), so only the exact variadic minimum changes its target here.
+;; --- the optional-argument entry (change: immutable-literals-and-hot-path-sweep, design D7) ---
+;; A variadic body whose rest list is only ever taken apart -- every reference to the rest
+;; variable is the operand of %null?, %pair?, %car, or %cdr -- gets a third entry for a call
+;; with exactly minimum + 1 arguments.  There the rest list would be one element long, so the
+;; emitter substitutes for each of those four forms and builds no list (see
+;; optional-entry-body in emit.ss).  A nested lambda that mentions the rest variable
+;; captures the list itself, and an assigned rest variable is boxed, so either makes the
+;; body ineligible.  The extra argument is fixed parameter f; it rides in a register when
+;; f is below the unit's positional count K, which is 8 for library and REPL units, and is
+;; read from the overflow vector otherwise, so eligibility needs no K.  The limit keeps the
+;; entry where it saves the allocation it exists for.
+(define optional-entry-fixed-limit 8)
+
+;; LABEL's optional entry label when (lambda PARAMS BODY) is eligible, else #f.  BODY is
+;; the closure-converted IL lower receives; it is alpha-renamed, so the rest name is unique.
+(define (optional-entry-label-of label params body)
+  (let ([r (param-rest params)])
+    (and r
+         (< (length (param-fixed params)) optional-entry-fixed-limit)
+         (rest-destructured-only? r body)
+         (optional-entry-label label))))
+
+(define (rest-destructured-only? r e)
+  (cond
+    [(symbol? e) (not (eq? e r))]
+    [(not (pair? e)) #t]
+    [(eq? (car e) 'const) #t]
+    [(and (eq? (car e) 'primcall)
+          (pair? (cdr e))
+          (memq (cadr e) '(%null? %pair? %car %cdr))
+          (pair? (cddr e))
+          (eq? (caddr e) r)
+          (null? (cdddr e))) #t]
+    [(memq (car e) '(lambda closures)) (not (il-mentions? r e))]
+    [else (il-every? (lambda (x) (rest-destructured-only? r x)) e)]))
+
+(define (il-mentions? r e)
+  (cond
+    [(eq? e r) #t]
+    [(and (pair? e) (eq? (car e) 'const)) #f]
+    [(pair? e) (not (il-every? (lambda (x) (not (il-mentions? r x))) e))]
+    [else #f]))
+
+;; PRED holds for every element of the possibly improper list E, and for its final tail.
+(define (il-every? pred e)
+  (cond
+    [(pair? e) (and (pred (car e)) (il-every? pred (cdr e)))]
+    [(null? e) #t]
+    [else (pred e)]))
+
+;; The optional entry label a lowered code def carries, or #f.  It rides as the second
+;; element of the def's info tail, after the procedure descriptor (or #f for an anonymous
+;; lambda), so a def without one is unchanged.
+(define (code-optional-label def)
+  (let ([info (list-tail def 6)]) (and (pair? info) (pair? (cdr info)) (cadr info))))
+
+;; P is (name label arity rest? minimum-label optional-label).  Local/self rows always
+;; carry the derived minimum label; an imported row read from an older four-field artifact
+;; carries #f and therefore stays on its ordinary label.  The optional label is present
+;; only for an eligible body (design D7), and an older five-field row has none.  Local/self
+;; calls already name the callee even when the count is invalid (the ordinary entry
+;; reports the error), so only the exact variadic minimum, and minimum + 1 where the
+;; callee has that entry, change the target here.
 (define (known-call-label p n)
-  (let ([minimum-label (cadr (cdddr p))])
-    (if (and (cadddr p) (= n (caddr p)) minimum-label) minimum-label (cadr p))))
+  (let ([minimum-label (cadr (cdddr p))]
+        [optional-label (let ([t (cddr (cdddr p))]) (and (pair? t) (car t)))])
+    (cond
+      [(and (cadddr p) (= n (caddr p)) minimum-label) minimum-label]
+      [(and (cadddr p) (= n (+ (caddr p) 1)) optional-label) optional-label]
+      [else (cadr p)])))
 
 ;; Imported library procedures whose code label this unit may name: an alist of
-;; (mangled-symbol label arity rest? minimum-label), from the import tables of the
+;; (mangled-symbol label arity rest? minimum-label optional-label), from the import tables of the
 ;; unit being compiled.  A call whose operator is a `(global-ref sym)` found here, with an
 ;; argument count equal to a fixed arity or at least a variadic minimum, is
 ;; direct-called exactly like a known closure-block binding.  Anything else -- an
@@ -132,19 +206,21 @@
   (mangle *unit* (string-append "code:" (symbol->string s))))
 
 ;; The unit's exported-procedure call interface, accumulated as the stable labels
-;; above are handed out: (internal-name label arity [rest minimum-label]) per
-;; top-level lambda binding.  `arity` is exact without the marker and the minimum
+;; above are handed out: (internal-name label arity [rest minimum-label [optional-label]])
+;; per top-level lambda binding.  `arity` is exact without the marker and the minimum
 ;; with it (change: cross-unit-variadic-direct-calls).  compile-library* reads this
 ;; back to fill the export table's call rows, so what the table advertises is
 ;; exactly what was emitted.  It spans a whole unit -- lower-program runs once per
 ;; top-level form -- so the unit driver resets it, not lower-program.
 (define *unit-procs* '())
 (define (reset-unit-procs!) (set! *unit-procs* '()))
-(define (add-unit-proc! name label arity rest?)
+(define (add-unit-proc! name label arity rest? optional-label)
   (set! *unit-procs*
-    (cons (if rest?
-              (list name label arity 'rest (minimum-entry-label label))
-              (list name label arity))
+    (cons (cond
+            [(not rest?) (list name label arity)]
+            [optional-label
+              (list name label arity 'rest (minimum-entry-label label) optional-label)]
+            [else (list name label arity 'rest (minimum-entry-label label))])
           *unit-procs*)))
 
 ;; The top-level names this unit ASSIGNS (change: library-toplevel-set, issue #14).
@@ -355,8 +431,7 @@
       (let* ([xs (map car cbinds)]
              [locals2 (append xs locals)]
              [labels (map-lr (lambda (b) (fresh-code-label)) cbinds)]
-             [paramss (map (lambda (b) (cadr (caddr b))) cbinds)]
-             [ignored (add-known! xs labels paramss)]
+             [ignored (add-known! xs labels (map caddr cbinds))]
              [entries
                (map-lr2
                  (lambda (b label)
@@ -427,7 +502,11 @@
              [body (caddr rhs)]
              [fvs (free-vars rhs)]
              [label (stable-code-label s)])
-        (add-unit-proc! s label (length (param-fixed params)) (param-rest params))
+        (add-unit-proc! s
+                        label
+                        (length (param-fixed params))
+                        (param-rest params)
+                        (optional-entry-label-of label params body))
         (hoist-code! label params body fvs #f (code-info s #f)) ; no self-name
         `(make-closure ,label ,(map-lr (lambda (v) (lower v locals fmap self)) fvs)))
       (if
@@ -458,18 +537,13 @@
                  (if (null? fvs)
                      (reverse acc)
                      (loop (cdr fvs) (+ i 1) (cons (cons (car fvs) i) acc))))]
+         [optional (optional-entry-label-of label params body)]
          [lbody (lower body
                        (param-names params)
                        fmap
-                       (and self-name
-                            (list self-name
-                                  label
-                                  (length (param-fixed params))
-                                  (and (param-rest params) #t)
-                                  (and (param-rest params)
-                                       (minimum-entry-label label)))))])
+                       (and self-name (call-row self-name label params body)))])
     (set! *enclosing-location* saved-location)
     (set! *hoist-depth* (- *hoist-depth* 1))
     (add-code!
       (append `(code ,label ,self ,(param-fixed params) ,(param-rest params) ,lbody)
-              (if info (list info) '())))))
+              (cond [optional (list info optional)] [info (list info)] [else '()])))))

@@ -38,6 +38,12 @@ Category 1 is a *courtesy* — the report is saying "nobody needs this value." C
 *disagreement* about a meaningful question. Category 5 is closer to C's undefined behavior. A
 compiler that treats them alike will either over-constrain itself or under-warn its users.
 
+Emit narrows one category 5 latitude. Since 0.23.0, mutating a literal string, vector, or
+bytevector raises a catchable error naming the operation (for example `string-set!: immutable
+string`). Before that release the store went through silently. Identical string literals in one
+unit may now be `eq?`, so a program that mutates a literal must copy it first. Quoted pairs are
+still mutable.
+
 Emit has already been bitten by category 2, and the workaround is in the tree:
 [demos/records.scm:16](../demos/records.scm) sequences its reads with `let*` explicitly because
 argument evaluation order "differs between the JIT and AOT paths." That is a live example of why the

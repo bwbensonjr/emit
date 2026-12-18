@@ -26,6 +26,7 @@
 ;; compile-library at :115 and defines it at :1105, and `load` compiles each top-level
 ;; form on its own, so the forward reference draws an argument-count warning that
 ;; splicing the file as one body does not.
+(include "src/chez-host.ss") ; (emit base) hash-table names over Chez (design D5)
 (include "src/match.scm")
 (include "src/util.scm")
 (include "src/core.ss")

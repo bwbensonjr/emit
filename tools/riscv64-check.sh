@@ -12,14 +12,19 @@
 #      and lld as clang's default linker (clang.cfg), as packaging/oci/Containerfile does;
 #   3. copies the working tree -- tracked and untracked files, uncommitted edits
 #      included, ignored files and build/ excluded -- into a fresh container;
-#   4. runs `make` there, then demos/run-tests.sh with each runner and a raised timeout.
+#   4. runs `make` there, then checks that `(features)` and `cond-expand` report riscv64
+#      under `emit run` and in an `emit build` executable (issue #248);
+#   5. runs demos/run-tests.sh with each runner and a raised timeout.
 #
-# Narration goes to stderr; one result line per runner goes to stdout:
+# Narration goes to stderr; one result line per feature path and per runner goes to stdout:
+#   features <emit-run|emit-build> ok|fail
 #   <runner> <passed> passed <failed> failed
-# Exit 0 only if the build and every runner pass. The container is removed on exit.
+# Exit 0 only if the build, both feature checks, and every runner pass. The container is
+# removed on exit.
 #
 # Usage: tools/riscv64-check.sh [--runners "emit-run emit-build"] [--timeout SECONDS]
 #                               [--keep-transcripts DIR]
+# An empty runner list (--runners "") builds and checks features without the demo suite.
 # Needs Docker with linux/riscv64 emulation (Docker Desktop includes it; on Linux,
 # install qemu-user-static / binfmt). Run from anywhere.
 set -u
@@ -33,10 +38,10 @@ TIMEOUT=300
 KEEP=""
 while [ $# -gt 0 ]; do
   case "$1" in
-    --runners) RUNNERS="${2:?--runners needs a list}"; shift 2 ;;
+    --runners) RUNNERS="${2?--runners needs a list}"; shift 2 ;;
     --timeout) TIMEOUT="${2:?--timeout needs seconds}"; shift 2 ;;
     --keep-transcripts) KEEP="${2:?--keep-transcripts needs a directory}"; shift 2 ;;
-    -h|--help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "riscv64-check: unknown option '$1'" >&2; exit 2 ;;
   esac
 done
@@ -97,7 +102,7 @@ COPYFILE_DISABLE=1 tar -c --no-xattrs --null -T "$files" 2>/dev/null \
   || { echo "riscv64-check: copying the working tree into $container failed" >&2; exit 1; }
 say "copy working tree -> $container:/work/emit  [$count files, $(git rev-parse --short HEAD)$(git diff --quiet HEAD -- . 2>/dev/null || echo ' + uncommitted edits')]"
 
-# 4. Build, then each runner.
+# 4. Build.
 t0=$(date +%s)
 say "make -> $container:/work/emit/build/emit"
 if ! docker exec -w /work/emit "$container" sh -c \
@@ -110,8 +115,28 @@ fi
 rm -f "${TMPDIR:-/tmp}/riscv64-check-make.$$"
 say "made build/emit  [$(( $(date +%s) - t0 ))s]"
 
-[ -n "$KEEP" ] && mkdir -p "$KEEP"
+# 5. The platform feature identifiers, on both execution paths.
 status=0
+probe='(display (if (memq (quote riscv64) (features)) "riscv64" "no-riscv64")) (display " ")
+(display (if (memq (quote linux) (features)) "linux" "no-linux")) (display " ")
+(display (cond-expand (riscv64 "rv") (else "other"))) (newline)'
+printf '%s\n' "$probe" | docker exec -i "$container" sh -c 'cat > /tmp/features.scm'
+for path in emit-run emit-build; do
+  say "check (features) and cond-expand under $path -> riscv64 linux rv"
+  case "$path" in
+    emit-run) cmd='build/emit run /tmp/features.scm' ;;
+    emit-build) cmd='build/emit build /tmp/features.scm -o /tmp/features && /tmp/features' ;;
+  esac
+  got="$(docker exec -w /work/emit "$container" sh -c "$cmd" 2>/dev/null | tail -1)"
+  if [ "$got" = "riscv64 linux rv" ]; then
+    echo "features $path ok"
+  else
+    echo "riscv64-check: $path reported '${got:-nothing}', expected 'riscv64 linux rv'" >&2
+    echo "features $path fail"; status=1
+  fi
+done
+
+[ -n "$KEEP" ] && mkdir -p "$KEEP"
 for r in $RUNNERS; do
   t0=$(date +%s)
   say "run demos/run-tests.sh  [RUNNER=$r, EMIT_DEMO_TIMEOUT=$TIMEOUT]"

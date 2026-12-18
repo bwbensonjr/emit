@@ -120,10 +120,10 @@
     ;; range plumbing and kernels for the R7RS surface completed by change
     ;; r7rs-conformance-suite.  Unsigiled deliberately: a %-name is a RESERVED raw
     ;; primitive (src/parse.ss *prims*), so a helper must not carry that prefix.
-    rng-start rng-end rng-check eqv-chain? str-cmp str-chain? str-chain-list? vec-total
-    vec-min-len vec-nth str-map-call str-map-piece str-map-rest str-concat-reverse
-    str-total-length str-min-len str-nth bv-total member-by assoc-by rat-max-denom
-    rat-exact rat-inexact rat-ceil rat-floor rat-num-in rat-ceil-flo
+    rng-start rng-end rng-check mut-check eqv-chain? str-cmp str-chain? str-chain-list?
+    vec-total vec-min-len vec-nth str-map-call str-map-piece str-map-rest
+    str-concat-reverse str-total-length str-min-len str-nth bv-total member-by assoc-by
+    rat-max-denom rat-exact rat-inexact rat-ceil rat-floor rat-num-in rat-ceil-flo
     ;; number->string / string->number internals (ns-digits* likewise unsigiled).
     ;; The last three are now the READER's too and are re-homed in the substrate with
     ;; it (change: reader-lexical-conformance) -- they stay here because this list says
@@ -165,8 +165,8 @@
     ;; so it is homed differently -- see *reader-report-shared-with-read* below.
     rd-fail-code rd-fail? rd-fail-pos rd-fail rd-block-open? rd-skip-block
     rd-radix-letter rd-exactness-letter rd-scan-prefixes rd-radix-scan rd-rational-body?
-    rd-exactness-apply rd-body-number rd-number rd-number-reason? rd-token-at rd-bar
-    rd-datum-comment? rd-report
+    rd-exactness-apply rd-body-number rd-number rd-number-start? rd-number-reason?
+    rd-token-at rd-bar rd-datum-comment? rd-report
     ;; ... and the read-time case folding (change: reader-token-path).  rd-all is the
     ;; worker both whole-source entry points wrap; the CI one is homed in the substrate
     ;; (see *substrate-rehomed*), the plain one stays a published (scheme base) name.
@@ -178,7 +178,7 @@
     ;; case-insensitive compare the non-finite tokens are matched with.
     rd-intraline rd-line-continuation rd-hex-digit? rd-char-hex rd-ci=?
     ;; port representation
-    %port-rtd-cell %port-rtd %make-port %check-input-port %input-port-arg
+    %port-rtd-cell %port-rtd %make-port %check-input-port %input-port-arg1
     %check-output-port %port-buf %port-at-eof? %stdout-port %stderr-port %stdin-port
     ;; binary ports (change: r7rs-small-alignment, design D7)
     %make-binary-port %check-binary-port %binary-input-arg %binary-output-arg
@@ -358,8 +358,8 @@
     ;; (design D10) -- it is homed like %check-input-port, below.
     rd-fail-code rd-fail? rd-fail-pos rd-fail rd-block-open? rd-skip-block
     rd-radix-letter rd-exactness-letter rd-scan-prefixes rd-radix-scan rd-rational-body?
-    rd-exactness-apply rd-body-number rd-number rd-number-reason? rd-token-at rd-bar
-    rd-datum-comment?
+    rd-exactness-apply rd-body-number rd-number rd-number-start? rd-number-reason?
+    rd-token-at rd-bar rd-datum-comment?
     ;; the R7RS lexical additions (change: r7rs-lexical-conformance).  All five answer a
     ;; value or #f and none of them raises, so the substrate is where they belong: the
     ;; unknown-character-name REPORT is rd-char's rd-fail sentinel, decoded up in
@@ -441,10 +441,10 @@
 ;;; (scheme base).  It is stateless, so the library that needs one defines its own -- here,
 ;;; a second private copy in (scheme read), resolving `error` and `input-port?` through its
 ;;; (scheme base) import.  (scheme file) needs no copy: it reaches %make-port in the
-;;; substrate and everything else in (scheme base).  %input-port-arg, the optional-port
+;;; substrate and everything else in (scheme base).  %input-port-arg1, the explicit-port
 ;;; resolver every textual input procedure shares, raises for the same reason and is
 ;;; copied for the same reason.
-(define *port-guards-shared-with-read* '(%check-input-port %input-port-arg))
+(define *port-guards-shared-with-read* '(%check-input-port %input-port-arg1))
 
 ;;; `rd-report` is the same story one layer up (change: reader-lexical-conformance).
 ;;; The reader's lexeme layer answers a sentinel because it cannot raise; rd-report is

@@ -418,10 +418,10 @@ Any other form, such as an expression, an `import`, or a nested `load`, ends the
 definitions and is compiled and run on its own, after everything before it has run. So a file can
 `(load "helpers.scm")` and then define procedures that use the helpers. A definition separated from
 the procedure that calls it by an expression is not in the same run, and the earlier reference is
-reported as unbound, as it is at the prompt. Within a run, a value definition that *calls* a
-procedure defined later in the run still fails when it runs: unlike `emit run`, a run does not
-initialize its procedure definitions before evaluating the run's other initializers
-([#269](https://github.com/bwbensonjr/emit/issues/269)).
+reported as unbound, as it is at the prompt. Within a run, as under `emit run`, the procedure
+definitions are assigned before the run's other initializers, so a value definition may call a
+procedure defined later in the run. A name the session already has, or one the run defines twice,
+keeps its source-order assignment.
 
 When a run redefines a name the session already has, the new definition starts out holding the old
 value until its own `define` runs, so `(define saved-proc evolving-proc)` followed by a redefinition
@@ -758,12 +758,16 @@ The table has three parts: the library name, the **symbol** rows mapping each ex
 global target, and the **call** rows — for each export with a stable procedure interface, its code
 label and accepted arity. A locally defined target is mangled to this library; a re-exported target
 keeps the original owner's symbol. A fixed procedure records `(name label exact-arity)`; a procedure with a
-rest parameter records `(name label minimum-arity rest minimum-label)`. The final field advertises
-the same-ABI empty-rest entry used only at exactly the minimum arity. A new compiler also accepts an
-older four-field variadic row `(name label minimum-arity rest)` and uses its ordinary label for all
-valid counts. An importer can therefore emit a direct call to the procedure's code with no access
-to the library's source (changes: `cross-unit-direct-calls`,
-`cross-unit-variadic-direct-calls`, `variadic-min-arity-fast-entry`).
+rest parameter records `(name label minimum-arity rest minimum-label)`. The fifth field advertises
+the same-ABI empty-rest entry used only at exactly the minimum arity. A procedure whose body only
+takes its rest list apart (the rest variable appears only under `null?`, `pair?`, `car`, or `cdr`,
+and is never captured) appends a sixth field, `optional-label`: the entry used at exactly minimum
++ 1 arguments, which binds the rest variable to that one argument and builds no list. A row without
+it is still read as before. A new compiler also accepts an older four-field variadic row
+`(name label minimum-arity rest)` and uses its ordinary label for all valid counts. An importer can
+therefore emit a direct call to the procedure's code with no access to the library's source
+(changes: `cross-unit-direct-calls`, `cross-unit-variadic-direct-calls`,
+`variadic-min-arity-fast-entry`, `immutable-literals-and-hot-path-sweep`).
 
 A call row is recorded only for a binding whose slot cannot move after `__init`. A binding the
 library **assigns** therefore gets a symbol row but no call row, however its initializer is shaped
@@ -1181,7 +1185,10 @@ This does not add a source-language operand evaluation-order guarantee.
   equality for a fixed procedure and at least the recorded minimum for a variadic one. At exactly
   a variadic procedure's minimum, a new five-field call row selects the collision-safe encoded
   label `@"min-entry:$libname$ccode$cexport"`; that same-ABI entry binds rest to `()` without the ordinary arity
-  check, positional spill, or `rt_build_rest`. Larger counts and old four-field rows select the
+  check, positional spill, or `rt_build_rest`. At exactly minimum + 1, a six-field row selects
+  `@"opt-entry:$libname$ccode$cexport"`, which binds the rest variable to the one optional
+  argument and rewrites the body's `null?`, `pair?`, `car`, and `cdr` tests on it, so it builds no
+  list either. Larger counts, rows without those fields, and old four-field rows select the
   ordinary label, whose prologue builds the rest list. The closure still points at the checked
   ordinary entry and is loaded and passed as `self` on both direct paths, so captures work without
   a wrapper or caller-side list. Encoding `$` as `$d` and `:` as `$c` keeps the generated namespace

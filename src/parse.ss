@@ -77,7 +77,12 @@
     ;; begins with, naming its raw op and fold kind (design D6).  Never written by a
     ;; user; the emitter turns it into the eta's two-argument entry and otherwise
     ;; emits nothing.
-    %binary-entry))
+    %binary-entry
+    ;; change: immutable-literals-and-hot-path-sweep -- whether a string, vector, or
+    ;; bytevector may be stored into (design D2), and variadic string-append over its
+    ;; argument list in one pass (design D6).  Internal: the prelude's bulk mutators and
+    ;; string-append's value-position eta are their only users.
+    %mutable? %string-append-list))
 (define (prim? op) (and (memq op *prims*) #t))
 
 ;; ---- primitives as first-class values ----
@@ -262,7 +267,7 @@
                 `(lambda ,ps (primcall ,(cadr entry) ,@ps))))]))
 
 ;; a left-fold `(lambda gs (loop IDENT gs))` where loop threads ACC over gs with
-;; `(primcall RAW acc (car rest))`.  Used for `+`(0) `*`(1) `string-append`("").
+;; `(primcall RAW acc (car rest))`.  Used for `+`(0) and `*`(1).
 (define (left-fold-eta raw ident)
   ;; let* (not let): four counter-bumping inits, so a parallel `let` would number
   ;; them in host order (issue #11) and the eta expansion's names would differ
@@ -379,7 +384,11 @@
     (case kind
       [(sum) (left-fold-eta raw '(const 0))]
       [(product) (left-fold-eta raw '(const 1))]
-      [(str) (left-fold-eta raw '(const ""))]
+      ;; One runtime walk over the argument list, so `apply` over many strings copies each
+      ;; once (change: immutable-literals-and-hot-path-sweep, design D6; issue #254).  The
+      ;; result is always fresh, which the literal "" a fold started from no longer is.
+      [(str) (let ([gs (fresh-name 'gs)])
+               `(lambda ,gs (primcall %string-append-list ,gs)))]
       [(diff) (diff-eta raw)]
       [(quot) (div-eta raw)]
       ;; the four comparison kinds share one chain; the kind picks the pairwise test

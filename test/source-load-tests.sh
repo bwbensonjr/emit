@@ -607,6 +607,21 @@ else
   bad "nested load failure message"; cat "$tmp/msg/msg.out" "$tmp/msg/msg.err" >&2
 fi
 
+# A loaded run of definitions hoists its new procedures (change:
+# immutable-literals-and-hot-path-sweep, design D8; issue #269): a value definition may call a
+# procedure the run defines later, as under `emit run`.
+mkdir -p "$tmp/hoist"
+printf '%s\n' '(define a (f 1))' '(define (f x) (+ x 1))' '(display a)' > "$tmp/hoist/forward.scm"
+printf '(load "forward.scm")\n' > "$tmp/hoist/repl.in"
+(cd "$tmp/hoist" && "$emit" repl --manifest "$manifest" < repl.in > repl.out 2> repl.err) || true
+run_out="$(cd "$tmp/hoist" && "$emit" run --manifest "$manifest" forward.scm 2>/dev/null)"
+if grep -q '2' "$tmp/hoist/repl.out" && ! grep -q 'not a procedure' "$tmp/hoist/repl.err" \
+  && [ "$run_out" = 2 ]; then
+  ok "a loaded run's value definition calls a later procedure, as emit run does"
+else
+  bad "loaded forward procedure call (run printed [$run_out])"; cat "$tmp/hoist/repl.out" "$tmp/hoist/repl.err" >&2
+fi
+
 echo "-------------------------------------------"
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

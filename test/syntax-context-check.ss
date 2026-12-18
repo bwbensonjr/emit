@@ -1,6 +1,7 @@
 ;;; syntax-context-check.ss -- contextual expansion and lexical macro checks.
 ;;; Run: chez --libdirs src --script test/syntax-context-check.ss
 (import (chezscheme))
+(include "src/chez-host.ss") ; (emit base) hash-table names over Chez (design D5)
 (include "src/match.scm")
 (include "src/util.scm")
 (include "src/parse.ss")

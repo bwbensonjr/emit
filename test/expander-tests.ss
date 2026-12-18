@@ -6,6 +6,7 @@
 ;;; cover the ellipsis-escape (... ...) needed to host a syntax-rules matcher.
 
 (import (chezscheme))
+(include "src/chez-host.ss") ; (emit base) hash-table names over Chez (design D5)
 (include "src/match.scm")
 (include "src/util.scm")            ; flat source (change: self-hosting-completion)
 (include "src/parse.ss")            ; *prims* / *integrable*, which the export-time

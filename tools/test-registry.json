@@ -3134,6 +3134,28 @@
         "hot-path"
       ],
       "legacy": []
+    },
+    {
+      "id": "immutable-literals",
+      "label": "Literal strings, vectors, and bytevectors are immutable and in-place string mutation still works, on emit run, the REPL, and emit build (#265)",
+      "command": [
+        "bash",
+        "test/immutable-literal-tests.sh"
+      ],
+      "profiles": [
+        "full"
+      ],
+      "categories": [
+        "runtime",
+        "compiler",
+        "host"
+      ],
+      "isolation": "workspace",
+      "chez": false,
+      "coverage": [
+        "immutable-literals"
+      ],
+      "legacy": []
     }
   ]
 }

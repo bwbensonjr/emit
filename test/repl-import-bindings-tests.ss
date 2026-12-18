@@ -1,5 +1,6 @@
 ;;; Exercise session import transactions directly against the shared core.
 (import (chezscheme))
+(include "src/chez-host.ss") ; (emit base) hash-table names over Chez (design D5)
 (include "src/match.scm")
 (include "src/util.scm")
 (include "src/parse.ss")
