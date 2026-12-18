@@ -106,14 +106,11 @@ argument count, and the existing argument checks.
 ### Requirement: In-place string mutation
 
 The compiler SHALL provide `string-set!` and `string-copy`. `(string-set! s i ch)` SHALL
-replace the character at codepoint index `i` of string `s` with character `ch`, in place, for
-any character — including one whose UTF-8 encoding differs in byte length from the character it
-replaces — and SHALL preserve the identity of the string object so that all aliases observe the
-change. `(string-copy s [start [end]])` SHALL return a fresh string with the content of the
-codepoint range `[start, end)` — defaulting to the whole string — that can be mutated
-independently of `s`. Ranges SHALL be bounds-checked on the same terms as `string-ref`, and
-mutating a string literal SHALL be reported as an error, because literal strings are immutable
-(use `string-copy` or `make-string` for a mutable target).
+replace the character at codepoint index `i` of `s` with `ch` in place, whatever either
+character's encoded length, keeping the string's identity so every alias sees the change.
+`(string-copy s [start [end]])` SHALL return a fresh, independently mutable string holding the
+codepoint range `[start, end)`. Ranges SHALL be checked as `string-ref` checks them. Mutating a
+string literal SHALL be reported as an error.
 
 #### Scenario: Set a character in place
 

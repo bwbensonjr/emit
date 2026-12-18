@@ -1,5 +1,50 @@
 # Changelog
 
+## 0.23.0
+
+**Breaking: literal strings, vectors, and bytevectors are immutable.** A store into one
+(`string-set!`, `vector-set!`, `bytevector-u8-set!`, `string-fill!`, `string-copy!`,
+`vector-fill!`, `vector-copy!`, `bytevector-copy!`, and the other mutators) raises a catchable
+error naming the procedure, such as `string-set!: immutable string`, where it used to succeed.
+R7RS already made this an error. To migrate, copy a literal before mutating it (`(string-copy
+"abc")`, `(vector-copy '#(1 2))`). Identical string literals in one unit may now be the same
+object, so `(eq? "abc" "abc")` can be `#t`. Quoted pairs stay mutable, and every procedure that
+returns a newly allocated object still does.
+
+- A string literal is static data shared by every occurrence of its text in a unit, instead of
+  a fresh copy at each evaluation. A vector literal of constants and every bytevector literal are
+  static too; a vector holding a symbol or a pair is built once and frozen. A loop returning a
+  31-byte literal runs 24x faster, and one returning `'#(1 2 3)` 10x faster. A cold `(scheme
+  char)` import takes 2.3 s, down from 4.0 s. Fixes #265. Part of #253.
+- `(apply string-append LIST)` and other value uses of `string-append` copy each piece once, so
+  the time per character no longer grows with the piece count: 4,000 pieces join 280x faster.
+  `(string-append)` with no arguments returns a fresh string. Fixes #254.
+- A procedure whose rest list is only taken apart (`null?`, `pair?`, `car`, `cdr`) gets an
+  entry for exactly one optional argument that builds no list. `read-char`, `peek-char`,
+  `read-line`, `read-string`, `read`, and `char-ready?` with an explicit port, and
+  `number->string` with a radix, use it, including across library boundaries, where call rows
+  gain an optional sixth field. 10 million `(read-char p)` calls take 22% less time and build no
+  rest lists. Fixes #259.
+- Compiling one large quoted datum is linear in its size: the constant memo is an eq hash table,
+  and the reader no longer walks a datum that defines no `#n=` label. One quoted list of 64,000
+  numbers compiles in 0.8 s, down from 72 s. Fixes #261.
+- The reader rejects a token as a number from its first character, so reading source is about
+  a third faster under `emit run`. Fixes #263.
+- In a REPL group, or a run of definitions read by `load`, a value definition can call a
+  procedure that the group defines later, as it can under `emit run`. Before, it trapped with
+  `not a procedure`. Fixes #269.
+- A REPL session with many definitions compiles each later form much faster: with 1,000 prior
+  definitions, 5.7 ms per form instead of 387 ms. Part of #270.
+- The expander keeps its datum memos in eq hash tables, so a program of 2,000 procedure
+  definitions compiles in 7.2 s instead of 12.9 s. Part of #255.
+- `(features)` reports `riscv64` on riscv64 Linux, under `emit run` and in an `emit build`
+  executable. Fixes #248.
+- `tools/release-handoff.sh` no longer counts a Markdown link to evidence (`- [text](path)`) as
+  an unchecked task. Fixes #212.
+- The hello-world size increase from 0.17.0 was re-measured. It comes from the flonum exponent
+  spelling and the uncaught-error report, not from the binary-port check, so there is nothing
+  to recover; #258 closes as a measured no-go.
+
 ## 0.22.0
 
 - `load` compiles each run of consecutive definitions in a file (`define`, `define-values`,
