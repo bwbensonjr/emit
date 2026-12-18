@@ -47,7 +47,7 @@
 
 ## 9. REPL group ordering (#269)
 
-- [ ] 9.1 Hoist a group's new, once-defined `lambda` definitions ahead of its other pieces, after the carries, in `repl-compile-source-form` (design D8). Verify `bash tools/test.sh units` passes, including the existing "A group's redefinition starts from the value it redefines" scenarios
+- [x] 9.1 Hoist a group's new, once-defined `lambda` definitions ahead of its other pieces, after the carries, in `repl-compile-source-form` (design D8). Verify `bash tools/test.sh units` passes, including the existing "A group's redefinition starts from the value it redefines" scenarios
 - [ ] 9.2 Add every scenario of interactive-repl's "A group assigns its new procedures before its other definitions run" to the REPL tests, with the loaded-file case in `test/source-load-tests.sh`, and remove the #269 known-gap note from `docs/MODULES.md`'s `load` section. Verify the new cases pass after regeneration
 
 ## 10. Reader, port check, and conditional items (#263, #258, #270, #255)

@@ -363,7 +363,7 @@
                        (list 'global-set! (repl-env-lookup *repl-env* (car c)) (cdr c)))
                      carries)
                    (map-lr (lambda (f) (repl-lower-form* *repl-env* f (not group?)))
-                           forms))]
+                           (if group? (repl-group-order forms carries) forms)))]
                [il (let loop ([es ils])
                      (if (null? (cdr es))
                          (car es)
@@ -436,6 +436,30 @@
           (loop (cdr fs)
                 (if target (cons target seen) seen)
                 (if value (cons (cons target value) acc) acc))))))
+
+;; The order a group's pieces are lowered in (change: immutable-literals-and-hot-path-sweep,
+;; design D8; issue #269).  A `define` whose value is a `lambda`, of a name defined once in
+;; the group and not carried -- the session held no value for it -- runs first, in source
+;; order; every other piece keeps its source order after them.  So a value definition may
+;; call a procedure defined later in the same group, as at the batch top level, which
+;; binds procedure definitions before other initializers.  A hoisted piece only allocates
+;; a closure, so moving it reorders no observable effect; a carried name keeps its place,
+;; so a redefinition still starts from the value it redefines.  The carry assignments
+;; precede every piece either way.
+(define (repl-group-order forms carries)
+  (let* ([targets (map (lambda (f) (and (define-form? f) (define-name f))) forms)]
+         [once? (lambda (n)
+                  (let loop ([ts targets] [k 0])
+                    (cond
+                      [(null? ts) (= k 1)]
+                      [(eq? (car ts) n) (loop (cdr ts) (+ k 1))]
+                      [else (loop (cdr ts) k)])))]
+         [hoist? (lambda (f)
+                   (and (define-form? f)
+                        (lambda-init? (cadr (normalize-define f)))
+                        (once? (define-name f))
+                        (not (assq (define-name f) carries))))])
+    (append (filter hoist? forms) (filter (lambda (f) (not (hoist? f))) forms))))
 
 ;; A frontend definition group names globals before the REPL allocates their
 ;; persistent generations. Freeze those references once registration is complete.
