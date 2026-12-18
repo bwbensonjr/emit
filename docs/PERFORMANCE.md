@@ -1657,7 +1657,7 @@ alternated, 5 runs: `emit run -O0` 0.287 -> 0.192 s, `-O2` 0.280 -> 0.181 s, AOT
 (the after figures also carry the change's static literals). A 59-token differential over every
 number shape and every peculiar identifier gives the same `string->number` and `read` results
 before and after. The single-pass classifier and the `rd-token-end` summary are not done; they
-would now speed only tokens that start like a number. Numbers in `openspec/changes/immutable-literals-and-hot-path-sweep/measurements.md`.
+would now speed only tokens that start like a number. Numbers in `openspec/changes/archive/2026-12-18-immutable-literals-and-hot-path-sweep/measurements.md`.
 
 ---
 
@@ -1748,7 +1748,7 @@ reported. A vector holding a symbol or a pair is still built at run time, then f
 shrank from 3,197,108 to 2,933,297 bytes of IR and its cold import from 4.05 s to 2.26 s. Six of
 its fixnum tables are now static; the case-mapping tables (pairs) and the general-category table
 (symbols) are still built at load, and their 18,325 construction calls are what remains of this
-entry. Pairs (half A) are unchanged. Numbers in `openspec/changes/immutable-literals-and-hot-path-sweep/measurements.md`.
+entry. Pairs (half A) are unchanged. Numbers in `openspec/changes/archive/2026-12-18-immutable-literals-and-hot-path-sweep/measurements.md`.
 
 ---
 
@@ -1983,7 +1983,7 @@ change. One quoted list of N fixnums through `--emit`:
 | 16,000 | 4.48 s | 0.16 s | 0.38 s |
 | 64,000 | 72.2 s | 0.83 s | 0.57 s |
 
-Both hosts are now linear in the IR they write. The IR is unchanged. Numbers in `openspec/changes/immutable-literals-and-hot-path-sweep/measurements.md`.
+Both hosts are now linear in the IR they write. The IR is unchanged. Numbers in `openspec/changes/archive/2026-12-18-immutable-literals-and-hot-path-sweep/measurements.md`.
 
 ---
 
@@ -2674,7 +2674,7 @@ through `%input-port-arg1`, so `read-char`, `peek-char`, `read-line`, `read-stri
 0.129 s and from 87 collections to 2; a user procedure behind a rest parameter now costs what its
 fixed-arity twin does (0.060 -> 0.016 s). Each optional entry is a copy of its procedure's body:
 16 of them add 3.1 MB to the 84-demo IR capture, and `read-char-port` grows 208 bytes. Numbers
-in `openspec/changes/immutable-literals-and-hot-path-sweep/measurements.md`.
+in `openspec/changes/archive/2026-12-18-immutable-literals-and-hot-path-sweep/measurements.md`.
 
 ---
 
@@ -2779,7 +2779,7 @@ costs 1.7 to 2.0 ns per output character, flat, against 34, 63, and 144 ns befor
 compile side, the expander's datum memos and its reserved-name check became eq tables (design
 D13), so `defs2000.scm` compiles in 7.2 s instead of 12.9 s. The macro case improved less (7.6 ->
 6.7 s for 2,000 uses): its cost is the `sfy-uses` occurrence survey in simplify, which needs
-incremental use counts rather than a table and stays open on #255. Numbers in `openspec/changes/immutable-literals-and-hot-path-sweep/measurements.md`.
+incremental use counts rather than a table and stays open on #255. Numbers in `openspec/changes/archive/2026-12-18-immutable-literals-and-hot-path-sweep/measurements.md`.
 
 ---
 
@@ -3119,7 +3119,7 @@ store into one reports `<procedure>: immutable <kind>`. A string literal is then
 text in a unit; an ASCII one is `constant`, a non-ASCII one a writable `global` so the runtime can
 cache its index. A 20-million-call loop returning a 31-byte literal went from 0.570 s to 0.024 s,
 as cheap as returning a shared string. Across the 84 demos, 10,887 `rt_make_string` calls left
-the IR. Numbers in `openspec/changes/immutable-literals-and-hot-path-sweep/measurements.md`.
+the IR. Numbers in `openspec/changes/archive/2026-12-18-immutable-literals-and-hot-path-sweep/measurements.md`.
 
 ---
 
