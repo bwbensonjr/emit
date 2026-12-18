@@ -533,6 +533,7 @@
     (%string-length "rt_string_length") (%string-ref "rt_string_ref")
     (%substring "rt_substring") (%string->symbol "rt_string_to_symbol")
     (%string=? "rt_string_eq") (%string-append "rt_string_append")
+    (%string-append-list "rt_string_append_list") (%mutable? "rt_mutable_p")
     (%symbol->string "rt_symbol_to_string") (%list->string "rt_list_to_string")
     (%make-string "rt_make_string_fill") (%make-string-1 "rt_make_string_1")
     (%make-vector-1 "rt_make_vector_1") (%make-bytevector-1 "rt_make_bytevector_1")
@@ -1626,6 +1627,9 @@
     "declare i64 @rt_string_to_symbol(i64)\n"
     "declare i64 @rt_string_eq(i64, i64)\n"
     "declare i64 @rt_string_append(i64, i64)\n"
+    "declare i64 @rt_string_append_list(i64)\n"
+    "declare i64 @rt_mutable_p(i64)\n"
+    "declare i64 @rt_freeze(i64)\n"
     "declare i64 @rt_symbol_to_string(i64)\n"
     "declare i64 @rt_list_to_string(i64)\n"
     "declare i64 @rt_make_string_fill(i64, i64)\n"

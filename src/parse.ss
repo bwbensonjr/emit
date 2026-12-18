@@ -77,7 +77,12 @@
     ;; begins with, naming its raw op and fold kind (design D6).  Never written by a
     ;; user; the emitter turns it into the eta's two-argument entry and otherwise
     ;; emits nothing.
-    %binary-entry))
+    %binary-entry
+    ;; change: immutable-literals-and-hot-path-sweep -- whether a string, vector, or
+    ;; bytevector may be stored into (design D2), and variadic string-append over its
+    ;; argument list in one pass (design D6).  Internal: the prelude's bulk mutators and
+    ;; string-append's value-position eta are their only users.
+    %mutable? %string-append-list))
 (define (prim? op) (and (memq op *prims*) #t))
 
 ;; ---- primitives as first-class values ----
