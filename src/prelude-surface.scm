@@ -178,7 +178,7 @@
     ;; case-insensitive compare the non-finite tokens are matched with.
     rd-intraline rd-line-continuation rd-hex-digit? rd-char-hex rd-ci=?
     ;; port representation
-    %port-rtd-cell %port-rtd %make-port %check-input-port %input-port-arg
+    %port-rtd-cell %port-rtd %make-port %check-input-port %input-port-arg1
     %check-output-port %port-buf %port-at-eof? %stdout-port %stderr-port %stdin-port
     ;; binary ports (change: r7rs-small-alignment, design D7)
     %make-binary-port %check-binary-port %binary-input-arg %binary-output-arg
@@ -441,10 +441,10 @@
 ;;; (scheme base).  It is stateless, so the library that needs one defines its own -- here,
 ;;; a second private copy in (scheme read), resolving `error` and `input-port?` through its
 ;;; (scheme base) import.  (scheme file) needs no copy: it reaches %make-port in the
-;;; substrate and everything else in (scheme base).  %input-port-arg, the optional-port
+;;; substrate and everything else in (scheme base).  %input-port-arg1, the explicit-port
 ;;; resolver every textual input procedure shares, raises for the same reason and is
 ;;; copied for the same reason.
-(define *port-guards-shared-with-read* '(%check-input-port %input-port-arg))
+(define *port-guards-shared-with-read* '(%check-input-port %input-port-arg1))
 
 ;;; `rd-report` is the same story one layer up (change: reader-lexical-conformance).
 ;;; The reader's lexeme layer answers a sentinel because it cannot raise; rd-report is

@@ -2397,13 +2397,17 @@
 ;;; empty rest list means the current input port, read at the time of the call, so a
 ;;; rebinding by with-input-from-file or parameterize is followed.  Either way the
 ;;; port goes through %check-input-port, so a non-port or a closed port reports
-;;; exactly as an explicit argument always has.  An explicit port costs one pair for
-;;; the rest list; case-lambda is a library macro and is not available here.
-(define (%input-port-arg rest who)
-  (cond
-    ((null? rest) (%check-input-port (current-input-port) who))
-    ((null? (cdr rest)) (%check-input-port (car rest) who))
-    (else (error who "too many arguments" rest))))
+;;; exactly as an explicit argument always has.  Each procedure takes its rest list apart
+;;; itself -- `(null? port)`, then `(car port)` and `(cdr port)` handed to %input-port-arg1 --
+;;; and passes the list to nothing, so the compiler gives it an entry for exactly one more
+;;; argument that builds no rest list (change: immutable-literals-and-hot-path-sweep, design
+;;; D7): an explicit port costs no pair.  The too-many-arguments irritant is the rest list
+;;; rebuilt, so its text is unchanged.  case-lambda is a library macro and is not
+;;; available here.
+(define (%input-port-arg1 p more who)
+  (if (null? more)
+      (%check-input-port p who)
+      (error who "too many arguments" (cons p more))))
 (define (%check-output-port p who)
   (if (not (output-port? p))
       (error who "not an output port" p)
@@ -2435,9 +2439,11 @@
 (define (%port-at-eof? p) (>= (%record-ref p 3) (string-length (%port-buf p))))
 
 ;;; read-char, peek-char, read-line, read-string and read each take an OPTIONAL
-;;; trailing port, defaulting to (current-input-port); see %input-port-arg.
+;;; trailing port, defaulting to (current-input-port); see %input-port-arg1.
 (define (read-char . port)
-  (let ((p (%input-port-arg port 'read-char)))
+  (let ((p (if (null? port)
+               (%check-input-port (current-input-port) 'read-char)
+               (%input-port-arg1 (car port) (cdr port) 'read-char))))
     (if (%port-at-eof? p)
         (eof-object)
         (let ((i (%record-ref p 3)))
@@ -2445,13 +2451,17 @@
           (string-ref (%port-buf p) i)))))
 
 (define (peek-char . port)
-  (let ((p (%input-port-arg port 'peek-char)))
+  (let ((p (if (null? port)
+               (%check-input-port (current-input-port) 'peek-char)
+               (%input-port-arg1 (car port) (cdr port) 'peek-char))))
     (if (%port-at-eof? p) (eof-object) (string-ref (%port-buf p) (%record-ref p 3)))))
 
 ;;; read-line: up to but NOT including the next line feed, which is consumed; a
 ;;; final line with no terminator is returned as-is.
 (define (read-line . port)
-  (let ((p (%input-port-arg port 'read-line)))
+  (let ((p (if (null? port)
+               (%check-input-port (current-input-port) 'read-line)
+               (%input-port-arg1 (car port) (cdr port) 'read-line))))
     (if (%port-at-eof? p)
         (eof-object)
         (let* ((s (%port-buf p)) (n (string-length s)))
@@ -2468,7 +2478,9 @@
 
 ;;; read-string: up to k characters, short ONLY at end of input.
 (define (read-string k . port)
-  (let ((p (%input-port-arg port 'read-string)))
+  (let ((p (if (null? port)
+               (%check-input-port (current-input-port) 'read-string)
+               (%input-port-arg1 (car port) (cdr port) 'read-string))))
     (if (%port-at-eof? p)
         (eof-object)
         (let* ((s (%port-buf p))
@@ -2484,7 +2496,11 @@
 ;;; rd-skip-ws is what makes leading whitespace and ; comments disappear.  Sharing
 ;;; one reader means a user-visible `read` and the compiler's own front end accept
 ;;; the same external representations by construction.
-(define (read . port) (%read-port (%input-port-arg port 'read) #f))
+(define (read . port)
+  (%read-port (if (null? port)
+                  (%check-input-port (current-input-port) 'read)
+                  (%input-port-arg1 (car port) (cdr port) 'read))
+              #f))
 
 ;;; `read` over an input port P, its error located in FILE when there is one (change:
 ;;; locate-read-errors, design D3).  `load` is the caller that has a file: a port does
@@ -2564,7 +2580,11 @@
 ;;; Every input port Emit creates holds its whole input in memory, so the next read
 ;;; never blocks: #t is the exact answer, not an approximation.  A streaming port would
 ;;; need a poll(2) primitive here.
-(define (char-ready? . port) (%input-port-arg port 'char-ready?) #t)
+(define (char-ready? . port)
+  (if (null? port)
+      (%check-input-port (current-input-port) 'char-ready?)
+      (%input-port-arg1 (car port) (cdr port) 'char-ready?))
+  #t)
 (define (u8-ready? . port) (%binary-input-arg port 'u8-ready?) #t)
 
 ;;; --- binary ports (R7RS 6.13; change: r7rs-small-alignment, design D7) ------

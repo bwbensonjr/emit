@@ -42,7 +42,7 @@
 
 - [x] 8.1 Implement D7's eligibility test and `optional-entry-label` in `src/passes/lower.ss`, the optional sixth export-row field, and known-call selection at minimum + 1 for self, local, and imported calls. Verify Chez-hosted IR for `(define (f x . r) (if (null? r) x (car r)))` shows the third entry, and that `(define (f x . r) r)` gets none
 - [x] 8.2 Emit the minimum + 1 entry in `src/emit.ss` with D7's substitutions. Verify IR for a direct `(f 1 2)` call targets the new label and contains no `rt_build_rest` on that path
-- [ ] 8.3 Rewrite `read-char`, `peek-char`, `read-line`, `read-string`, `read`, and `char-ready?` to destructure their rest list through `%input-port-arg1`, keeping every error text unchanged, and confirm `number->string` is eligible. Verify the io-ports scenarios ("Character, line, and datum input", including too many arguments and a non-port argument) pass under Chez, and that the eligibility check accepts all seven procedures
+- [x] 8.3 Rewrite `read-char`, `peek-char`, `read-line`, `read-string`, `read`, and `char-ready?` to destructure their rest list through `%input-port-arg1`, keeping every error text unchanged, and confirm `number->string` is eligible. Verify the io-ports scenarios ("Character, line, and datum input", including too many arguments and a non-port argument) pass under Chez, and that the eligibility check accepts all seven procedures
 - [ ] 8.4 Add tests for aot-codegen's "An explicit optional argument builds no rest list" scenarios, including the cross-unit case through a user library and a REPL form. Verify the explicit-port loop allocates no rest list after regeneration, and record hello-world and a port-heavy program's sizes
 
 ## 9. REPL group ordering (#269)

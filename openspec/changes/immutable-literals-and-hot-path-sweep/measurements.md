@@ -317,3 +317,25 @@ direct-call expansion of zero arguments was the literal, which D3 makes one shar
 allocated for any number of arguments". The 1.3 audit (b) checked procedure definitions, not
 expansions. It now appends `""` to `""` (commit "fix: zero-argument string-append returns a fresh
 string"), and the suite pins `(#f 0)` for it.
+
+## 8.1 to 8.3: the optional-argument entry (Chez-hosted check)
+
+- `build/sweep/d7.scm` with `--no-prelude`: `(define (f x . r) (if (null? r) x (car r)))` and
+  `(define (h x . r) (if (pair? r) ... (car r) (cdr r) ...))` get `@"opt-entry:$code_N"`;
+  `(define (g x . r) r)` and `(define (k x . r) (lambda () r))` get none. The direct calls
+  `(f 1 2)` and `(h 1 2)` target the optional entry, `(f 1)` the minimum entry, and `(f 1 2 3)`
+  the ordinary one. The optional entry of `f` is `icmp ne i64 1, 1` and two returns (`%a0`,
+  `%a1`), with no `rt_build_rest`. The linked program prints the same results as every other
+  entry.
+- `test/artifact-cache-core-tests.ss` gains a six-field call row: it decodes with its optional
+  label, minimum + 1 arguments select it, the minimum keeps its own entry, and three arguments
+  keep the ordinary label. Five-field rows still decode to five-element alist rows.
+- The rewritten input procedures, compiled with the prelude under Chez and linked
+  (`build/sweep/io7.scm`), print output byte-identical to the 0.22.0 compiler for the io-ports
+  scenarios: peek-char not consuming, two `read-line`s, successive `read`s, `read-string`,
+  `char-ready?`, all five omitted-port reads from standard input, too many arguments (irritant
+  list unchanged, `(#<record port> 1)`), and a non-port argument for each procedure.
+- Listing the lowered program's code defs that carry an optional label
+  (`build/sweep/opt-names.ss`, with a program that calls all seven) gives `read-char`,
+  `peek-char`, `read-line`, `read-string`, `read`, `char-ready?`, `number->string`, and also
+  `current-input-port`.
