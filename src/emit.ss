@@ -2064,12 +2064,15 @@
             (start-bb foldbb))))]
     [else (void)]))
 
-;; Emit one callable entry for a lifted body.  MINIMUM? selects the exact-minimum
-;; entry for a variadic procedure: the lowering proof supplies the
-;; accepted argc, and the rest binding is therefore the empty list without a
-;; spill or runtime call.  ANALYSIS-LABEL remains the ordinary label so both
-;; entries use the same self-call facts for flonum-region selection.
-(define (emit-code-entry label analysis-label fixed rest body k minimum?)
+;; Emit one callable entry for a lifted body.  MODE is #f for the ordinary entry.  For a
+;; variadic procedure, 'minimum selects the exact-minimum entry: the lowering proof
+;; supplies the accepted argc, and the rest binding is therefore the empty list without a
+;; spill or runtime call.  'optional selects the minimum + 1 entry of a body that only
+;; takes its rest list apart (design D7): the extra argument is loaded as fixed parameter
+;; f, bound to the rest name, and optional-entry-body rewrites the body's four uses of the
+;; list around it, so no list is built.  ANALYSIS-LABEL remains the ordinary label so every
+;; entry uses the same self-call facts for flonum-region selection.
+(define (emit-code-entry label analysis-label fixed rest body0 k mode)
   (set! emit-lines '())
   (set! current-bb "entry")
   (let* ([f (length fixed)]
@@ -2080,9 +2083,9 @@
                (map (lambda (i) (string-append "i64 %a" (number->string i))) (iota k))
                (list "ptr %overflow")))])
     (start-bb "entry")
-    (when (and rest (not minimum?)) (emit-rest-spill k))
-    (unless minimum? (emit-arity-check f rest))
-    (unless minimum? (emit-binary-entry fixed rest body k))
+    (when (and rest (not mode)) (emit-rest-spill k))
+    (unless mode (emit-arity-check f rest))
+    (unless mode (emit-binary-entry fixed rest body0 k))
     ;; Fixed parameter i < K arrives in slot %a<i>; one at i >= K arrives in the
     ;; caller's heap overflow vector at index i-K (issue #215).  The arity check above
     ;; (or the minimum entry's static proof) guarantees argc >= f, so the vector is
@@ -2092,8 +2095,14 @@
     (let* ([ops (map-lr (lambda (i) (emit-fixed-param i k)) (iota f))]
            [env0 (map cons fixed ops)]
            [env (if rest
-                    (cons (cons rest (if minimum? "2" (emit-build-rest f k))) env0)
+                    (cons (cons rest
+                                (case mode
+                                  [(minimum) "2"]
+                                  [(optional) (emit-fixed-param f k)]
+                                  [else (emit-build-rest f k)]))
+                          env0)
                     env0)]
+           [body (if (eq? mode 'optional) (optional-entry-body rest body0) body0)]
            [saved-fset *fset*])
       ;; flonum-stable params of THIS code block drive f64 region selection in
       ;; its body (change: flonum-unboxing).  Empty for flonum-free code, so
@@ -2109,11 +2118,35 @@
                    (lines->string (reverse emit-lines))
                    "}\n\n")))
 
+;; The optional entry's body (design D7): with the rest name bound to the one extra
+;; argument, `(%car r)` is that argument, `(%cdr r)` the empty list, `(%null? r)` false,
+;; and `(%pair? r)` true.  lower admitted the body only if these are its sole uses of r.
+(define (optional-entry-body r e)
+  (cond
+    [(not (pair? e)) e]
+    [(eq? (car e) 'const) e]
+    [(and (eq? (car e) 'primcall)
+          (pair? (cddr e))
+          (null? (cdddr e))
+          (equal? (caddr e) (list 'local r))
+          (memq (cadr e) '(%null? %pair? %car %cdr))) (case (cadr e)
+                                                        [(%null?) '(const #f)]
+                                                        [(%pair?) '(const #t)]
+                                                        [(%car) (caddr e)]
+                                                        [else '(const ())])]
+    [else (optional-entry-map r e)]))
+
+;; optional-entry-body over every element of the possibly improper list E.
+(define (optional-entry-map r e)
+  (cond
+    [(pair? e) (cons (optional-entry-body r (car e)) (optional-entry-map r (cdr e)))]
+    [else e]))
+
 (define (emit-code-def def k)
   (match def
     [(code ,label ,self ,fixed ,rest ,body . ,info)
       (set! *code-descriptor*
-        (and (pair? info) (procedure-descriptor-global (car info))))
+        (and (pair? info) (car info) (procedure-descriptor-global (car info))))
       (let* ([ordinary (emit-code-entry label label fixed rest body k #f)]
              [minimum (if rest
                           (emit-code-entry (minimum-entry-label label)
@@ -2122,9 +2155,14 @@
                                            rest
                                            body
                                            k
-                                           #t)
-                          "")])
-        (string-append ordinary minimum))]))
+                                           'minimum)
+                          "")]
+             [optional-label (code-optional-label def)]
+             [optional
+               (if optional-label
+                   (emit-code-entry optional-label label fixed rest body k 'optional)
+                   "")])
+        (string-append ordinary minimum optional))]))
 
 (define (emit-entry entry)
   (set! emit-lines '())
@@ -2272,6 +2310,8 @@
                               (if rest
                                   (cons (minimum-entry-label l) (cons l defined))
                                   (cons l defined)))
+                            (let ([o (code-optional-label d)])
+                              (when o (set! defined (cons o defined))))
                             (S body)]))
                       cdefs)
             (S entry)]))
