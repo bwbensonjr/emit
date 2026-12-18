@@ -506,7 +506,7 @@
     (if (%radix-ok? r)
         (if (exact? n)
             (cond
-              [(= n 0) "0"]
+              [(= n 0) (string-copy "0")]
               [(< n 0) (list->string (cons #\- (ns-digits-radix n r (quote ()))))]
               [else (list->string (ns-digits-radix (- 0 n) r (quote ())))])
             (if (= r 10)
