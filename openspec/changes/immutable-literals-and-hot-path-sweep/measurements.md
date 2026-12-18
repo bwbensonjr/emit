@@ -349,3 +349,13 @@ radix 10 and radix 16 and `read-all-from-string`. The output is byte-identical w
 the change. Units pass (18 of 18). On the 200,000-token corpus (`tools/gen-reader-bench.ss`),
 `read-all-from-string` under Chez takes 34, 35, 37 ms after against 37, 38, 39 ms before; the
 Emit-hosted comparison waits for regeneration (12.1).
+
+## 10.2: hello-world re-attribution (D10)
+
+`v0.17.0` built in a worktree (`build/sweep/wt-017`, plain `make emit`) and the current tree, each
+building `bench/hello.scm` with its own `emit build`: 37,960 and 38,312 bytes. The per-function
+attribution (`build/sweep/symsize.py`, from `nm -n` gaps) puts the growth in `flonum_format`
+(+140) and `rt_report_uncaught` (+104); LTO has inlined `rt_display`, `rt_newline`,
+`rt_make_string`, and `scheme_entry` into `rt_main` in both. The binary-port kind test is not on
+the hello-world path, so per D10 nothing is folded: the attribution is recorded in P29 and #258
+closes as a measured no-go (12.4).

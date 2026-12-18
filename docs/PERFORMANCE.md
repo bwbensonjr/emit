@@ -2720,7 +2720,8 @@ SRFI 152 upstream acceptance suite expensive. **Cost:** unknown until the cause 
 
 **Related performance issue** [#258](https://github.com/bwbensonjr/emit/issues/258).
 
-**Status:** ☐ open (recorded by `r7rs-small-alignment`, whose design caps unexplained growth at 2%)
+**Status:** ☑ closed, measured no-go (`immutable-literals-and-hot-path-sweep`, design D10): the
+binary-port test is no longer on the hello-world path; see the re-attribution below.
 
 **Symptom.** The `emit build` hello-world executable (`(display "hello, world") (newline)`, macOS
 arm64, LLVM 23.1.4) grew from **37,112** to **38,000** bytes (+888, +2.4%) over the change. Measured
@@ -2744,6 +2745,24 @@ binary port record be a distinct record type so textual procedures never test th
 
 **Value:** low. 888 bytes is under 3% of the smallest executable. **Cost:** low: a prelude change
 and one regeneration.
+
+**Re-attribution (2026-12-18, `immutable-literals-and-hot-path-sweep`, design D10).** The 0.17.0
+tag and the 0.22.0 tree, each building `(display "hello, world") (newline)` with its own `emit
+build` under the same toolchain (LLVM 23.1.4, Apple clang 21.0.0, libgc 8.2.12, Apple M3): 37,960
+and 38,312 bytes (+352). Per-function text sizes, from `nm -n` address gaps:
+
+| function | 0.17.0 | 0.22.0 | delta | cause |
+|---|---:|---:|---:|---|
+| `flonum_format` | 472 | 612 | +140 | the canonical exponent spelling (`1.0e-323`) |
+| `rt_report_uncaught` | 0 | 104 | +104 | catchable errors: the uncaught-raise report |
+| `rt_main` and what LTO inlined into it (`rt_display`, `rt_newline`, `rt_make_string`, `scheme_entry`) | 1,512 | 1,520 | +8 | |
+| everything else | | | -8 | |
+
+`__text` grew by 244 bytes and `__cstring` by 99: the static-error-context format `while
+evaluating the top-level form at %s:%ld`, the exponent format `%.*s%se%d`, and the source path the
+location global names. `display` and `newline` are runtime primitives here, and neither reads the
+port record's binary flag, so there is no kind test on this path to fold into
+`%check-output-port`. #258 is closed as a measured no-go.
 
 ---
 
