@@ -23,7 +23,7 @@
 
 ## 5. Prelude: mutator checks and primitives
 
-- [ ] 5.1 Register `%mutable?` and `%string-append-list` in `src/parse.ss`'s primitive lists and `src/emit.ss`'s `prim-table` and declarations, and add the nonempty-range `(%mutable? dest)` check to `string-fill!`, `string-copy!`, `vector-fill!`, `vector-copy!`, and `bytevector-copy!` (design D2). Place any new private names in `src/prelude-surface.scm`'s partition. Verify `bash tools/test.sh units` passes, and that `tools/gen-scheme-base.sh` leaves `lib/scheme/{file,read,load}.sld` free of both new primitives (`git diff` shows no reference)
+- [x] 5.1 Register `%mutable?` and `%string-append-list` in `src/parse.ss`'s primitive lists and `src/emit.ss`'s `prim-table` and declarations, and add the nonempty-range `(%mutable? dest)` check to `string-fill!`, `string-copy!`, `vector-fill!`, `vector-copy!`, and `bytevector-copy!` (design D2). Place any new private names in `src/prelude-surface.scm`'s partition. Verify `bash tools/test.sh units` passes, and that `tools/gen-scheme-base.sh` leaves `lib/scheme/{file,read,load}.sld` free of both new primitives (`git diff` shows no reference)
 
 ## 6. Emitter: static immutable literals and a linear memo (#265, #253, #261)
 
@@ -31,7 +31,7 @@
 - [x] 6.2 Emit static-encodable strings, bytevectors, and vectors as tagged constant globals: ASCII strings `constant`, non-ASCII strings writable, identical string text shared within a unit, and nested and cyclic references through the GEP constant expression (design D3). Verify by inspecting Chez-hosted IR for `"hello"`, `'#(1 2.5 "x" #u8(7) #(3))`, and `'#0=#(1 #0#)`, with no `rt_make_string`, `rt_make_vector`, `rt_vector_set`, `rt_make_bytevector`, or `rt_bytevector_u8_set` for them
 - [x] 6.3 Keep allocate-then-fill for vectors holding a symbol or pair, then call `rt_freeze`, and make strings and vectors nested in quoted pairs static or frozen (design D3). Verify Chez-hosted IR for `'#(a 1)` and `'("abc" #(1))` shows the freeze call and static strings
 - [x] 6.4 Add `test/immutable-literal-tests.sh` covering every scenario of core-language's "Literal strings, vectors, and bytevectors are immutable" and "In-place string mutation" requirements under `emit run`, the REPL, and `emit build`. Include a REPL case that indexes `"αβγδ"`, forces collections with the gc-stress small heap, and re-reads it. Register the suite in `tools/test.sh` and pin it in `test/validation-coverage-tests.py`. Verify it fails on the 0.22.0 binary and is ready to pass after regeneration
-- [ ] 6.5 Extend `test/hot-path-tests.sh` with IR assertions for aot-codegen's "Literals are built at most once" scenarios (string, constant vector, symbol-bearing vector, shared identical strings), replacing the withdrawn string scenario's check. Verify the suite's string-literal assertion fails before regeneration and passes after it
+- [x] 6.5 Extend `test/hot-path-tests.sh` with IR assertions for aot-codegen's "Literals are built at most once" scenarios (string, constant vector, symbol-bearing vector, shared identical strings), replacing the withdrawn string scenario's check. Verify the suite's string-literal assertion fails before regeneration and passes after it
 
 ## 7. Variadic string-append (#254)
 
@@ -48,7 +48,7 @@
 ## 9. REPL group ordering (#269)
 
 - [x] 9.1 Hoist a group's new, once-defined `lambda` definitions ahead of its other pieces, after the carries, in `repl-compile-source-form` (design D8). Verify `bash tools/test.sh units` passes, including the existing "A group's redefinition starts from the value it redefines" scenarios
-- [ ] 9.2 Add every scenario of interactive-repl's "A group assigns its new procedures before its other definitions run" to the REPL tests, with the loaded-file case in `test/source-load-tests.sh`, and remove the #269 known-gap note from `docs/MODULES.md`'s `load` section. Verify the new cases pass after regeneration
+- [x] 9.2 Add every scenario of interactive-repl's "A group assigns its new procedures before its other definitions run" to the REPL tests, with the loaded-file case in `test/source-load-tests.sh`, and remove the #269 known-gap note from `docs/MODULES.md`'s `load` section. Verify the new cases pass after regeneration
 
 ## 10. Reader, port check, and conditional items (#263, #258, #270, #255)
 
@@ -59,8 +59,8 @@
 
 ## 11. Regeneration and integrated validation
 
-- [ ] 11.1 Run `bash tools/gen-scheme-base.sh`, confirm `lib/scheme/{file,read,load}.sld` reference no new primitive, then run `make regen` until `tools/regen.sh` reports a fixed point (iteration 2 is expected). Verify `python3 tools/source-fingerprint.py --status` reports current source
-- [ ] 11.2 Refresh `test/module-scaffold-baseline.sha256` under that script's before/after protocol, explaining the IR delta (static literals, freeze calls, optional entries). Verify the scaffold baseline check passes
+- [x] 11.1 Run `bash tools/gen-scheme-base.sh`, confirm `lib/scheme/{file,read,load}.sld` reference no new primitive, then run `make regen` until `tools/regen.sh` reports a fixed point (iteration 2 is expected). Verify `python3 tools/source-fingerprint.py --status` reports current source
+- [x] 11.2 Refresh `test/module-scaffold-baseline.sha256` under that script's before/after protocol, explaining the IR delta (static literals, freeze calls, optional entries). Verify the scaffold baseline check passes
 - [ ] 11.3 Run `bash tools/test.sh full`, the classified reference suites, `bash tools/test.sh source`, `test/hot-path-tests.sh` with gc-stress, and the REPL and `load` suites. Verify all pass, or that each failure is triaged to a commit and fixed before continuing. Rerun only the affected suites with `--suite ID` after a non-compiler fix, and rerun regeneration after any compiler-source fix
 
 ## 12. Measurements, documentation, and release metadata
