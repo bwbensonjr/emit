@@ -99,36 +99,102 @@
             [else node]))
         node)))
 
-;; ---- occurrence survey -------------------------------------------------
-;; Every occurrence of `x` in `e`, as a list: the symbol `ref` for an ordinary
-;; reference, an integer N for a use as the operator of an N-argument `call`.
-;; Shadow-aware: a binder that rebinds x hides the binding under study.
-(define (sfy-uses x e)
-  (define (u e) (sfy-uses x e))
-  (define (u* es) (fold-left append '() (map u es)))
-  (define (hides? xs) (mem? x xs))
-  (match e
-    [(const ,d) '()]
-    [,y (guard (symbol? y)) (if (eq? y x) '(ref) '())]
-    [(global-ref ,s) '()]
-    [(global-set! ,s ,rhs) (u rhs)]
-    [(if ,a ,b ,c) (u* (list a b c))]
-    [(seq ,a ,b) (u* (list a b))]
-    [(primcall ,op . ,args) (u* args)]
-    [(lambda ,params ,body) (if (hides? (param-names params)) '() (u body))]
-    [(let ,binds ,body) ; rhs's are in the OUTER scope
-      (append (u* (map cadr binds)) (if (hides? (map car binds)) '() (u body)))]
-    [(letrec ,binds ,body) ; rhs's are in the letrec's scope
-      (if (hides? (map car binds)) '() (append (u* (map cadr binds)) (u body)))]
-    [(apply ,f . ,args) (u* (cons f args))]
-    [(call ,f . ,args) (append (if (eq? f x) (list (length args)) (u f)) (u* args))]))
+;; ---- occurrence summaries --------------------------------------------
+;; The rules need, for one binding, how many times its name occurs in the scope where it is
+;; visible and, when it occurs once, how: as a plain reference or as the operator of an
+;; N-argument call.  Walking that scope once per binding is quadratic, because every
+;; top-level form of a program is a single-binding `let` nested in the previous one, and a
+;; program's definitions are one `letrec` (issue #255).  So `sfy` returns, with each
+;; simplified node, an OCCURRENCE SUMMARY of the names free in it, built bottom-up, and the
+;; rules read counts from summaries (change: ci-time-and-large-body-compile, design D4).
+;;
+;; A summary maps a name to its KINDS: an alist from the symbol `ref` or an argument count
+;; to a positive count.  It is '(), an alist of (name . kinds), or once it holds more than
+;; `sfy-occ-table-threshold` names, an eq hash table; most are small.  A binder removes its
+;; names from its body's summary, which is how shadowing is respected.  Alists are never
+;; mutated.  A table is owned by exactly one summary value: `occ-union` may update either
+;; argument in place, so both must be owned, while `occ-merge-into` and `occ-subtract`
+;; update only their first.  Summaries decide nothing by themselves; they replace the
+;; survey that produced the same counts.
+(define sfy-occ-table-threshold 8)
+
+(define (occ-kinds-add ks kind n)
+  (cond
+    [(null? ks) (if (> n 0) (list (cons kind n)) '())]
+    [(eqv? (caar ks) kind) (let ([m (+ (cdar ks) n)])
+                             (if (> m 0) (cons (cons kind m) (cdr ks)) (cdr ks)))]
+    [else (cons (car ks) (occ-kinds-add (cdr ks) kind n))]))
+
+(define (occ-kinds-merge a b)
+  (fold-left (lambda (acc p) (occ-kinds-add acc (car p) (cdr p))) a b))
+
+(define (occ-kinds-sub a b)
+  (fold-left (lambda (acc p) (occ-kinds-add acc (car p) (- 0 (cdr p)))) a b))
+
+(define (occ-kinds-count ks) (fold-left (lambda (n p) (+ n (cdr p))) 0 ks))
+
+(define (occ-small? s) (or (null? s) (pair? s)))
+
+(define (occ-ref s name) ; name's kinds in s, '() when absent
+  (if (occ-small? s)
+      (let ([p (assq name s)]) (if p (cdr p) '()))
+      (hash-table-ref/default s name '())))
+
+(define (occ-entries s) (if (occ-small? s) s (hash-table->alist s)))
+
+(define (occ-size s) (if (occ-small? s) (length s) (hash-table-size s)))
+
+(define (occ-count s name) (occ-kinds-count (occ-ref s name)))
+
+(define (occ-has? s name) (pair? (occ-ref s name)))
+
+(define (occ-alist-remove name s)
+  (cond
+    [(null? s) '()]
+    [(eq? (caar s) name) (cdr s)]
+    [else (cons (car s) (occ-alist-remove name (cdr s)))]))
+
+;; s with name mapped to kinds; empty kinds remove the name.
+(define (occ-put s name ks)
+  (if
+    (occ-small? s)
+    (let ([rest (occ-alist-remove name s)])
+      (cond
+        [(null? ks) rest]
+        [(< (length rest) sfy-occ-table-threshold) (cons (cons name ks) rest)]
+        [else (let ([t (make-eq-hash-table)])
+                (for-each (lambda (p) (hash-table-set! t (car p) (cdr p))) rest)
+                (hash-table-set! t name ks)
+                t)]))
+    (begin (if (null? ks) (hash-table-delete! s name) (hash-table-set! s name ks)) s)))
+
+(define (occ-merge-into acc s) ; acc + s, never updating s
+  (fold-left
+    (lambda (a p) (occ-put a (car p) (occ-kinds-merge (occ-ref a (car p)) (cdr p))))
+    acc
+    (occ-entries s)))
+
+(define (occ-subtract acc s) ; acc - s, never updating s
+  (fold-left
+    (lambda (a p) (occ-put a (car p) (occ-kinds-sub (occ-ref a (car p)) (cdr p))))
+    acc
+    (occ-entries s)))
+
+(define (occ-union a b) ; both owned: fold the smaller into the larger
+  (if (< (occ-size a) (occ-size b)) (occ-merge-into b a) (occ-merge-into a b)))
+
+(define (occ-union* ss) (fold-left occ-union '() ss))
+
+(define (occ-hide s names) (fold-left (lambda (a n) (occ-put a n '())) s names))
+
+(define (occ-one name kind) (list (cons name (list (cons kind 1)))))
 
 ;; ---- rewriting one name ------------------------------------------------
 ;; Rewrite every VISIBLE occurrence of `x` in `e`.  `on-ref` returns the
 ;; replacement for a bare reference; `on-app` receives the already-rewritten
 ;; argument list and returns the replacement for a `(call x arg ...)` node, or #f
 ;; to leave the call shape alone (its operator is then rewritten through
-;; `on-ref`).  Shadow-aware, exactly like sfy-uses.
+;; `on-ref`).  Shadow-aware, exactly like the occurrence summaries.
 (define (sfy-rewrite x on-ref on-app e)
   (define (r e) (sfy-rewrite x on-ref on-app e))
   (define (r-binds bs) (map (lambda (b) (list (car b) (r (cadr b)))) bs))
@@ -168,83 +234,134 @@
 ;; simplified.  The two kinds differ in exactly one way that matters here: a
 ;; let's right-hand sides are evaluated in the OUTER scope, so the bound names
 ;; are not visible in them; a letrec's are visible throughout the group.
-(define (sfy-bind kind binds body)
-  (let loop ([todo binds] [kept '()] [body body])
-    (if
-      (null? todo)
-      (sfy-let kind (reverse kept) body)
-      (let* ([b (car todo)]
-             [x (car b)]
-             [rhs (cadr b)]
-             [rest (cdr todo)]
-             [rec? (eq? kind 'letrec)]
-             ;; where x is visible, EXCLUDING its own right-hand side: a
-             ;; letrec binding referenced only from inside itself is dead.
-             [sibs (if rec? (map cadr (append (reverse kept) rest)) '())]
-             [uses (fold-left append
-                              '()
-                              (map (lambda (n) (sfy-uses x n))
-                                   (append sibs (list body))))]
-             [self (if rec? (sfy-uses x rhs) '())])
-        (cond
-          ;; RULE 1 -- inline a known, singly-referenced lambda.  The single
-          ;; occurrence must be an operator of matching fixed arity, and there
-          ;; must be no self-reference (which is what excludes every recursive
-          ;; function, with no separate recursion test).  Single-use means the
-          ;; body MOVES rather than being copied, so this can never duplicate
-          ;; code or grow the output.
-          [(and (pair? rhs)
-                (eq? (car rhs) 'lambda)
-                (sfy-fixed-params? (cadr rhs))
-                (null? self)
-                (pair? uses)
-                (null? (cdr uses))
-                (equal? (car uses) (length (cadr rhs))))
-            (let* ([params (cadr rhs)]
-                   [lbody (caddr rhs)]
-                   [on-ref (lambda () x)] ; unreachable: the one use is the call
-                   [on-app (lambda (as) (sfy-let 'let (map list params as) lbody))]
-                   [sub (lambda (n) (sfy-rewrite x on-ref on-app n))])
-              (loop
-                (if rec? (map (lambda (bb) (list (car bb) (sub (cadr bb)))) rest) rest)
-                (if rec? (map (lambda (bb) (list (car bb) (sub (cadr bb)))) kept) kept)
-                (sub body)))]
-          ;; RULE 2a -- propagate an immediate constant to its use sites.
-          [(and (pair? rhs) (eq? (car rhs) 'const) (sfy-immediate? (cadr rhs)))
-            (let* ([on-ref (lambda () rhs)]
-                   [on-app (lambda (as) #f)] ; keep the (erroneous) call shape
-                   [sub (lambda (n) (sfy-rewrite x on-ref on-app n))])
-              (loop
-                (if rec? (map (lambda (bb) (list (car bb) (sub (cadr bb)))) rest) rest)
-                (if rec? (map (lambda (bb) (list (car bb) (sub (cadr bb)))) kept) kept)
-                (sub body)))]
-          ;; RULE 3 -- drop an unreferenced binding whose right-hand side is
-          ;; syntactically effect-free.  This is what removes the closure
-          ;; allocation, not merely the work the closure guarded.
-          [(and (null? uses) (sfy-effect-free? rhs)) (loop rest kept body)]
-          [else (loop rest (cons b kept) body)])))))
+;;
+;; Each part arrives with its occurrence summary: an ENTRY is (name rhs summary), and the
+;; body comes as (body . summary).  For a letrec, `total` is the sum of the summaries of
+;; every right-hand side still in the group and the body, so a name's uses outside its own
+;; right-hand side are its total less its own-rhs count.  For a let, a name's uses are its
+;; body count.  Every rule keeps the summaries and `total` exact as it changes the group,
+;; and rewrites only the parts in which the name occurs: rewriting a part in which it does
+;; not occur would return an equal tree.  The decisions, and so the output, are those of
+;; walking the group once per binding.
+(define (sfy-bind kind entries body-pair)
+  (let ([rec? (eq? kind 'letrec)] [names (map car entries)])
+    (let loop ([todo entries]
+               [kept '()]
+               [body (car body-pair)]
+               [bsum (cdr body-pair)]
+               [total (if (eq? kind 'letrec)
+                          (fold-left (lambda (acc en) (occ-merge-into acc (caddr en)))
+                                     (occ-merge-into '() (cdr body-pair))
+                                     entries)
+                          '())])
+      (if
+        (null? todo)
+        (cons (sfy-let kind
+                       (reverse (map (lambda (en) (list (car en) (cadr en))) kept))
+                       body)
+              (if rec?
+                  (occ-hide (occ-union* (cons bsum (map caddr kept))) names)
+                  (occ-union* (cons (occ-hide bsum names) (map caddr kept)))))
+        (let* ([b (car todo)]
+               [x (car b)]
+               [rhs (cadr b)]
+               [own (caddr b)]
+               [rest (cdr todo)]
+               ;; where x is visible, EXCLUDING its own right-hand side: a
+               ;; letrec binding referenced only from inside itself is dead.
+               [scope (if rec? total bsum)]
+               [self (if rec? (occ-count own x) 0)]
+               [nuses (- (occ-count scope x) self)]
+               ;; the one use's kind, meaningful when nuses is 1 and self is 0
+               [kind1 (let ([ks (occ-ref scope x)]) (if (pair? ks) (caar ks) #f))]
+               ;; rewrite x in every part where it occurs, updating each part's summary
+               [rewrite
+                 (lambda (sub update)
+                   (let ([part (lambda (en)
+                                 (if (occ-has? (caddr en) x)
+                                     (list (car en) (sub (cadr en)) (update (caddr en)))
+                                     en))])
+                     (list (if rec? (map part rest) rest)
+                           (if rec? (map part kept) kept)
+                           (if (occ-has? bsum x) (sub body) body)
+                           (if (occ-has? bsum x) (update bsum) bsum))))]
+               [continue
+                 (lambda (parts total)
+                   (loop (car parts) (cadr parts) (caddr parts) (cadddr parts) total))])
+          (cond
+            ;; RULE 1 -- inline a known, singly-referenced lambda.  The single
+            ;; occurrence must be an operator of matching fixed arity, and there
+            ;; must be no self-reference (which is what excludes every recursive
+            ;; function, with no separate recursion test).  Single-use means the
+            ;; body MOVES rather than being copied, so this can never duplicate
+            ;; code or grow the output.  The part receiving the body gains its
+            ;; summary and loses the one use of x; `total` loses only that use.
+            [(and (pair? rhs)
+                  (eq? (car rhs) 'lambda)
+                  (sfy-fixed-params? (cadr rhs))
+                  (= self 0)
+                  (= nuses 1)
+                  (equal? kind1 (length (cadr rhs))))
+              (let* ([params (cadr rhs)]
+                     [lbody (caddr rhs)]
+                     [on-ref (lambda () x)] ; unreachable: the one use is the call
+                     [on-app (lambda (as) (sfy-let 'let (map list params as) lbody))]
+                     [sub (lambda (n) (sfy-rewrite x on-ref on-app n))])
+                (continue
+                  (rewrite sub (lambda (s) (occ-put (occ-merge-into s own) x '())))
+                  (if rec? (occ-put total x '()) total)))]
+            ;; RULE 2a -- propagate an immediate constant to its use sites.
+            [(and (pair? rhs) (eq? (car rhs) 'const) (sfy-immediate? (cadr rhs)))
+              (let* ([on-ref (lambda () rhs)]
+                     [on-app (lambda (as) #f)] ; keep the (erroneous) call shape
+                     [sub (lambda (n) (sfy-rewrite x on-ref on-app n))])
+                (continue (rewrite sub (lambda (s) (occ-put s x '())))
+                          (if rec? (occ-put total x '()) total)))]
+            ;; RULE 3 -- drop an unreferenced binding whose right-hand side is
+            ;; syntactically effect-free.  This is what removes the closure
+            ;; allocation, not merely the work the closure guarded.
+            [(and (= nuses 0) (sfy-effect-free? rhs))
+              (loop rest kept body bsum (if rec? (occ-subtract total own) total))]
+            [else (loop rest (cons b kept) body bsum total)]))))))
 
 ;; ---- the pass ----------------------------------------------------------
 ;; One bottom-up rewrite: simplify the children, then apply the rules at this
-;; node.  `set!` has no clause on purpose (see the header).
-(define (sfy e)
+;; node.  `set!` has no clause on purpose (see the header).  `sfy*` returns the
+;; simplified node and its occurrence summary as a pair.
+(define (sfy-entry b) ; (name rhs) -> (name rhs' summary)
+  (let ([r (sfy* (cadr b))]) (list (car b) (car r) (cdr r))))
+
+(define (sfy* e)
   (match e
-    [(const ,d) e]
-    [,x (guard (symbol? x)) x]
-    [(global-ref ,s) e]
-    [(global-set! ,s ,rhs) `(global-set! ,s ,(sfy rhs))]
-    [(if ,a ,b ,c) `(if ,(sfy a) ,(sfy b) ,(sfy c))]
-    [(seq ,a ,b) `(seq ,(sfy a) ,(sfy b))]
-    [(primcall ,op . ,args) (sfy-fold op (map sfy args))]
-    [(lambda ,params ,body) `(lambda ,params ,(sfy body))]
-    [(let ,binds ,body)
-      (sfy-bind 'let (map (lambda (b) (list (car b) (sfy (cadr b)))) binds) (sfy body))]
-    [(letrec ,binds ,body)
-      (sfy-bind 'letrec
-                (map (lambda (b) (list (car b) (sfy (cadr b)))) binds)
-                (sfy body))]
-    [(apply ,f . ,args) `(apply ,(sfy f) ,@(map sfy args))]
-    [(call ,f . ,args) `(call ,(sfy f) ,@(map sfy args))]))
+    [(const ,d) (cons e '())]
+    [,x (guard (symbol? x)) (cons x (occ-one x 'ref))]
+    [(global-ref ,s) (cons e '())]
+    [(global-set! ,s ,rhs)
+      (let ([r (sfy* rhs)]) (cons `(global-set! ,s ,(car r)) (cdr r)))]
+    [(if ,a ,b ,c) (let ([ra (sfy* a)] [rb (sfy* b)] [rc (sfy* c)])
+                     (cons `(if ,(car ra) ,(car rb) ,(car rc))
+                           (occ-union* (list (cdr ra) (cdr rb) (cdr rc)))))]
+    [(seq ,a ,b) (let ([ra (sfy* a)] [rb (sfy* b)])
+                   (cons `(seq ,(car ra) ,(car rb)) (occ-union (cdr ra) (cdr rb))))]
+    ;; a fold happens only over constant arguments, whose summaries are empty
+    [(primcall ,op . ,args) (let ([rs (map sfy* args)])
+                              (cons (sfy-fold op (map car rs))
+                                    (occ-union* (map cdr rs))))]
+    [(lambda ,params ,body) (let ([rb (sfy* body)])
+                              (cons `(lambda ,params ,(car rb))
+                                    (occ-hide (cdr rb) (param-names params))))]
+    [(let ,binds ,body) (sfy-bind 'let (map sfy-entry binds) (sfy* body))]
+    [(letrec ,binds ,body) (sfy-bind 'letrec (map sfy-entry binds) (sfy* body))]
+    [(apply ,f . ,args) (let ([rs (map sfy* (cons f args))])
+                          (cons `(apply ,@(map car rs)) (occ-union* (map cdr rs))))]
+    ;; a name in operator position occurs as a call with that many arguments
+    [(call ,f . ,args)
+      (let ([rf (if (symbol? f) (cons f (occ-one f (length args))) (sfy* f))]
+            [rs (map sfy* args)])
+        (cons `(call ,(car rf) ,@(map car rs))
+              (occ-union* (cons (cdr rf) (map cdr rs)))))]))
+
+(define (sfy e) (car (sfy* e)))
 
 ;; Each rule can expose work for the others -- inlining creates a `let` of
 ;; constants, folding empties a binding, dropping it can strand the next one --

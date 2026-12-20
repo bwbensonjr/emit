@@ -19,8 +19,19 @@ trap cleanup EXIT
 export EMIT_CACHE="$TMP/cache"
 make emit >/dev/null
 COMMON=(--manifest "$ROOT/emit-libs.scm" --no-manifest-chain -L "$ROOT/lib")
-SIBLINGS=5000
+# The sibling count is derived from the depth limit it proves, with a margin of two: before the
+# fix, sibling uses counted toward the limit, so any count above it fails.  Reading the limit
+# keeps the check meaningful if the limit changes (development-validation requirement "A scaled
+# regression input is sized by the bound it proves").  It was a fixed 5,000 until 0.23.1.
+EXPAND_SOURCE="${EMIT_EXPAND_SOURCE:-$ROOT/src/passes/expand.ss}"
+LIMIT="$(sed -n 's/^(define \*macro-depth-limit\* \([0-9][0-9]*\))$/\1/p' "$EXPAND_SOURCE")"
+if ! [[ "$LIMIT" =~ ^[1-9][0-9]*$ ]]; then
+  echo "expansion-depth: no positive (define *macro-depth-limit* N) in $EXPAND_SOURCE" >&2
+  exit 1
+fi
+SIBLINGS=$((2 * LIMIT))
 TESTS=1000
+say "size expansion-depth from $EXPAND_SOURCE -> limit $LIMIT, $SIBLINGS siblings, $TESTS-test group"
 
 # One program covers the top-level and body scenarios: SIBLINGS uses of a one-step macro at
 # top level, then a (let () ...) body of SIBLINGS more, whose last expression is the result.
@@ -114,4 +125,4 @@ for where in top body; do
     echo "expansion-depth: runaway at $where failed without the depth diagnostic" >&2
     cat "$TMP/runaway-$where.err" >&2; exit 1; }
 done
-say "verified expansion depth [$SIBLINGS siblings at top level and in a body, $TESTS-test group, 2 runaway controls]"
+say "verified expansion depth [limit $LIMIT: $SIBLINGS siblings at top level and in a body, $TESTS-test group, 2 runaway controls]"

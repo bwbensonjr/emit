@@ -784,14 +784,69 @@
 (define (syntax-identifier? x) (or (symbol? x) (syntax-id? x)))
 (define (syntax-binding-key row)
   (if (pair? (cdr (cdddr row))) (car (cdr (cdddr row))) (car row)))
+;; A lookup returns the first row of `bindings` whose key is equal to the identifier's.
+;; A binding list holds every top-level definition and import in scope, so walking it for
+;; every identifier made expansion quadratic in the number of definitions (issue #255;
+;; change: ci-time-and-large-body-compile, design D5).  Binding lists are built by consing
+;; and never mutated, so an index of one list -- each key to its first row -- answers for
+;; that list, and a few are cached, keyed by the list itself.  A lookup walks its list as
+;; before but answers from the index on reaching an indexed list, which is what finishing
+;; the walk would return.  A walk that passes `syntax-lookup-index-after` rows first makes
+;; the list it started from indexed: when the rows it walks lead to an indexed tail, they
+;; are added to that index, which then answers for the longer list instead; otherwise the
+;; whole list is indexed, replacing the least recently built index.  A body's environment
+;; grows by consing onto itself, so it is indexed once and then extended row by row.
+(define syntax-lookup-index-after 32)
+(define syntax-lookup-index-slots 4)
+(define syntax-lookup-indexes '()) ; ((list . index) ...), most recently built first
+
+(define (syntax-lookup-entry bs) ; bs's (list . index) entry, or #f
+  (let loop ([cs syntax-lookup-indexes])
+    (cond [(null? cs) #f] [(eq? (caar cs) bs) (car cs)] [else (loop (cdr cs))])))
+
+(define (syntax-lookup-index! bindings)
+  (let loop ([bs bindings] [walked '()]) ; walked: the rows before bs, nearest first
+    (cond
+      [(syntax-lookup-entry bs)
+        =>
+        (lambda (entry)
+          ;; Nearest first, so a row nearer the front of `bindings` is set last.
+          (for-each
+            (lambda (row) (hash-table-set! (cdr entry) (syntax-binding-key row) row))
+            walked)
+          (set-car! entry bindings)
+          (cdr entry))]
+      [(pair? bs) (loop (cdr bs) (cons (car bs) walked))]
+      [else (let ([index (make-hash-table)])
+              (for-each (lambda (row)
+                          (let ([key (syntax-binding-key row)])
+                            (unless (hash-table-ref/default index key #f)
+                              (hash-table-set! index key row))))
+                        bindings)
+              (set! syntax-lookup-indexes
+                (cons (cons bindings index)
+                      (let keep ([cs syntax-lookup-indexes] [n 1])
+                        (if (or (null? cs) (= n syntax-lookup-index-slots))
+                            '()
+                            (cons (car cs) (keep (cdr cs) (+ n 1)))))))
+              index)])))
+
 (define (syntax-lookup x bindings)
-  (and (syntax-identifier? x)
-       (let ([key (syntax-key x)])
-         (let loop ([bs bindings])
-           (cond
-             [(null? bs) (and (syntax-id? x) (vector-ref x 3))]
-             [(equal? key (syntax-binding-key (car bs))) (car bs)]
-             [else (loop (cdr bs))])))))
+  (and
+    (syntax-identifier? x)
+    (let ([key (syntax-key x)]
+          [unbound (lambda () (and (syntax-id? x) (vector-ref x 3)))])
+      (let loop ([bs bindings] [n 0])
+        (cond
+          [(null? bs) (unbound)]
+          [(syntax-lookup-entry bs)
+            =>
+            (lambda (entry) (or (hash-table-ref/default (cdr entry) key #f) (unbound)))]
+          [(= n syntax-lookup-index-after)
+            (or (hash-table-ref/default (syntax-lookup-index! bindings) key #f)
+                (unbound))]
+          [(equal? key (syntax-binding-key (car bs))) (car bs)]
+          [else (loop (cdr bs) (+ n 1))])))))
 (define (contextual-transformer? entry)
   (and (pair? (cdr entry)) (eq? (cadr entry) '%contextual-transformer-v2)))
 (define (transformer-origin entry)
@@ -1489,7 +1544,24 @@
             [expressions? #f]
             [registered '()]
             [bindings-dirty? #f])
-        (define (environment) (append group env))
+        ;; The body's environment is its definitions before the enclosing one's.  Copying
+        ;; `group` onto `env` on every call made a body of N definitions quadratic, and
+        ;; gave every lookup a list of its own to walk.  `group` grows only by consing,
+        ;; so the environment is kept and only the rows added since are consed onto it:
+        ;; the same rows in the same order, sharing the earlier list as a tail, which
+        ;; syntax-lookup's index can follow (issue #255; change:
+        ;; ci-time-and-large-body-compile, design D5).
+        (define environment-group '())
+        (define environment-list env)
+        (define (environment)
+          (unless (eq? environment-group group)
+            (set! environment-list
+              (let added ([g group])
+                (if (eq? g environment-group)
+                    environment-list
+                    (cons (car g) (added (cdr g))))))
+            (set! environment-group group))
+          environment-list)
         (define (declared-head f)
           (let ([old (assq f declarations)])
             (if old (cdr old) (head-name f (environment)))))

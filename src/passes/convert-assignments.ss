@@ -34,24 +34,27 @@
     [(apply ,f . ,args) (union (fa f) (union* (map fa args)))]
     [(call ,f . ,args) (union (fa f) (union* (map fa args)))]))
 
-;; Every symbol occurring in reference position in `e`.  The IL is alpha-renamed
-;; before this pass, so a name identifies its binding uniquely and no scope
-;; tracking is needed.
-(define (il-refs e)
-  (define (r e) (il-refs e))
-  (define (r* es) (union* (map r es)))
+;; Does `pred` hold for some symbol occurring in reference position in `e`?  The IL is
+;; alpha-renamed before this pass, so a name identifies its binding uniquely and no scope
+;; tracking is needed.  The walk stops at the first match.  It replaced building the set of
+;; every referenced name with list unions and filtering it, which grew with the square of
+;; the names in one initializer: an SRFI 64 test-group's body is a single initializer
+;; (issue #255; change: ci-time-and-large-body-compile).  The answer is the same.
+(define (il-refs-any? pred e)
+  (define (r e) (il-refs-any? pred e))
+  (define (r* es) (and (pair? es) (or (r (car es)) (r* (cdr es)))))
   (match e
-    [(const ,d) '()]
-    [,x (guard (symbol? x)) (list x)]
-    [(global-ref ,s) '()]
+    [(const ,d) #f]
+    [,x (guard (symbol? x)) (pred x)]
+    [(global-ref ,s) #f]
     [(global-set! ,s ,rhs) (r rhs)]
-    [(set! ,x ,rhs) (union (list x) (r rhs))]
+    [(set! ,x ,rhs) (or (pred x) (r rhs))]
     [(if ,a ,b ,c) (r* (list a b c))]
     [(seq ,a ,b) (r* (list a b))]
     [(primcall ,op . ,args) (r* args)]
     [(lambda ,params ,body) (r body)]
-    [(let ,binds ,body) (union (r* (map cadr binds)) (r body))]
-    [(letrec ,binds ,body) (union (r* (map cadr binds)) (r body))]
+    [(let ,binds ,body) (or (r* (map cadr binds)) (r body))]
+    [(letrec ,binds ,body) (or (r* (map cadr binds)) (r body))]
     [(apply ,f . ,args) (r* (cons f args))]
     [(call ,f . ,args) (r* (cons f args))]))
 
@@ -92,7 +95,7 @@
               [(mem? (car b) assigned) (loop (cdr bs) plain (cons b boxed) keep)]
               [(il-lambda? (cadr b)) (loop (cdr bs) plain boxed (cons b keep))]
               [(if (null? boxed)
-                   (null? (filter (lambda (x) (unready? x plain)) (il-refs (cadr b))))
+                   (not (il-refs-any? (lambda (x) (unready? x plain)) (cadr b)))
                    (effect-free? (cadr b) plain))
                 (loop (cdr bs) (cons b plain) boxed keep)]
               [else (loop (cdr bs) plain (cons b boxed) keep)]))))))

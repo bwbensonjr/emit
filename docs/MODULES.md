@@ -1056,7 +1056,10 @@ executable half:
 
 - **`tools/r7rs-surface-probe.sh`** probes every section 7.3 name through `emit run`, in a
   program that imports `(scheme base)` and the library under test, and reports per library.
-  It runs in the full profile as suite `r7rs-surface`.
+  Each library is one batch: when the compiler names a keyword or unbound name, that name is
+  probed alone and the batch reruns without it, so 549 names take about 141 compiles.
+  `--per-name` keeps the one-program-per-name method, which classifies identically. It runs in
+  the full profile as suite `r7rs-surface`.
 - **`test/r7rs/surface-deviations.tsv`** is the single list of names that are not bound in the
   library R7RS assigns them to. Every row is `deliberate:<ref>` (Emit will not provide it) or
   `scheduled:<ref>` (a change is carrying it). The probe fails on an unbound name with no row,

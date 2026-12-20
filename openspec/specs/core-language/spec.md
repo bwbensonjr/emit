@@ -4346,14 +4346,15 @@ expansion never terminates SHALL still be reported as before, on every compilati
 
 #### Scenario: Many sibling macro uses at top level
 
-- **WHEN** a program's top level holds 5,000 uses of a one-step macro, followed by a `display`
+- **WHEN** a program's top level holds twice as many uses of a one-step macro as the depth limit
+  (2,000 at the limit of 1,000), followed by a `display`
 - **THEN** it compiles and runs under `emit run`, `emit repl`, an `emit build` executable, and
   the Chez-hosted driver
 
 #### Scenario: Many sibling macro uses in a body
 
-- **WHEN** a `(let () ...)` body holds 5,000 uses of a one-step macro, followed by a final
-  expression
+- **WHEN** a `(let () ...)` body holds twice as many uses of a one-step macro as the depth limit
+  (2,000 at the limit of 1,000), followed by a final expression
 - **THEN** the program compiles and the body returns the final expression's value
 
 #### Scenario: A large test group

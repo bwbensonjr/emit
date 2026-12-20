@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.23.1
+
+- Compiling a program with thousands of top-level forms or definitions is linear or close to it,
+  instead of quadratic, and the compiled output is byte-identical. On macOS arm64, medians of three
+  `emit run`s against 0.23.0: 4,000 top-level macro uses 28.0 s -> 0.28 s, 4,000 one-line
+  definitions 41.4 s -> 1.9 s, and a 1,000-test SRFI 64 `test-group` 7.0 s -> 1.0 s (10.5 s ->
+  4.6 s under `emit build`). The compiler's own self-compile takes 2.9 s, down from 76 s, and a
+  `make regen` with nothing to change takes about 30 s. Four passes stopped rescanning a whole
+  program or body once per binding or form: simplify reads use counts from occurrence summaries
+  built bottom-up; `convert-assignments` stops at the first unready reference of a `letrec`
+  initializer; `collect-toplevel` names top-level effects against one symbol set; and the expander
+  keeps a body's environment instead of copying it on every lookup, and indexes long lookups.
+  Expanding many definitions still grows faster than linearly through per-definition list scans.
+  Part of #255.
+- `test/expansion-depth-tests.sh` sizes its sibling fixture at twice the macro depth limit (2,000
+  today) instead of a fixed 5,000, reading the limit from `src/passes/expand.ss`. With the compiler
+  fix, the suite's `run` and `build` legs at the old size fall from 85 s to under 1 s each.
+- The R7RS surface probe compiles one batch per library and retries only the names a batch
+  reports, about 141 compiles instead of 549, with identical classifications. `--per-name` keeps
+  the old method. Its worker count follows `EMIT_JOBS`.
+- CI's `verification` job runs the source-consistency check and the independent-host proof as two
+  parallel matrix parts. Part of #276.
+
 ## 0.23.0
 
 **Breaking: literal strings, vectors, and bytevectors are immutable.** A store into one

@@ -2544,6 +2544,15 @@ and required-check behavior. Measure first-seed and recipe-update runs before
 changing that sequencing; it is separate from the current within-workflow
 deduplication and ordinary warmed development loop.
 
+**CI native-matrix time (2026-12-19, `ci-time-and-large-body-compile`, #276).** On the 0.23.0
+release pull request (run 50353437774) each of the four native cells spent 2,896 to 3,638 s of
+serial suite time, and `expansion-depth` alone took 580 to 710 s of it. That suite now sizes its
+fixture by the depth limit, and the compiler fix of P28 removes almost all of its `run` and `build`
+cost; its REPL leg, about 8 s at the new size, is what remains. The R7RS surface probe compiles
+about 141 batches instead of 549 programs, and `verification` runs its source and proof parts in
+parallel. Matching `--jobs` to runner cores with longest-first scheduling, and the macOS runner
+queueing, stay on #276 until a CI run measures them.
+
 ## P25: Malt object traversal and writer retention
 
 **Related performance issue** [#260](https://github.com/bwbensonjr/emit/issues/260).
@@ -2717,15 +2726,19 @@ call path and a compiler regeneration.
 
 **Related performance issues** [#255](https://github.com/bwbensonjr/emit/issues/255), [#254](https://github.com/bwbensonjr/emit/issues/254).
 
-**Status:** ☑ done for `string-append` and part of the expander (`immutable-literals-and-hot-path-sweep`, designs D6
-and D13); the simplify survey stays open (found implementing `add-srfi-152-strings`, after
-issue #227)
+**Status:** ☑ done for `string-append`, the simplify survey, `convert-assignments`,
+`collect-toplevel`, and the expander's environment and lookups (`immutable-literals-and-hot-path-sweep`,
+designs D6 and D13; `ci-time-and-large-body-compile`, designs D4 and D5); expanding many
+definitions still grows faster than linearly through per-definition list scans, open on #255
+(found implementing `add-srfi-152-strings`, after issue #227)
 
 **Symptom.** Until #227 was fixed, a body with about 1,000 sibling macro uses could not be compiled
 at all. Now it can, but the time to compile one large body grows faster than its size. The
 pinned SRFI 152 upstream test, about 750 tests in one SRFI 64 `test-group`, is the realistic
-case, and `test/expansion-depth-tests.sh` takes about 8.5 minutes across `emit run`,
-`emit repl`, `emit build`, and the Chez driver.
+case, and `test/expansion-depth-tests.sh` took about 8.5 minutes across `emit run`,
+`emit repl`, `emit build`, and the Chez driver with its original 5,000 siblings. Since 0.23.1 its
+sibling count is twice the macro depth limit, 2,000 today (`ci-time-and-large-body-compile`, #276),
+which is a smaller input rather than a faster compiler.
 
 **Measured cost.** `emit run`, macOS arm64, LLVM 23.1.4, one run each, wall clock including
 startup:
@@ -2780,6 +2793,40 @@ compile side, the expander's datum memos and its reserved-name check became eq t
 D13), so `defs2000.scm` compiles in 7.2 s instead of 12.9 s. The macro case improved less (7.6 ->
 6.7 s for 2,000 uses): its cost is the `sfy-uses` occurrence survey in simplify, which needs
 incremental use counts rather than a table and stays open on #255. Numbers in `openspec/changes/archive/2026-12-18-immutable-literals-and-hot-path-sweep/measurements.md`.
+
+**Mostly fixed (2026-12-19, `ci-time-and-large-body-compile`, 0.23.1).** Profiling under Chez named
+four whole-scope rescans, each fixed locally with byte-identical IR on a 94-program corpus and on the
+compiler's own self-compile:
+
+- simplify counted each binding's uses by walking its whole scope, which for a top-level `let`
+  is the rest of the program. It now reads counts from occurrence summaries built bottom-up and
+  rewrites only the parts of a scope where the name occurs (design D4).
+- `convert-assignments` collected every free reference of each `letrec` initializer to test a few
+  of them for readiness. It now stops at the first unready one. This was the group case: eightfold
+  growth per doubling of a `test-group`.
+- `collect-toplevel` re-scanned every form to name each top-level effect. It now checks one
+  symbol set.
+- The expander copied a body's definitions onto its enclosing environment on every call, and
+  `syntax-lookup` walked the copy for every identifier. The environment now grows by consing onto
+  itself, and long lookups answer from a cached index of the list, extended as the list grows.
+
+`emit run`, macOS arm64, LLVM 23.1.4, median of three against 0.23.0:
+
+| program | 0.23.0 | 0.23.1 |
+|---|---:|---:|
+| 4,000 top-level uses of a one-step macro | 28.03 s | 0.28 s |
+| 4,000 one-line definitions | 41.39 s | 1.90 s |
+| 1,000 `test-equal` forms in one `test-group` | 7.04 s | 1.04 s |
+| the same, `emit build` | 10.51 s | 4.57 s |
+| `expansion-depth`'s 5,000-sibling fixture | 85.29 s | 0.41 s |
+| self-compile (`emit-boot --emit < build/embed.scm`) | 76.05 s | 2.86 s |
+
+The REPL leg of `expansion-depth` does not change (23.5 s at 5,000 siblings), because the REPL
+compiles each top-level form alone; it is linear at a few milliseconds per form. What remains on
+#255 is expansion of many definitions: `defs4000` still expands in about four times the time of
+`defs2000`, in list primitives that body registration runs once per definition (`assq` over
+`declarations`, `assoc` over `top-targets`, and `memp` over `registered`). Numbers in
+`openspec/changes/archive/2026-12-19-ci-time-and-large-body-compile/measurements.md`.
 
 ---
 
