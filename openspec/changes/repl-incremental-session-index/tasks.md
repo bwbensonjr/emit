@@ -41,7 +41,7 @@
   `test/release-handoff-tests.sh`. Verify the new case fails before the edit and passes after,
   and that `test/release-handoff-tests.sh`, `test/release-tag-tests.sh` and
   `test/release-source-tests.sh` pass, run directly as the compatibility workflow runs them
-- [ ] 2.4 Commit the release-tooling edits and tests on their own. Verify
+- [x] 2.4 Commit the release-tooling edits and tests on their own. Verify
   `tools/release-tag.sh check HEAD` passes 20 times in a row on this branch after a placeholder
   `CHANGELOG.md` section exists (group 6)
 
@@ -111,9 +111,9 @@
   record the profiled remainder and its classification
 - [x] 6.2 Add `docs/PERFORMANCE.md` P38 for the REPL session index, linking #270, this change's
   `measurements.md`, and #282 as the related input-size curve. Verify the links resolve
-- [ ] 6.3 Bump `VERSION` to 0.23.3 and add a nonempty `## 0.23.3` section to `CHANGELOG.md`
+- [x] 6.3 Bump `VERSION` to 0.23.3 and add a nonempty `## 0.23.3` section to `CHANGELOG.md`
   covering #270 and #280. Verify `tools/release-tag.sh check HEAD` passes
-- [ ] 6.4 Draft the closing comments for #270, with the before and after table, and for #280,
+- [x] 6.4 Draft the closing comments for #270, with the before and after table, and for #280,
   and a pointer on #282. Verify the pull request body is set to use `Fixes #270` and
   `Fixes #280` only, with #282 referenced without a closing keyword
 
