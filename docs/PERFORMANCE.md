@@ -2577,8 +2577,7 @@ pull request at 2 workers (run 50572681964). Test time per cell:
 
 macOS queueing is GitHub capacity, outside this repository. Running full regression on LLVM 22
 for every pull request, not only release pull requests, was declined. Numbers in
-`openspec/changes/expand-registration-and-ci-scheduling/measurements.md` (archived with the
-change).
+`openspec/changes/archive/2026-12-20-expand-registration-and-ci-scheduling/measurements.md`.
 
 ## P25: Malt object traversal and writer retention
 
@@ -2876,7 +2875,7 @@ Expansion under Chez now takes 0.016 s and 0.031 s (ratio 1.94, against 3.98), w
 | self-compile | 2.87 s | 2.83 s |
 
 The native ratio for doubling the definitions is 2.18. Numbers in
-`openspec/changes/expand-registration-and-ci-scheduling/measurements.md` (archived with the change).
+`openspec/changes/archive/2026-12-20-expand-registration-and-ci-scheduling/measurements.md`.
 
 ---
 
