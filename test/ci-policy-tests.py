@@ -267,6 +267,15 @@ class PolicyTests(unittest.TestCase):
         self.assertIn(f"if: needs.policy.outputs.code == 'true' && {execute}\n", workflow.split("\n  native:\n", 1)[1])
         self.assertIn(f"if: needs.policy.outputs.verification == 'true' && {execute}\n",
                       workflow.split("\n  verification:\n", 1)[1])
+        # change: ci-time-and-large-body-compile, D3: the source and proof parts run at once
+        # under one job id, each gated to its own part.
+        verification = workflow.split("\n  verification:\n", 1)[1].split("\n  package:\n", 1)[0]
+        self.assertIn("part: [source, proof]", verification)
+        self.assertIn("fail-fast: false", verification)
+        self.assertIn("if: matrix.part == 'source' && needs.policy.outputs.source == 'true'", verification)
+        self.assertIn("if: matrix.part == 'proof' && needs.policy.outputs.units == 'true'", verification)
+        self.assertEqual(verification.count("if: matrix.part == 'proof'\n"), 2)
+        self.assertIn("name: compiler-verification-${{ matrix.part }}", verification)
         self.assertIn(f"if: (needs.policy.outputs.code == 'true' && {execute}) || needs.policy.outputs.archive == 'true'\n",
                       workflow.split("\n  prepare:\n", 1)[1])
         self.assertIn("python3 test/ci-reuse-tests.py", workflow)

@@ -178,6 +178,13 @@ jobs:
     if: needs.policy.outputs.verification == 'true' && needs.policy.outputs.execute == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        # Source consistency and the independent-host proof run on separate runners at once,
+        # under one job id, so required validation is unchanged (change:
+        # ci-time-and-large-body-compile, D3). A part the plan does not select runs no proof.
+        part: [source, proof]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -195,11 +202,12 @@ jobs:
           tools/ci-prepare.sh --consume "23" "$RUNNER_TEMP/emit-deps" "$RUNNER_TEMP/bundle"
           tools/ci-provision.sh "23" "$RUNNER_TEMP/emit-deps" >> "$GITHUB_ENV"
       - name: Verify current source without Chez
-        if: needs.policy.outputs.source == 'true'
+        if: matrix.part == 'source' && needs.policy.outputs.source == 'true'
         run: |
           tools/test.sh source --report "$RUNNER_TEMP/source.json"
 
       - name: Prepare independent verification host
+        if: matrix.part == 'proof'
         env:
           PLAN: ${{ needs.policy.outputs.plan }}
         run: |
@@ -215,11 +223,12 @@ jobs:
           fi
 
       - name: Run direct current-source units
-        if: needs.policy.outputs.units == 'true'
+        if: matrix.part == 'proof' && needs.policy.outputs.units == 'true'
         run: |
           tools/test.sh units --report "$RUNNER_TEMP/units.json"
 
       - name: Run full or targeted independent-host proof
+        if: matrix.part == 'proof'
         env:
           PLAN: ${{ needs.policy.outputs.plan }}
         run: |
@@ -234,7 +243,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: compiler-verification
+          name: compiler-verification-${{ matrix.part }}
           path: |
             ${{ runner.temp }}/source.json
             ${{ runner.temp }}/units.json

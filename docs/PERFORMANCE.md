@@ -2724,8 +2724,10 @@ issue #227)
 **Symptom.** Until #227 was fixed, a body with about 1,000 sibling macro uses could not be compiled
 at all. Now it can, but the time to compile one large body grows faster than its size. The
 pinned SRFI 152 upstream test, about 750 tests in one SRFI 64 `test-group`, is the realistic
-case, and `test/expansion-depth-tests.sh` takes about 8.5 minutes across `emit run`,
-`emit repl`, `emit build`, and the Chez driver.
+case, and `test/expansion-depth-tests.sh` took about 8.5 minutes across `emit run`,
+`emit repl`, `emit build`, and the Chez driver with its original 5,000 siblings. Since 0.23.1 its
+sibling count is twice the macro depth limit, 2,000 today (`ci-time-and-large-body-compile`, #276),
+which is a smaller input rather than a faster compiler.
 
 **Measured cost.** `emit run`, macOS arm64, LLVM 23.1.4, one run each, wall clock including
 startup:

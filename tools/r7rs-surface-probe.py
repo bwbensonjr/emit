@@ -10,6 +10,11 @@ program that imports `(scheme base)` and the library under test.  A name is:
   missing   the compiler reports it unbound
   no-lib    the library itself does not resolve
 
+By default each library is probed as one batch: a program binding a list of all its
+names.  The compiler stops at the first keyword or unbound name and names it; that name
+is classified alone and the batch reruns without it.  `--per-name` probes every name in
+its own program instead; both methods give the same classification.
+
 Every name that is not bound must appear in the deviation file
 (test/r7rs/surface-deviations.tsv) -- as `deliberate:<ref>` (Emit will not
 provide it) or `scheduled:<ref>` (a change is carrying it).  The check runs in
@@ -164,13 +169,66 @@ def probe_one(emit, workdir, lib, name, idx):
     return "error: " + last
 
 
+# The compiler stops at the first offending identifier and names it in one of these messages.
+OFFENDER = re.compile(r"(?:syntax identifier used as a value|unbound variable) (\S+)")
+
+
+def probe_library(emit, workdir, lib, names):
+    """Classify every name of one library, as probe_one would, with far fewer compiles.
+
+    One program binds a list of every unclassified name.  If it compiles, they are all
+    bound.  If the error names one of them, that name alone goes through probe_one and the
+    batch runs again without it.  Any other failure falls back to probe_one for every name
+    still unclassified, so an unfamiliar message can only cost time, not a classification.
+    Returns ({name: status}, compiles)."""
+    path = os.path.join(workdir, f"{lib}-batch.scm")
+    imports = "(scheme base)" if lib == "base" else f"(scheme base) (scheme {lib})"
+    env = dict(os.environ, EMIT_CACHE=os.path.join(workdir, "cache"))
+    cmd = [emit, "run", "--manifest", os.path.join(REPO, "emit-libs.scm"),
+           "--no-manifest-chain", "-L", os.path.join(REPO, "lib"), path]
+    results = {}
+    pending = list(names)
+    compiles = 0
+    while pending:
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(f"(import {imports})\n(define %probe (list {' '.join(pending)})) 0\n")
+        r = subprocess.run(cmd, cwd=REPO, capture_output=True, text=True, timeout=120, env=env)
+        compiles += 1
+        out = r.stdout + r.stderr
+        if r.returncode == 0:
+            results.update((n, "bound") for n in pending)
+            break
+        if "unresolved import" in out:
+            results.update((n, "no-lib") for n in pending)
+            break
+        m = OFFENDER.search(out)
+        if m and m.group(1) in pending:
+            name = m.group(1)
+            results[name] = probe_one(emit, workdir, lib, name, names.index(name))
+            compiles += 1
+            pending.remove(name)
+            continue
+        vsay(f"   (scheme {lib}): unrecognized batch failure, probing {len(pending)} names singly")
+        for name in pending:
+            results[name] = probe_one(emit, workdir, lib, name, names.index(name))
+            compiles += 1
+        break
+    return results, compiles
+
+
 def main():
     ap = argparse.ArgumentParser(description="check every R7RS-small library name against emit run")
     ap.add_argument("--emit", default=os.path.join(REPO, "build", "emit"))
     ap.add_argument("--deviations", default=DEVIATIONS)
     ap.add_argument("--library", action="append",
                     help="probe only this library (repeatable), e.g. base or cxr")
-    ap.add_argument("-j", "--jobs", type=int, default=os.cpu_count() or 4)
+    # The validation runner sets EMIT_JOBS to its per-suite child budget; standalone use keeps
+    # every core.
+    ap.add_argument("-j", "--jobs", type=int,
+                    default=int(os.environ.get("EMIT_JOBS") or os.cpu_count() or 4))
+    ap.add_argument("--per-name", action="store_true",
+                    help="probe every name in its own program (the unbatched method, for "
+                    "diagnosis and for checking the batched result)")
     ap.add_argument("--lib-root", default=os.path.join(REPO, "lib"),
                     help="where the (scheme ...) .sld files are read for the export check")
     ap.add_argument("--exports-only", action="store_true",
@@ -201,18 +259,31 @@ def main():
         covered[(lib, name)] = status
 
     total = sum(len(v) for v in libs.values())
+    method = "per name" if args.per_name else "batched by library"
     say(f"probe {os.path.relpath(DOC, REPO)} -> {len(libs)} libraries, {total} names"
-        f"  [{os.path.relpath(args.emit, REPO)}, {args.jobs} jobs]")
+        f"  [{os.path.relpath(args.emit, REPO)}, {args.jobs} jobs, {method}]")
     t0 = time.time()
     results = {}
+    compiles = 0
     with tempfile.TemporaryDirectory(prefix="r7rs-probe-") as work:
         with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
-            futs = {}
-            for lib, names in libs.items():
-                for i, name in enumerate(names):
-                    futs[pool.submit(probe_one, args.emit, work, lib, name, i)] = (lib, name)
-            for fut in concurrent.futures.as_completed(futs):
-                results[futs[fut]] = fut.result()
+            if args.per_name:
+                futs = {}
+                for lib, names in libs.items():
+                    for i, name in enumerate(names):
+                        futs[pool.submit(probe_one, args.emit, work, lib, name, i)] = (lib, name)
+                for fut in concurrent.futures.as_completed(futs):
+                    results[futs[fut]] = fut.result()
+                compiles = total
+            else:
+                futs = {pool.submit(probe_library, args.emit, work, lib, names): lib
+                        for lib, names in libs.items()}
+                for fut in concurrent.futures.as_completed(futs):
+                    lib = futs[fut]
+                    statuses, n = fut.result()
+                    compiles += n
+                    results.update(((lib, name), s) for name, s in statuses.items())
+    vsay(f"   {compiles} emit run compiles for {total} names")
 
     failures = []
     used_rows = set()
@@ -251,7 +322,8 @@ def main():
         for f in failures:
             print(f"[FAIL] {f}", file=sys.stderr)
         return 1
-    say(f"r7rs-surface-probe: every name bound or covered  [{total} names, {secs:.0f}s]")
+    say(f"r7rs-surface-probe: every name bound or covered  [{total} names, {compiles} compiles,"
+        f" {secs:.0f}s]")
     return 0
 
 
