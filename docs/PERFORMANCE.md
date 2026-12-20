@@ -3325,7 +3325,7 @@ input-size curve beside it, multi-line input re-scanned on every line, is
 [#282](https://github.com/bwbensonjr/emit/issues/282).
 
 **Status:** ☑ done · **Kind:** speed · **OpenSpec change:** `repl-incremental-session-index`
-(evidence: its [`measurements.md`](../openspec/changes/repl-incremental-session-index/measurements.md)).
+(evidence: its [`measurements.md`](../openspec/changes/archive/2026-12-20-repl-incremental-session-index/measurements.md)).
 
 **Symptom.** In `emit repl`, each form cost more the more definitions the session held: on
 0.23.2, about 3 ms at an empty session and 20 ms after 4,000 definitions, so a long session or a

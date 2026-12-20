@@ -2,7 +2,7 @@
 ;;; change repl-incremental-session-index, task 1.2 / 4.4).
 ;;;
 ;;; Run from the repository root:
-;;;   chez --script openspec/changes/repl-incremental-session-index/bench/count-steps.ss N [M [K]]
+;;;   chez --script openspec/changes/archive/2026-12-20-repl-incremental-session-index/bench/count-steps.ss N [M [K]]
 ;;;
 ;;; Builds a real session (baked libraries registered, (scheme base) imported), compiles a
 ;;; group of N definitions as one form, then K macros that each call g0, then M late
