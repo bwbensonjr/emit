@@ -224,3 +224,40 @@ serial time divided by the worker count.
 gate. But the Ubuntu/LLVM 23 cell was slower than at 2 workers, so Ubuntu moves to 3 workers for a
 second measured run. Ubuntu keeps 3 if both its cells beat the 2-worker baseline, and falls back
 to 2 otherwise. macOS keeps 3. The spec and design follow the count that run settles.
+
+### Second run: Ubuntu at 3 workers
+
+Run 50635752636, #279 at `07fca05` (the merge of `11d6135`): profile `full`, 85 suites, every
+cell passed, no suite failed or was cancelled.
+
+| cell | jobs | serial | test | wall | 2-worker baseline test |
+|---|---:|---:|---:|---:|---:|
+| `ubuntu-24.04`/LLVM 22 | 3 | 3,143 s | 1,047.9 s | 18 m 06 s | 1,577.5 s |
+| `ubuntu-24.04`/LLVM 23 | 3 | 3,188 s | 1,063.0 s | 18 m 23 s | 982.6 s |
+| `macos-15`/LLVM 22 | 3 | 2,931 s | 977.8 s | 17 m 09 s | 1,220.3 s |
+| `macos-15`/LLVM 23 | 3 | 2,804 s | 935.4 s | 16 m 32 s | 1,118.7 s |
+
+`complete-upstream-srfi-suites` took 465 and 516 s on Ubuntu and 356 and 373 s on macOS.
+
+**Final decision.** Under the rule recorded above, Ubuntu/LLVM 23 at 3 workers (1,063 s) does not
+beat its 2-worker baseline (983 s), so Ubuntu falls back to 2 workers. macOS keeps 3: in two runs
+its test time fell from 1,220 and 1,119 s to between 909 and 978 s, about 20%. The spec, design,
+proposal, `docs/DEVELOPMENT.md` and `CHANGELOG.md` now say 3 on macOS and 2 on Ubuntu, and the
+adoption rule requires a gain on every cell of a runner, not only a pass.
+
+**Noise.** Single Ubuntu runs disagree. The 2-worker baselines of the two LLVM versions differed
+by 61% in serial time (3,149 against 1,960 s) on the same suites, while at 3 workers both took
+about 3,150 to 3,190 s. That fits Ubuntu/LLVM 22's baseline having run on a slow runner, and
+it makes a single comparison weak evidence in either direction. 3 workers might still pay on
+Ubuntu, but this evidence does not show it, so the conservative count stands. A later change can
+remeasure it with several runs per count.
+
+## Issue keywords (task 5.2)
+
+- **#255: `Fixes #255`.** Expanding many definitions grows roughly linearly: a ratio of 1.94
+  under Chez (task 2.6) and 2.18 for native `emit run` (task 2.10), against 3.98 and 3.34. No
+  part of #255's definitions or macro cases remains.
+- **#276: `Fixes #276`.** Its remaining items are closed. Longest-first scheduling is in.
+  The worker counts are measured and decided: 3 on macOS, and 2 on Ubuntu, where neither 4 nor 3
+  paid (task 4.3). macOS runner queueing is GitHub capacity, recorded as external. Full LLVM 22
+  regression on ordinary pull requests was declined.

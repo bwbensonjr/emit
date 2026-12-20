@@ -124,13 +124,14 @@ jobs:
       matrix:
         os: [ubuntu-24.04, macos-15]
         llvm: [22, 23]
-        # Suites at once. macOS has 3 cores, one worker each. Ubuntu's 4 vCPUs ran 4 suites
-        # about 2.5 times slower each than 2 did (run 50633083492), so it takes 3. Each suite's
-        # children keep EMIT_JOBS=1; the profile does not depend on the count (change:
-        # expand-registration-and-ci-scheduling, design D4).
+        # Suites at once, as measured on CI (change: expand-registration-and-ci-scheduling,
+        # design D4). macOS has 3 cores and gains about 20% at 3 workers. Ubuntu's 4 vCPUs
+        # did not beat 2 workers on LLVM 23 at either 4 or 3 (runs 50633083492 and
+        # 50635752636), so it stays at 2. Each suite's children keep EMIT_JOBS=1; the profile
+        # does not depend on the count.
         include:
           - os: ubuntu-24.04
-            jobs: 3
+            jobs: 2
           - os: macos-15
             jobs: 3
     defaults:

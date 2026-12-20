@@ -36,10 +36,10 @@
 
 ## 4. Worker count per runner (#276, design D4)
 
-- [x] 4.1 Add a matrix `include` to the `native` job in `.github/workflows/compatibility.yml` that sets `jobs` to 4 on `ubuntu-24.04` and 3 on `macos-15`, and export `EMIT_TEST_JOBS` from it in the build step. Keep the profile selection unchanged. Verify that `python3 test/ci-policy-tests.py`, `python3 test/ci-reuse-tests.py` and `python3 test/validation-coverage-tests.py` pass, updated only where they pin the job layout
+- [x] 4.1 Add a matrix `include` to the `native` job in `.github/workflows/compatibility.yml` that sets `jobs` per runner (planned 4 on `ubuntu-24.04` and 3 on `macos-15`; measured outcome 2 and 3, see 4.3), and export `EMIT_TEST_JOBS` from it in the build step. Keep the profile selection unchanged. Verify that `python3 test/ci-policy-tests.py`, `python3 test/ci-reuse-tests.py` and `python3 test/validation-coverage-tests.py` pass, updated only where they pin the job layout
 - [x] 4.2 Commit groups 3 and 4 with no compiler-source edits. Verify `bash tools/compiler-inputs.sh --list` names none of the changed files
-- [ ] 4.3 Push a draft pull request. From its CI run, record each cell's worker count, serial time, test time and wall time in `measurements.md` against the 1.2 baseline, keeping faster execution separate from coverage. Verify all four cells pass with no suite timeout, and that the release pull request ran the full profile on LLVM 22. If a platform fails for resource reasons, lower its count, rerun, and record the decision
-- [ ] 4.4 Update P24's CI native-matrix paragraph in `docs/PERFORMANCE.md` with the measured cell times. Verify the figures match 4.3
+- [x] 4.3 Push a draft pull request. From its CI run, record each cell's worker count, serial time, test time and wall time in `measurements.md` against the 1.2 baseline, keeping faster execution separate from coverage. Verify all four cells pass with no suite timeout, and that the release pull request ran the full profile on LLVM 22. If a platform fails for resource reasons, lower its count, rerun, and record the decision
+- [x] 4.4 Update P24's CI native-matrix paragraph in `docs/PERFORMANCE.md` with the measured cell times. Verify the figures match 4.3
 
 ## 5. Release and issues
 

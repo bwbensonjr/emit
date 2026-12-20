@@ -118,8 +118,9 @@ each cell's `emit-native-*.json`.
 
 ### D4. Worker count per runner, set in the workflow
 
-- **Where it is set:** the native matrix gains an `include` that sets `jobs: 4` for
-  `ubuntu-24.04` and `jobs: 3` for `macos-15`. The build step exports `EMIT_TEST_JOBS` from it.
+- **Where it is set:** the native matrix gains an `include` that sets `jobs` per runner, and
+  the build step exports `EMIT_TEST_JOBS` from it. The plan was 4 for `ubuntu-24.04` and 3 for
+  `macos-15`. The measured outcome is 3 for `macos-15` and 2 for `ubuntu-24.04` (see Outcome).
 - **What stays:** `tools/ci-check.sh` keeps its default of 2 for any other caller. Child commands
   keep `EMIT_JOBS=1`, so the core count bounds total concurrency.
 - **Why explicit values:** fixed counts in the workflow are visible in review and match the
@@ -138,6 +139,13 @@ each cell's `emit-native-*.json`.
 - **Adoption gate:** the counts are kept only after one CI run on the draft pull request passes in
   all four cells with no suite timeout. If a platform fails for resource reasons, it falls back to
   the largest count that passes, and the decision is recorded in measurements.
+- **Outcome:** every run passed, but passing was not enough on Ubuntu.
+  - At 4 workers each Ubuntu suite ran about 2.5 times slower, and the LLVM 23 cell's test time
+    rose from 983 to 1,227 s (run 50633083492).
+  - At 3 it was still 1,063 s (run 50635752636).
+  - The gate was tightened to require every cell on a runner to beat its two-worker baseline.
+    Ubuntu stays at 2. macOS at 3 cut test time by about 20% in both runs, so it keeps 3. The
+    runs are in `measurements.md`.
 
 ## Risks / Trade-offs
 

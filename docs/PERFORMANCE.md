@@ -2553,6 +2553,32 @@ about 141 batches instead of 549 programs, and `verification` runs its source an
 parallel. Matching `--jobs` to runner cores with longest-first scheduling, and the macOS runner
 queueing, stay on #276 until a CI run measures them.
 
+**Worker counts and longest-first order (2026-12-20, `expand-registration-and-ci-scheduling`,
+0.23.2, #276).** The runner now starts suites longest first from `tools/test-durations.json`, so
+`complete-upstream-srfi-suites` (300 to 450 s at 2 workers) never starts last. Each count was
+measured on release pull request #279, profile `full` in every cell, against the 0.23.1 release
+pull request at 2 workers (run 50572681964). Test time per cell:
+
+| cell | 2 workers | 4 workers | 3 workers |
+|---|---:|---:|---:|
+| `ubuntu-24.04`/LLVM 22 | 1,578 s | 1,240 s | 1,048 s |
+| `ubuntu-24.04`/LLVM 23 | 983 s | 1,227 s | 1,063 s |
+| `macos-15`/LLVM 22 | 1,220 s | | 963 s, 978 s |
+| `macos-15`/LLVM 23 | 1,119 s | | 909 s, 935 s |
+
+- **macOS** runs 3 workers, one per core. Contention raises each suite's time about 20%, and the
+  cell still finishes about 20% sooner.
+- **Ubuntu** stays at 2. On its 4-vCPU runner, 4 workers made each suite about 2.5 times slower,
+  so 4 did less work at once than 2. At 3, the LLVM 23 cell was still slower than at 2.
+- **Ubuntu noise:** the LLVM 22 cell's gains rest on a baseline whose serial time (3,149 s) was 61%
+  above LLVM 23's on the same suites, which looks like a slow runner. Remeasure with several runs
+  per count before raising Ubuntu again.
+
+macOS queueing is GitHub capacity, outside this repository. Running full regression on LLVM 22
+for every pull request, not only release pull requests, was declined. Numbers in
+`openspec/changes/expand-registration-and-ci-scheduling/measurements.md` (archived with the
+change).
+
 ## P25: Malt object traversal and writer retention
 
 **Related performance issue** [#260](https://github.com/bwbensonjr/emit/issues/260).

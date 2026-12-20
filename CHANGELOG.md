@@ -11,8 +11,9 @@
 - The native test runner starts suites longest first, from expected durations in
   `tools/test-durations.json`, which `tools/test-durations.py` writes from CI reports. Suites with no
   recorded duration start first. Which suites run, and their outcomes, are unchanged.
-- CI's native cells run 4 suites at a time on `ubuntu-24.04` and 3 on `macos-15`, instead of 2,
-  with each suite's children still on one job. Part of #276.
+- CI's native cells on `macos-15` run 3 suites at a time instead of 2, which cuts their test time by
+  about 20%. Each suite's children still run one job. Ubuntu cells stay at 2: on the 4-vCPU runner,
+  4 and 3 workers both left the LLVM 23 cell slower than 2. Fixes #276.
 
 ## 0.23.1
 

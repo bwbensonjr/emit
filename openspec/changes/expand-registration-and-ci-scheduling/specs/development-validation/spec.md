@@ -24,19 +24,26 @@ the report's suite order SHALL be the same as under any other order.
 - **THEN** both runs select the same suites, report them in registry order, and agree on every
   suite's outcome
 
-### Requirement: Native CI cells use the runner's cores
+### Requirement: Native CI cells use measured worker counts
 
-Each native CI cell SHALL run its suites on as many workers as its runner has cores: four on
-`ubuntu-24.04` and three on `macos-15`, while each suite's own child commands keep one job each.
-A worker count SHALL be adopted only after a CI run at that count passes in every cell without a
-suite exceeding its timeout. The cell's profile and coverage SHALL NOT change with its worker
+Each native CI cell SHALL run its suites on a worker count set per runner in the workflow: three
+on `macos-15` and two on `ubuntu-24.04`, while each suite's own child commands keep one job each.
+A worker count above two SHALL be adopted only after a CI run at that count passes in every cell
+without a suite exceeding its timeout, and shortens the test time of every cell on that runner
+against its two-worker baseline. The cell's profile and coverage SHALL NOT change with its worker
 count.
 
 #### Scenario: A cell sizes its workers
 
 - **WHEN** the native matrix runs on Ubuntu and on macOS
-- **THEN** the Ubuntu cells run four suites at a time and the macOS cells run three, and each
+- **THEN** the macOS cells run three suites at a time and the Ubuntu cells run two, and each
   report records the worker count it used
+
+#### Scenario: A count that does not pay is not adopted
+
+- **WHEN** a CI run at a higher worker count passes but leaves one of a runner's cells slower than
+  at two workers
+- **THEN** that runner keeps two workers, and the measurement and decision are recorded
 
 #### Scenario: Coverage is the same at the new worker count
 
