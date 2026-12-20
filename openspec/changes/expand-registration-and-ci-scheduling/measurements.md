@@ -1,0 +1,188 @@
+# Measurements
+
+Evidence for `expand-registration-and-ci-scheduling`, recorded under
+`docs/PERFORMANCE-EVALUATION.md`.
+
+## Setup
+
+- **Revision:** `274a42c` (0.23.1, `main` at branch point), with the edits named in each section.
+- **Machine:** Apple M3 (8 cores), macOS 26.6.2, arm64.
+- **Toolchain:** Homebrew LLVM 23.1.4, bdw-gc 8.2.12, Chez Scheme 10.4.1.
+- **Before compiler:** `274a42c` installed with `make install PREFIX=build/ersc/before-prefix`
+  (`emit 0.23.1 (LLVM 23.1.4)`), its `emit-boot` copied to `build/ersc/before-emit-boot`, and a
+  worktree of `274a42c` at `build/ersc/before-src` for the Chez-hosted runs.
+- **Bench scripts:** the archived ones in
+  `openspec/changes/archive/2026-12-19-ci-time-and-large-body-compile/bench/`, used in place.
+  Fixtures are its `gen.sh` output in `build/ctlb/`.
+
+## Baseline on the unmodified compiler (task 1.1)
+
+### Expansion under Chez
+
+`time-stages.sh` on `before-src`, the slowest `frontend-expand-forms` call of each run (the
+program's own), warm library cache, three runs:
+
+| fixture | runs (s) | median |
+|---|---|---:|
+| `defs2000` | 0.167 0.162 0.181 | 0.167 s |
+| `defs4000` | 0.659 0.676 0.665 | 0.665 s |
+
+Ratio `defs4000`/`defs2000`: **3.98**. Every other front-end pass is under 10 ms on both.
+
+### Source profile
+
+`compile-profile 'source` over the whole driver, with `assq`, `assoc`, `memq`, `member` and `memp`
+rebound to wrappers that add the number of list elements each call walked while the program's
+own `frontend-expand-forms` runs. The script is this change's `bench/profile-expand.sh`.
+
+List elements walked during the program's expansion:
+
+| primitive | `defs2000` | `defs4000` | ratio | D1 structure |
+|---|---:|---:|---:|---|
+| `assq` | 34,187,984 | 136,368,984 | 3.99 | `declarations` (`declared-head`, `register!`, pending loop); `source-aliases` |
+| `memp` | 4,000,000 | 16,000,000 | 4.00 | `registered` (`register!`) |
+| `memq` | 2,209,309 | 8,418,309 | 3.81 | `source-targets`, `private-targets` |
+| `assoc` | 1,999,000 | 7,998,000 | 4.00 | `top-targets` (`top-target`) |
+| `member` | 0 | 0 | | |
+| total | 42,396,293 | 168,785,293 | 3.98 | |
+
+Execution counts grouped by line in `src/passes/expand.ss`: the only line whose count grows
+faster than linearly is line 1606, the predicate of `register!`'s `memp` over `registered`
+(24,381,684 against 96,401,684). The other scans call primitives, which the source profiler does
+not instrument, so they appear only in the step counts above.
+
+**Which D1 scans the profile names:** `declarations`, `registered`, `top-targets`,
+`source-aliases`, `source-targets` and `private-targets` all walk quadratically many elements.
+The `group` duplicate checks are not exercised by these fixtures: a program's top level is
+neither a library body (`(pair? unit)`) nor an internal body, so neither check runs. They are
+changed for internal bodies and libraries by the same reasoning, and covered by the tests of 2.1.
+
+### Native
+
+`alternate.py`, one warm-up then three alternated rounds, `before-prefix/bin/emit run` with
+`--manifest emit-libs.scm --no-manifest-chain -L lib`:
+
+| fixture | median | samples |
+|---|---:|---|
+| `defs2000` | 0.565 s | 0.581 0.560 0.565 |
+| `defs4000` | 1.749 s | 1.749 1.657 1.795 |
+| `macro4000` | 0.268 s | 0.270 0.268 0.267 |
+| `hello.scm` | 0.089 s | 0.091 0.089 0.089 |
+
+Native ratio `defs4000`/`defs2000`: **3.10**. Self-compile, `before-emit-boot --emit <
+build/embed.scm`, one run: **2.90 s**.
+
+## CI baseline (task 1.2)
+
+Run 50572681964, the 0.23.1 release pull request, profile `full` in every cell, from the
+`emit-native-*.json` report in each `compatibility-*` artifact. Serial is the sum of the suites'
+`seconds`; test is the report's `test_seconds`; wall is the job's start to completion from the
+Actions API.
+
+| cell | jobs | suites | serial | test | wall |
+|---|---:|---:|---:|---:|---:|
+| `ubuntu-24.04`/LLVM 22 | 2 | 85 | 3,149 s | 1,577.5 s | 27 m 04 s |
+| `ubuntu-24.04`/LLVM 23 | 2 | 85 | 1,960 s | 982.6 s | 16 m 58 s |
+| `macos-15`/LLVM 22 | 2 | 85 | 2,431 s | 1,220.3 s | 21 m 19 s |
+| `macos-15`/LLVM 23 | 2 | 85 | 2,230 s | 1,118.7 s | 19 m 38 s |
+
+In every cell the test time is within 0.5% of half the serial time.
+
+Top ten suites by `seconds`:
+
+- **Ubuntu/22:** `complete-upstream-srfi-suites` 449, `installed-layout-libraries-support-files`
+  162, `expansion-depth` 153, `r7rs-alignment` 150, `native-object-cache` 134, `hot-path` 110,
+  `srfi-152` 109, `pitch-facing-r7rs-prerequisites` 105, `program-toplevel-order-native` 86,
+  `release-version-identity` 79.
+- **Ubuntu/23:** `complete-upstream-srfi-suites` 303, `r7rs-alignment` 98,
+  `installed-layout-libraries-support-files` 96, `expansion-depth` 95, `native-object-cache` 79,
+  `hot-path` 69, `srfi-152` 66, `pitch-facing-r7rs-prerequisites` 62,
+  `program-toplevel-order-native` 55, `explicit-artifact-reuse` 47.
+- **macOS/22:** `complete-upstream-srfi-suites` 316, `installed-layout-libraries-support-files`
+  140, `r7rs-alignment` 113, `native-object-cache` 104, `expansion-depth` 93, `hot-path` 77,
+  `srfi-152` 77, `pitch-facing-r7rs-prerequisites` 67, `program-toplevel-order-native` 64,
+  `release-version-identity` 58.
+- **macOS/23:** `complete-upstream-srfi-suites` 311, `installed-layout-libraries-support-files`
+  120, `native-object-cache` 103, `r7rs-alignment` 80, `pitch-facing-r7rs-prerequisites` 73,
+  `expansion-depth` 67, `installed-srfi-sources` 66, `explicit-artifact-reuse` 60,
+  `program-toplevel-order-native` 56, `native-build-configuration` 55.
+
+## Expansion after the edit (task 2.6)
+
+The working tree after tasks 2.2 to 2.5, same method as 1.1.
+
+| fixture | runs (s) | median | before |
+|---|---|---:|---:|
+| `defs2000` | 0.019 0.016 0.016 | 0.016 s | 0.167 s |
+| `defs4000` | 0.031 0.031 0.032 | 0.031 s | 0.665 s |
+
+Ratio `defs4000`/`defs2000`: **1.94**, against 3.98 before and the goal of at most about 2.3.
+
+List elements walked during the program's expansion:
+
+| primitive | `defs2000` | `defs4000` | ratio |
+|---|---:|---:|---:|
+| `assq` | 166,984 | 326,984 | 1.96 |
+| `memq` | 210,309 | 420,309 | 2.00 |
+| `assoc`, `memp`, `member` | 0 | 0 | |
+| total | 377,293 | 747,293 | 1.98 |
+
+No line of `src/passes/expand.ss` has an execution count that grows more than 2.2 times between
+the two fixtures. Nothing remains in #255's definitions case for this pass, so no task was added.
+
+## IR identity (task 2.7)
+
+The archived `bench/ir-identity.sh build/ersc/before-src . build/ersc/ir-identity`: before is the
+0.23.1 worktree, after is the edited working tree, both under Chez.
+
+- **92 of 94 programs identical, 0 different, 2 failed on both sides.** The corpus is the
+  import-free demos, the macro, definition, sibling and internal-definition fixtures at 500 and
+  2,000, and through the `-o` path the importing demos and the SRFI 64 groups of 250 and 1,000.
+- **The two failures** are `demo-qq-nested` and `demo-qq-splice`. Both sides stop with the same
+  message, `Exception in lower: unbound variable with irritant scheme.base:list`. The `--emit-ir`
+  filter resolves no imports, and quasiquote lowers to `(scheme base)`'s `list`. This is a limit
+  of the harness, not of this change.
+
+## Regeneration and self-compile (task 2.8)
+
+- The expander edit and its tests are commit `cd02096`. `make regen` then exited 0 in 30 s, with
+  the fixed point reached at iteration 1, and regenerated `bootstrap/embed.ll`, `embed-repl.ll`
+  and `schemec.ll`.
+- `build/ersc/before-emit-boot --emit < build/embed.scm` (0.23.1) and the regenerated
+  `build/emit-boot --emit < build/embed.scm` wrote byte-identical output, 7,501,704 bytes.
+- `python3 tools/source-fingerprint.py --status`: `matching`.
+
+## Compiler acceptance (task 2.9)
+
+At `7ef8d85` (expander edit and regenerated bootstrap), with the runner edits of group 3
+uncommitted in the working tree:
+
+| check | result |
+|---|---|
+| `bash tools/test.sh full --jobs 6` | 85/85 passed, 360.5 s wall, 2,099 s serial, feedback `current-source-regenerated` |
+| `bash tools/test.sh units` | 18/18 passed |
+| targeted reference (`--classify 274a42c`): `self-emission`, `dump-parity`, `render-datum`, `custom-writers-source` | 4/4 passed |
+| `bash tools/test.sh source` | 1/1 passed |
+| `python3 tools/source-fingerprint.py --status` | `matching` |
+
+The `full` run was also the first local use of longest-first order: the runner reported
+`schedule longest first from tools/test-durations.json [85 recorded, 0 unrecorded first]`.
+
+## Native after the change (task 2.10)
+
+`alternate.py`, one warm-up round, then three rounds alternating every command:
+`build/ersc/before-prefix` (0.23.1) against `build/ersc/after-prefix` (`7ef8d85` installed the
+same way), `emit run` with the same options as 1.1, and each compiler's `emit-boot` for the
+self-compile of the new `build/embed.scm`.
+
+| workload | 0.23.1 median | after median | 0.23.1 samples | after samples |
+|---|---:|---:|---|---|
+| `defs2000` | 0.611 s | 0.364 s | 0.607 0.611 0.620 | 0.364 0.361 0.364 |
+| `defs4000` | 2.038 s | 0.792 s | 1.866 2.213 2.038 | 0.792 0.789 0.806 |
+| `macro4000` | 0.279 s | 0.275 s | 0.279 0.280 0.277 | 0.279 0.275 0.275 |
+| `hello.scm` | 0.096 s | 0.096 s | 0.096 0.100 0.096 | 0.096 0.095 0.096 |
+| self-compile | 2.865 s | 2.833 s | 2.903 2.835 2.865 | 2.833 2.887 2.828 |
+
+- **Native `defs4000`/`defs2000`:** 3.34 before, **2.18** after.
+- **No slowdown:** `hello.scm`, `macro4000` and the self-compile are within noise of 0.23.1.
+- **`CLAUDE.md`:** the self-compile figure (~3 s) does not move, so its regen budget is unchanged.

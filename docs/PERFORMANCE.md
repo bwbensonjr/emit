@@ -2727,10 +2727,10 @@ call path and a compiler regeneration.
 **Related performance issues** [#255](https://github.com/bwbensonjr/emit/issues/255), [#254](https://github.com/bwbensonjr/emit/issues/254).
 
 **Status:** ☑ done for `string-append`, the simplify survey, `convert-assignments`,
-`collect-toplevel`, and the expander's environment and lookups (`immutable-literals-and-hot-path-sweep`,
-designs D6 and D13; `ci-time-and-large-body-compile`, designs D4 and D5); expanding many
-definitions still grows faster than linearly through per-definition list scans, open on #255
-(found implementing `add-srfi-152-strings`, after issue #227)
+`collect-toplevel`, the expander's environment and lookups, and its body registration
+(`immutable-literals-and-hot-path-sweep`, designs D6 and D13; `ci-time-and-large-body-compile`,
+designs D4 and D5; `expand-registration-and-ci-scheduling`, design D1). Found implementing
+`add-srfi-152-strings`, after issue #227.
 
 **Symptom.** Until #227 was fixed, a body with about 1,000 sibling macro uses could not be compiled
 at all. Now it can, but the time to compile one large body grows faster than its size. The
@@ -2827,6 +2827,29 @@ compiles each top-level form alone; it is linear at a few milliseconds per form.
 `defs2000`, in list primitives that body registration runs once per definition (`assq` over
 `declarations`, `assoc` over `top-targets`, and `memp` over `registered`). Numbers in
 `openspec/changes/archive/2026-12-19-ci-time-and-large-body-compile/measurements.md`.
+
+**Fixed (2026-12-20, `expand-registration-and-ci-scheduling`, 0.23.2).** Body registration
+asked, once or more per definition, whether a form was already declared or registered and
+whether a name was already noted or bound, by scanning lists that grow with the body. Counting the
+list elements those scans walked during expansion gave 42 million on `defs2000` and 169 million on
+`defs4000`. `declarations` and `top-targets`, which are only looked up, became tables. The lists
+whose order reaches the output (`registered`, the source alias and target lists, and the body's
+`group`) each gained a table beside them. Keys were unique by construction, so every table answers
+as its scan did, and the IR stayed byte-identical on the 94-program corpus and the self-compile.
+Expansion under Chez now takes 0.016 s and 0.031 s (ratio 1.94, against 3.98), walking 0.38 and
+0.75 million list elements.
+
+`emit run`, macOS arm64, LLVM 23.1.4, median of three alternated against 0.23.1:
+
+| program | 0.23.1 | 0.23.2 |
+|---|---:|---:|
+| 2,000 one-line definitions | 0.61 s | 0.36 s |
+| 4,000 one-line definitions | 2.04 s | 0.79 s |
+| 4,000 top-level uses of a one-step macro | 0.28 s | 0.28 s |
+| self-compile | 2.87 s | 2.83 s |
+
+The native ratio for doubling the definitions is 2.18. Numbers in
+`openspec/changes/expand-registration-and-ci-scheduling/measurements.md` (archived with the change).
 
 ---
 
