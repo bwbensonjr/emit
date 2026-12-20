@@ -33,8 +33,8 @@ The `ci-time-and-large-body-compile` change (0.23.1) left one item open on each 
   their results, are unchanged. Only the start order changes.
 - **CI sizes each native cell's worker count to its runner.** The plan was 4 workers on Ubuntu and
   3 on macOS. Each child still gets `EMIT_JOBS=1`. A count is kept only if a measured CI run passes
-  on every cell without new timeouts and is faster. Measured outcome: macOS uses 3 workers, and
-  Ubuntu stays at 2, because neither 4 nor 3 beat 2 on its LLVM 23 cell.
+  on every cell without new timeouts and is faster. Measured outcome: both runners use 3 workers.
+  4 on Ubuntu was slower than 2.
 - **No coverage changes.** Release pull requests keep the full native profile in all four cells, so
   the tag can still reuse their result. Ordinary pull requests keep LLVM 22 on `compat`. macOS
   runner queueing is GitHub capacity and stays out of scope; it is recorded as external on #276.

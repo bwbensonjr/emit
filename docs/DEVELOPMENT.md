@@ -207,9 +207,10 @@ execution and fails if any worker changes it. All other suites remain in separat
 workspace copies; read-only sharing does not extend to Make/install/cache tests.
 
 Default concurrency is two suites (`EMIT_TEST_JOBS` or `--jobs`, range 1-32).
-CI sets the count per runner instead: three on `macos-15` and two on `ubuntu-24.04`.
-A count is kept only when a measured CI run shortens every cell on that runner: Ubuntu's
-four vCPUs ran four or three suites slower than two (see P24 in `PERFORMANCE.md`).
+CI sets the count per runner instead: three on `macos-15` and on `ubuntu-24.04`.
+A count is kept only when every cell on that runner has a lower mean test time over
+measured CI runs than at two workers. Single Ubuntu runs vary by up to 60%, and its four
+vCPUs ran four suites slower than two (see P24 in `PERFORMANCE.md`).
 Use `--jobs 1` for constrained memory or serial reproduction; each Emit compiler
 process can consume substantial memory and child builds add parallel work.
 Nested fixture parallelism defaults to one (`EMIT_TEST_CHILD_JOBS`); an explicit

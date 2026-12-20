@@ -239,11 +239,12 @@ cell passed, no suite failed or was cancelled.
 
 `complete-upstream-srfi-suites` took 465 and 516 s on Ubuntu and 356 and 373 s on macOS.
 
-**Final decision.** Under the rule recorded above, Ubuntu/LLVM 23 at 3 workers (1,063 s) does not
-beat its 2-worker baseline (983 s), so Ubuntu falls back to 2 workers. macOS keeps 3: in two runs
+**Interim decision.** Under the rule recorded above, Ubuntu/LLVM 23 at 3 workers (1,063 s) does not
+beat its 2-worker baseline (983 s), so Ubuntu fell back to 2 workers. macOS keeps 3: in two runs
 its test time fell from 1,220 and 1,119 s to between 909 and 978 s, about 20%. The spec, design,
-proposal, `docs/DEVELOPMENT.md` and `CHANGELOG.md` now say 3 on macOS and 2 on Ubuntu, and the
-adoption rule requires a gain on every cell of a runner, not only a pass.
+proposal, `docs/DEVELOPMENT.md` and `CHANGELOG.md` were changed to say 3 on macOS and 2 on Ubuntu,
+and the adoption rule to require a gain on every cell of a runner, not only a pass. The third run
+below reversed the Ubuntu decision.
 
 **Noise.** Single Ubuntu runs disagree. The 2-worker baselines of the two LLVM versions differed
 by 61% in serial time (3,149 against 1,960 s) on the same suites, while at 3 workers both took
@@ -252,12 +253,43 @@ it makes a single comparison weak evidence in either direction. 3 workers might 
 Ubuntu, but this evidence does not show it, so the conservative count stands. A later change can
 remeasure it with several runs per count.
 
+### Third run: Ubuntu back at 2 workers
+
+Run 50638229914, #279 at `2d68e49`: profile `full`, 85 suites, every cell passed, no suite failed
+or was cancelled. Unlike the baseline, these 2-worker cells started suites longest first; at 2
+workers that changes little, since test time was half the serial time in both orders.
+
+| cell | jobs | serial | test | wall |
+|---|---:|---:|---:|---:|
+| `ubuntu-24.04`/LLVM 22 | 2 | 2,540 s | 1,282.5 s | 21 m 48 s |
+| `ubuntu-24.04`/LLVM 23 | 2 | 3,069 s | 1,549.8 s | 26 m 22 s |
+| `macos-15`/LLVM 22 | 3 | 2,692 s | 912.2 s | 15 m 54 s |
+| `macos-15`/LLVM 23 | 3 | 3,072 s | 1,041.3 s | 18 m 08 s |
+
+`complete-upstream-srfi-suites` took 363 and 443 s on Ubuntu and 365 and 378 s on macOS.
+
+Ubuntu/LLVM 23 at 2 workers took 1,550 s here against 983 s in the baseline, with the same worker
+count and nearly the same order: a 58% spread from the runner alone. Mean test time per Ubuntu
+cell:
+
+| cell | 2 workers (2 runs) | 3 workers (1 run) | change |
+|---|---:|---:|---:|
+| `ubuntu-24.04`/LLVM 22 | 1,430.0 s (1,577.5, 1,282.5) | 1,047.9 s | -27% |
+| `ubuntu-24.04`/LLVM 23 | 1,266.2 s (982.6, 1,549.8) | 1,063.0 s | -16% |
+
+**Final decision (2026-12-20).** Single Ubuntu runs are too noisy to compare one against one, so
+the rule compares each cell's mean test time across runs. At 3 workers both Ubuntu cells beat
+their 2-worker means, and Ubuntu runs 3. macOS keeps 3: its three runs at 3 workers averaged
+951 and 962 s, against 1,220 and 1,119 s at 2 (-22% and -14%). The spec, design, proposal,
+`docs/DEVELOPMENT.md`, `CHANGELOG.md` and P24 say 3 on both runners. 3 on Ubuntu rests on one run
+at that count, so a later change with several runs per count could still revise it.
+
 ## Issue keywords (task 5.2)
 
 - **#255: `Fixes #255`.** Expanding many definitions grows roughly linearly: a ratio of 1.94
   under Chez (task 2.6) and 2.18 for native `emit run` (task 2.10), against 3.98 and 3.34. No
   part of #255's definitions or macro cases remains.
 - **#276: `Fixes #276`.** Its remaining items are closed. Longest-first scheduling is in.
-  The worker counts are measured and decided: 3 on macOS, and 2 on Ubuntu, where neither 4 nor 3
-  paid (task 4.3). macOS runner queueing is GitHub capacity, recorded as external. Full LLVM 22
+  The worker counts are measured and decided: 3 on both runners; 4 on Ubuntu was slower than 2
+  (task 4.3). macOS runner queueing is GitHub capacity, recorded as external. Full LLVM 22
   regression on ordinary pull requests was declined.

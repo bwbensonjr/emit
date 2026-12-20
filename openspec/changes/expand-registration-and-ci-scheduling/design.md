@@ -120,7 +120,7 @@ each cell's `emit-native-*.json`.
 
 - **Where it is set:** the native matrix gains an `include` that sets `jobs` per runner, and
   the build step exports `EMIT_TEST_JOBS` from it. The plan was 4 for `ubuntu-24.04` and 3 for
-  `macos-15`. The measured outcome is 3 for `macos-15` and 2 for `ubuntu-24.04` (see Outcome).
+  `macos-15`. The measured outcome is 3 for both runners (see Outcome).
 - **What stays:** `tools/ci-check.sh` keeps its default of 2 for any other caller. Child commands
   keep `EMIT_JOBS=1`, so the core count bounds total concurrency.
 - **Why explicit values:** fixed counts in the workflow are visible in review and match the
@@ -142,10 +142,13 @@ each cell's `emit-native-*.json`.
 - **Outcome:** every run passed, but passing was not enough on Ubuntu.
   - At 4 workers each Ubuntu suite ran about 2.5 times slower, and the LLVM 23 cell's test time
     rose from 983 to 1,227 s (run 50633083492).
-  - At 3 it was still 1,063 s (run 50635752636).
-  - The gate was tightened to require every cell on a runner to beat its two-worker baseline.
-    Ubuntu stays at 2. macOS at 3 cut test time by about 20% in both runs, so it keeps 3. The
-    runs are in `measurements.md`.
+  - At 3 it was 1,063 s (run 50635752636), and Ubuntu briefly fell back to 2.
+  - A second run at 2 workers (run 50638229914) took 1,282 and 1,550 s on Ubuntu, so the
+    983 s baseline was a fast runner. Single Ubuntu runs differ by up to 60% at the same count.
+  - The gate therefore compares each cell's mean test time across runs. At 3 workers both
+    Ubuntu cells beat their 2-worker means (1,048 against 1,430 s, and 1,063 against 1,266 s),
+    so Ubuntu runs 3. macOS at 3 cut mean test time by 14 and 22% over three runs, so it keeps 3.
+    The runs are in `measurements.md`.
 
 ## Risks / Trade-offs
 
