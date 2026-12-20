@@ -44,7 +44,7 @@
 ## 5. Release and issues
 
 - [x] 5.1 Bump `VERSION` to 0.23.2 and add a matching `CHANGELOG.md` section covering the expander fix and the CI scheduling. Verify `tools/release-tag.sh check HEAD` reports ok for 0.23.2
-- [ ] 5.2 Post the results to #255 and #276. On #276, record macOS queueing as external and LLVM 22 on release pull requests as declined. Decide each issue's PR keyword from 2.6 and 4.3: `Fixes #N` only when the issue's remaining scope is met, otherwise `Part of #N`. Verify both comments exist and that the keyword choices are in `measurements.md`
+- [x] 5.2 Post the results to #255 and #276. On #276, record macOS queueing as external and LLVM 22 on release pull requests as declined. Decide each issue's PR keyword from 2.6 and 4.3: `Fixes #N` only when the issue's remaining scope is met, otherwise `Part of #N`. Verify both comments exist and that the keyword choices are in `measurements.md`
 
 ## Workflow follow-up
 
