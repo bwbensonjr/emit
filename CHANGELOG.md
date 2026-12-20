@@ -12,7 +12,7 @@
   `tools/test-durations.json`, which `tools/test-durations.py` writes from CI reports. Suites with no
   recorded duration start first. Which suites run, and their outcomes, are unchanged.
 - CI's native cells run 3 suites at a time instead of 2. Each suite's children still run one job.
-  Mean test time fell 14 to 22% on `macos-15` and 16 to 27% on `ubuntu-24.04`, where 4 workers
+  Mean test time fell 15 to 19% on `macos-15` and 17 to 25% on `ubuntu-24.04`, where 4 workers
   were slower than 2. Fixes #276.
 
 ## 0.23.1

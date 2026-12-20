@@ -2561,19 +2561,19 @@ pull request at 2 workers (run 50572681964). Test time per cell:
 
 | cell | 2 workers | 4 workers | 3 workers |
 |---|---:|---:|---:|
-| `ubuntu-24.04`/LLVM 22 | 1,578 s, 1,282 s | 1,240 s | 1,048 s |
-| `ubuntu-24.04`/LLVM 23 | 983 s, 1,550 s | 1,227 s | 1,063 s |
-| `macos-15`/LLVM 22 | 1,220 s | | 963 s, 978 s, 912 s |
-| `macos-15`/LLVM 23 | 1,119 s | | 909 s, 935 s, 1,041 s |
+| `ubuntu-24.04`/LLVM 22 | 1,578 s, 1,282 s | 1,240 s | 1,048 s, 1,320 s |
+| `ubuntu-24.04`/LLVM 23 | 983 s, 1,550 s | 1,227 s | 1,063 s, 840 s |
+| `macos-15`/LLVM 22 | 1,220 s | | 963 s, 978 s, 912 s, 1,089 s |
+| `macos-15`/LLVM 23 | 1,119 s | | 909 s, 935 s, 1,041 s, 899 s |
 
 - **macOS** runs 3 workers, one per core. Contention raises each suite's time about 20%, and the
-  cells' mean test time still falls 22% on LLVM 22 and 14% on LLVM 23.
+  cells' mean test time still falls 19% on LLVM 22 and 15% on LLVM 23.
 - **Ubuntu** runs 3. On its 4-vCPU runner, 4 workers made each suite about 2.5 times slower, so 4
-  did less work at once than 2. At 3, both cells beat the mean of their two 2-worker runs, by 27%
-  on LLVM 22 and 16% on LLVM 23.
+  did less work at once than 2. Over two runs at 3, both cells' mean test time beat their mean
+  over two runs at 2, by 17% on LLVM 22 and 25% on LLVM 23.
 - **Ubuntu noise:** the same cell at the same count took 983 s in one run and 1,550 s in another,
-  so the decision compares means, not single runs. 3 rests on one run at that count; remeasure
-  with several runs per count before changing it again.
+  so the decision compares means, not single runs. Remeasure with several runs per count
+  before changing it again.
 
 macOS queueing is GitHub capacity, outside this repository. Running full regression on LLVM 22
 for every pull request, not only release pull requests, was declined. Numbers in

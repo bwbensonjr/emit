@@ -145,10 +145,10 @@ each cell's `emit-native-*.json`.
   - At 3 it was 1,063 s (run 50635752636), and Ubuntu briefly fell back to 2.
   - A second run at 2 workers (run 50638229914) took 1,282 and 1,550 s on Ubuntu, so the
     983 s baseline was a fast runner. Single Ubuntu runs differ by up to 60% at the same count.
-  - The gate therefore compares each cell's mean test time across runs. At 3 workers both
-    Ubuntu cells beat their 2-worker means (1,048 against 1,430 s, and 1,063 against 1,266 s),
-    so Ubuntu runs 3. macOS at 3 cut mean test time by 14 and 22% over three runs, so it keeps 3.
-    The runs are in `measurements.md`.
+  - The gate therefore compares each cell's mean test time across runs. Over two runs at 3
+    workers both Ubuntu cells beat their 2-worker means (1,184 against 1,430 s, and 951 against
+    1,266 s), so Ubuntu runs 3. macOS at 3 cut mean test time by 19 and 15% over four runs, so it
+    keeps 3. The runs are in `measurements.md`.
 
 ## Risks / Trade-offs
 

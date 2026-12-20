@@ -281,8 +281,34 @@ cell:
 the rule compares each cell's mean test time across runs. At 3 workers both Ubuntu cells beat
 their 2-worker means, and Ubuntu runs 3. macOS keeps 3: its three runs at 3 workers averaged
 951 and 962 s, against 1,220 and 1,119 s at 2 (-22% and -14%). The spec, design, proposal,
-`docs/DEVELOPMENT.md`, `CHANGELOG.md` and P24 say 3 on both runners. 3 on Ubuntu rests on one run
-at that count, so a later change with several runs per count could still revise it.
+`docs/DEVELOPMENT.md`, `CHANGELOG.md` and P24 say 3 on both runners. 3 on Ubuntu rested on one run
+at that count when decided; the fourth run below is the second.
+
+### Fourth run: confirmation at 3 workers
+
+Run 50645581794, #279 at `60e9a51`: profile `full`, 85 suites, every cell passed, no suite failed
+or was cancelled.
+
+| cell | jobs | serial | test | wall |
+|---|---:|---:|---:|---:|
+| `ubuntu-24.04`/LLVM 22 | 3 | 3,913 s | 1,320.3 s | 22 m 28 s |
+| `ubuntu-24.04`/LLVM 23 | 3 | 2,493 s | 839.9 s | 14 m 33 s |
+| `macos-15`/LLVM 22 | 3 | 3,200 s | 1,088.8 s | 19 m 05 s |
+| `macos-15`/LLVM 23 | 3 | 2,649 s | 899.3 s | 15 m 40 s |
+
+`complete-upstream-srfi-suites` took 579 and 411 s on Ubuntu and 446 and 420 s on macOS. The two
+Ubuntu cells' serial times differ by 57% on the same suites, the same runner spread seen before.
+
+Mean test time per cell over every run on this change:
+
+| cell | 2 workers | 3 workers | change |
+|---|---:|---:|---:|
+| `ubuntu-24.04`/LLVM 22 | 1,430.0 s (2 runs) | 1,184.1 s (2 runs) | -17% |
+| `ubuntu-24.04`/LLVM 23 | 1,266.2 s (2 runs) | 951.5 s (2 runs) | -25% |
+| `macos-15`/LLVM 22 | 1,220.3 s (1 run) | 985.6 s (4 runs) | -19% |
+| `macos-15`/LLVM 23 | 1,118.7 s (1 run) | 946.3 s (4 runs) | -15% |
+
+The decision stands: 3 workers on both runners. Every cell's mean is lower at 3 than at 2.
 
 ## Issue keywords (task 5.2)
 
