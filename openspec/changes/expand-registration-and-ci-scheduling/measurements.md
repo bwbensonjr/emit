@@ -186,3 +186,41 @@ self-compile of the new `build/embed.scm`.
 - **Native `defs4000`/`defs2000`:** 3.34 before, **2.18** after.
 - **No slowdown:** `hello.scm`, `macro4000` and the self-compile are within noise of 0.23.1.
 - **`CLAUDE.md`:** the self-compile figure (~3 s) does not move, so its regen budget is unchanged.
+
+## CI at the new worker counts (task 4.3)
+
+Run 50633083492, draft pull request #279 at `c32fd11` (the merge of `1899436`, 0.23.2), against
+the 1.2 baseline, run 50572681964 (0.23.1 release pull request, 2 workers, registry order). Both
+are release pull requests, so every cell ran profile `full` with 85 suites, including Ubuntu on
+LLVM 22: coverage is the same. All four cells passed, and no suite failed or was cancelled. The
+suites have no per-suite deadline of their own; the job limit is 360 minutes.
+
+| cell | jobs | serial | test | wall | baseline serial | baseline test | baseline wall |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `ubuntu-24.04`/LLVM 22 | 4 | 4,959 s | 1,240.4 s | 21 m 26 s | 3,149 s | 1,577.5 s | 27 m 04 s |
+| `ubuntu-24.04`/LLVM 23 | 4 | 4,907 s | 1,227.4 s | 21 m 12 s | 1,960 s | 982.6 s | 16 m 58 s |
+| `macos-15`/LLVM 22 | 3 | 2,887 s | 963.4 s | 17 m 08 s | 2,431 s | 1,220.3 s | 21 m 19 s |
+| `macos-15`/LLVM 23 | 3 | 2,726 s | 909.4 s | 16 m 20 s | 2,230 s | 1,118.7 s | 19 m 38 s |
+
+The longest suite, `complete-upstream-srfi-suites`, took 747 and 810 s on Ubuntu (449 and 303 s
+before) and 382 and 406 s on macOS. Because it started first, each cell's test time is close to
+serial time divided by the worker count.
+
+**Faster execution, separately from coverage:**
+
+- **macOS at 3 workers:** serial time rose 19 and 22% through contention, and test time fell 21
+  and 19%. A clear gain in both cells.
+- **Ubuntu at 4 workers:** serial time rose to about 4,900 s in both cells, about 2.5 times the
+  LLVM 23 baseline. Each suite ran about 2.5 times slower, so four workers did about 1.6 suites'
+  work at once, where two did 2.0. The runner's 4 vCPUs behave like about two cores for this
+  work. Test time fell 21% on LLVM 22 (1,577 -> 1,240 s), whose baseline serial time of 3,149 s
+  now looks like a slow runner: at 4 workers both LLVM versions take the same serial time. It
+  rose 25% on LLVM 23 (983 -> 1,227 s).
+- **The run's critical path,** the slowest native cell, fell from 27 m 04 s to 21 m 26 s. That
+  is only because the 0.23.1 Ubuntu/LLVM 22 cell was slow. On the LLVM 23 evidence, 4 workers on
+  Ubuntu is slower than 2.
+
+**Decision (2026-12-20).** All four cells passed, so 4 workers on Ubuntu met the adoption
+gate. But the Ubuntu/LLVM 23 cell was slower than at 2 workers, so Ubuntu moves to 3 workers for a
+second measured run. Ubuntu keeps 3 if both its cells beat the 2-worker baseline, and falls back
+to 2 otherwise. macOS keeps 3. The spec and design follow the count that run settles.
