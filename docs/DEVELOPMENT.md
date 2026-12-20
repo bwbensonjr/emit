@@ -207,10 +207,30 @@ execution and fails if any worker changes it. All other suites remain in separat
 workspace copies; read-only sharing does not extend to Make/install/cache tests.
 
 Default concurrency is two suites (`EMIT_TEST_JOBS` or `--jobs`, range 1-32).
+CI sets the count per runner instead: four on `ubuntu-24.04` and three on `macos-15`.
 Use `--jobs 1` for constrained memory or serial reproduction; each Emit compiler
 process can consume substantial memory and child builds add parallel work.
 Nested fixture parallelism defaults to one (`EMIT_TEST_CHILD_JOBS`); an explicit
 `EMIT_JOBS` remains authoritative. Seed and fixture Make builds can use two jobs.
+
+Suites start longest first. The runner reads each suite's expected seconds from
+`tools/test-durations.json`. It starts any selected suite with no recorded duration
+first, then the rest in descending duration, with ties in registry order. With more
+than two workers, a long suite such as `complete-upstream-srfi-suites` that started
+last would set the finish time. The order changes only when suites start: which
+suites run, their isolation, their outcomes, and the report's registry order are the
+same as in any other order. A missing file means registry order, and a malformed
+one is an error. Regenerate the file when a suite's cost changes by a large factor
+or suites are added, from the `emit-native-*.json` reports in a CI run's
+`compatibility-*` artifacts:
+
+```sh
+gh run download RUN_ID --pattern 'compatibility-*' --dir /tmp/emit-ci
+python3 tools/test-durations.py /tmp/emit-ci/*/_temp/emit-native-*.json
+```
+
+It keeps each suite's largest `seconds` across the reports. It skips cancelled results.
+
 Cancellation signals private process sessions (including GNU `timeout`'s
 separate process groups), escalates termination, waits for workers,
 and fails the aggregate. A failed suite does not hide other suite outcomes.

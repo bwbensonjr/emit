@@ -117,7 +117,7 @@ class RunnerTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "duplicate"):
                 runner.registry(path)
 
-    def run_fixture(self, entries, *args, verbosity="quiet", path=None):
+    def run_fixture(self, entries, *args, verbosity="quiet", path=None, durations=None):
         with tempfile.TemporaryDirectory() as directory:
             registry = Path(directory) / "registry.json"
             report = Path(directory) / "report.json"
@@ -125,6 +125,12 @@ class RunnerTests(unittest.TestCase):
             environment = dict(os.environ, EMIT_VERBOSITY=verbosity)
             if path is not None:
                 environment["PATH"] = path
+            if durations is not None:
+                # A string is written as is, so a test can supply a malformed file.
+                file = Path(directory) / "durations.json"
+                file.write_text(durations if isinstance(durations, str) else
+                                json.dumps({"schema": 1, "seconds": durations}))
+                args = ("--durations", str(file)) + args
             result = subprocess.run([sys.executable, str(ROOT / "tools/test-runner.py"),
                                      "--registry", str(registry), "--report", str(report),
                                      *args], text=True, capture_output=True,
@@ -197,6 +203,80 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual([row["status"] for row in report["results"]], ["passed", "passed"])
         self.assertEqual((ROOT / "VERSION").read_bytes(), before)
+
+    def test_schedule_starts_unrecorded_then_longest_with_ties_in_registry_order(self):
+        entries = [suite(name, "pass") for name in ("a", "b", "c", "d", "e", "f")]
+        recorded = {"a": 5, "b": 50, "c": 5, "e": 10, "f": 0}
+        self.assertEqual([s["id"] for s in runner.schedule(entries, recorded)],
+                         ["d", "b", "e", "a", "c", "f"])
+        self.assertEqual([s["id"] for s in runner.schedule(entries, {})],
+                         ["a", "b", "c", "d", "e", "f"])
+        self.assertEqual([s["id"] for s in runner.schedule(entries, None)],
+                         ["a", "b", "c", "d", "e", "f"])
+
+    def test_durations_file_missing_or_malformed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "durations.json"
+            self.assertIsNone(runner.durations(path))
+            path.write_text(json.dumps({"schema": 1, "seconds": {"a": 1.5}}))
+            self.assertEqual(runner.durations(path), {"a": 1.5})
+            for text in ("{", "[]", json.dumps({"schema": 2, "seconds": {}}),
+                         json.dumps({"schema": 1, "seconds": []}),
+                         json.dumps({"schema": 1, "seconds": {"a": "long"}}),
+                         json.dumps({"schema": 1, "seconds": {"a": -1}}),
+                         json.dumps({"schema": 1, "seconds": {"a": True}})):
+                path.write_text(text)
+                with self.subTest(text=text), self.assertRaisesRegex(ValueError, "malformed"):
+                    runner.durations(path)
+
+    def order_entries(self, log, outcomes):
+        # Each suite appends its id to LOG, outside its workspace, so one worker's
+        # execution order is the order suites were submitted in.
+        return [suite(name, "from pathlib import Path; "
+                      "open(" + repr(str(log)) + ", \"a\").write(\"" + name + "\\n\"); "
+                      "raise SystemExit(" + str(code) + ")")
+                for name, code in outcomes]
+
+    def test_runner_submits_longest_first_and_reports_registry_order(self):
+        outcomes = [("short", 0), ("long", 1), ("new", 0), ("middle", 0), ("tie", 0)]
+        recorded = {"short": 1, "long": 300, "middle": 20, "tie": 1}
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "order.log"
+            entries = self.order_entries(log, outcomes)
+            result, report = self.run_fixture(entries, "--jobs", "1", durations=recorded)
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertEqual(log.read_text().split(), ["new", "long", "middle", "short", "tie"])
+            self.assertEqual([row["id"] for row in report["results"]],
+                             [name for name, _ in outcomes])
+            self.assertEqual(report["selected"], [name for name, _ in outcomes])
+            log.unlink()
+            result, report = self.run_fixture(entries, "--jobs", "1",
+                                              "--durations", str(Path(directory) / "missing"))
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertEqual(log.read_text().split(), [name for name, _ in outcomes])
+
+    def test_schedule_does_not_change_outcomes(self):
+        outcomes = [("one", 0), ("two", 3), ("three", 0), ("four", 0)]
+        recorded = {"one": 1, "two": 9, "four": 4}
+        statuses = []
+        with tempfile.TemporaryDirectory() as directory:
+            entries = self.order_entries(Path(directory) / "order.log", outcomes)
+            for jobs in ("1", "2"):
+                for durations in (recorded, None):
+                    result, report = self.run_fixture(entries, "--jobs", jobs,
+                                                      durations=durations)
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    statuses.append([(row["id"], row["status"], row["exit_code"])
+                                     for row in report["results"]])
+        self.assertEqual(statuses[0], [("one", "passed", 0), ("two", "failed", 3),
+                                       ("three", "passed", 0), ("four", "passed", 0)])
+        self.assertTrue(all(row == statuses[0] for row in statuses))
+
+    def test_malformed_durations_file_is_an_error(self):
+        result, report = self.run_fixture([suite("one", "pass")], durations="{\"schema\": 1")
+        self.assertEqual(result.returncode, 2)
+        self.assertIsNone(report)
+        self.assertIn("malformed durations file", result.stderr)
 
     def test_cancel_terminates_children_and_retains_report(self):
         with tempfile.TemporaryDirectory() as directory:
