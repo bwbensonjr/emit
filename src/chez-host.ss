@@ -16,3 +16,9 @@
 (define (make-hash-table) (make-hashtable equal-hash equal?))
 (define (hash-table-ref/default table key default) (hashtable-ref table key default))
 (define (hash-table-set! table key value) (hashtable-set! table key value))
+;; The simplify pass's occurrence summaries (change: ci-time-and-large-body-compile, D4).
+(define (hash-table-delete! table key) (hashtable-delete! table key))
+(define (hash-table-size table) (hashtable-size table))
+(define (hash-table->alist table)
+  (let-values ([(keys values) (hashtable-entries table)])
+    (map cons (vector->list keys) (vector->list values))))

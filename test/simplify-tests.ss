@@ -243,5 +243,31 @@
     (list once (simplify once)))
   '((const 144) (const 144)))
 
+;; ---- occurrence summaries (change: ci-time-and-large-body-compile, D4) ----
+;; The pass reads use counts from summaries built bottom-up instead of walking each
+;; binding's scope.  These cases pin the decisions that bookkeeping must keep: each
+;; expected value is what the walking implementation produced.
+
+(printf "\noccurrence summaries\n")
+
+(check "an inner binder hides the outer name: only the visible call counts"
+  (simplify '(letrec ([f.0 (lambda (a.1) (primcall %+ a.1 (const 1)))])
+               (seq (call f.0 (const 2))
+                    (let ([g.2 (lambda (f.0) (call f.0 (const 3)))]) (call g.2 h)))))
+  '(seq (const 3) (let ([f.0 h]) (call f.0 (const 3)))))
+
+(check "inlining that makes a sibling call itself keeps that sibling"
+  (simplify '(letrec ([f.0 (lambda () (call g.1))] [g.1 (lambda () (call f.0))]) (call g.1)))
+  '(letrec ([g.1 (lambda () (call g.1))]) (call g.1)))
+
+(check "dropping a dead binding releases the uses inside it"
+  (simplify '(letrec ([a.0 (lambda () (call b.1))] [b.1 (lambda () (const 1))]) (const 7)))
+  '(const 7))
+
+(check "a chain of top-level lets propagates and drops without disturbing effects"
+  (simplify '(let ([t.0 (primcall %form-location (const "x") (const 1))])
+               (let ([t.1 (const 1)]) (let ([t.2 (const 2)]) (primcall %+ t.2 (const 3))))))
+  '(let ([t.0 (primcall %form-location (const "x") (const 1))]) (const 5)))
+
 (printf "\n~a passed, ~a failed\n" pass fail)
 (exit (if (> fail 0) 1 0))

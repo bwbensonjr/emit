@@ -726,20 +726,16 @@
 (define (seq-forms pre value) ; non-final exprs + final -> one form
   (if (null? pre) value `(begin ,@pre ,value)))
 
-;; how many of `binds` define `x`
-(define (name-count x binds)
-  (let loop ([bs binds] [n 0])
-    (cond
-      [(null? bs) n]
-      [(eq? (caar bs) x) (loop (cdr bs) (+ n 1))]
-      [else (loop (cdr bs) n)])))
-
+;; Does a name occur as the binder of more than one of `binds`?  One pass with a set:
+;; counting each binder's occurrences across the whole group was quadratic in the number
+;; of top-level definitions (issue #255; change: ci-time-and-large-body-compile).
 (define (duplicate-name? binds)
-  (let loop ([bs binds])
-    (cond
-      [(null? bs) #f]
-      [(> (name-count (caar bs) binds) 1) #t]
-      [else (loop (cdr bs))])))
+  (let ([seen (make-eq-hash-table)])
+    (let loop ([bs binds])
+      (cond
+        [(null? bs) #f]
+        [(hash-table-ref/default seen (caar bs) #f) #t]
+        [else (hash-table-set! seen (caar bs) #t) (loop (cdr bs))]))))
 
 ;; Top-level defines -> one binding form with letrec* semantics.
 ;;
@@ -791,35 +787,50 @@
 
 ;; Generated effect bindings must not capture a source spelling, even when the
 ;; program deliberately uses a name from the deterministic fresh-name sequence.
-(define (toplevel-name-used? name datum)
-  (cond
-    [(symbol? datum) (eq? name datum)]
-    ;; Quoted data has no lexical references and may contain cyclic pairs.
-    [(and (pair? datum) (eq? (car datum) 'quote)) #f]
-    [(pair? datum) (or (toplevel-name-used? name (car datum))
-                       (toplevel-name-used? name (cdr datum)))]
-    [else #f]))
+;; `toplevel-names-used` collects every symbol of the program once, as an eq set;
+;; `fresh-toplevel-effect` draws fresh names until one is not in it.  Testing each
+;; candidate by walking the whole program again made `collect-toplevel` quadratic in
+;; the number of top-level forms (issue #255; change: ci-time-and-large-body-compile).
+;; The set holds exactly the symbols that walk would find, so the names are unchanged.
+(define (toplevel-names-used forms)
+  (let ([used (make-eq-hash-table)])
+    (let walk ([datum forms])
+      (cond
+        [(symbol? datum) (hash-table-set! used datum #t)]
+        ;; Quoted data has no lexical references and may contain cyclic pairs.
+        [(and (pair? datum) (eq? (car datum) 'quote)) #f]
+        [(pair? datum) (walk (car datum)) (walk (cdr datum))]
+        [else #f]))
+    used))
 
-(define (fresh-toplevel-effect forms)
+(define (fresh-toplevel-effect used)
   (let loop ([name (fresh-name 'toplevel-effect)])
-    (if (toplevel-name-used? name forms) (loop (fresh-name 'toplevel-effect)) name)))
+    (if (hash-table-ref/default used name #f)
+        (loop (fresh-name 'toplevel-effect))
+        name)))
 
 (define (collect-toplevel forms)
   (when (null? forms) (error 'collect-toplevel "empty program: no top-level forms"))
-  (let loop ([fs forms] [binds '()])
+  (let loop ([fs forms] [binds '()] [used #f])
     (cond
       ;; R7RS 5.1: a program may end in a definition.  With no final expression the
       ;; program's value is the unspecified value, which the final-value printer
       ;; prints as nothing (change: r7rs-small-alignment, design D2).
       [(null? fs) (build-program (reverse binds) '() '(if #f #f))]
-      [(define-form? (car fs)) (loop (cdr fs) (cons (normalize-define (car fs)) binds))]
+      [(define-form? (car fs))
+        (loop (cdr fs) (cons (normalize-define (car fs)) binds) used)]
       [(record-type-form? (car fs))
-        (loop (cdr fs) (append (reverse (record-type-bindings (car fs))) binds))]
+        (loop (cdr fs) (append (reverse (record-type-bindings (car fs))) binds) used)]
       [(null? (cdr fs)) ; final form = the program's value
         (build-program (reverse binds) '() (car fs))]
       [else ; a non-final top-level expression
         ;; Binding initializers lower in order, including the duplicate-name path.
-        (loop (cdr fs) (cons (list (fresh-toplevel-effect forms) (car fs)) binds))])))
+        ;; The symbol set is built at the first one, so a program without one never
+        ;; walks its forms.
+        (let ([used (or used (toplevel-names-used forms))])
+          (loop (cdr fs)
+                (cons (list (fresh-toplevel-effect used) (car fs)) binds)
+                used))])))
 
 ;; ---- REPL top-level model: persistent global definitions -----------------
 ;; Batch `collect-toplevel` folds a whole program into one letrec.  The REPL

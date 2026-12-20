@@ -475,5 +475,36 @@
          (expand-with '() '(lambda () (define x 1 2) x)))
        "malformed (define x e)")
 
+;; A long lookup indexes its binding list, and later lists that share it as a tail extend
+;; that index (#255; change: ci-time-and-large-body-compile).  Every answer must be the row
+;; a walk of the list returns: the first one with the identifier's key.
+(define (lookup-row name tag) (list name 'runtime 'test tag))
+(define (lookup-rows prefix n)
+  (let loop ([i (- n 1)] [acc '()])
+    (if (< i 0)
+        acc
+        (loop (- i 1)
+              (cons (lookup-row (string->symbol (string-append prefix (number->string i))) i)
+                    acc)))))
+(define (lookup-tag name bindings)
+  (let ([row (syntax-lookup name bindings)]) (and row (cadddr row))))
+(define lookup-base
+  (append (lookup-rows "x" 35)
+          (list (lookup-row 'dup 'first))
+          (lookup-rows "y" 2)
+          (list (lookup-row 'dup 'second))
+          (lookup-rows "z" 4)))
+(check "a long lookup returns the first row with the key" (lookup-tag 'dup lookup-base) 'first)
+(check "an indexed list returns the first row again" (lookup-tag 'dup lookup-base) 'first)
+(check "an indexed list leaves an absent name unbound" (lookup-tag 'nope lookup-base) #f)
+(define lookup-short (cons (lookup-row 'dup 'front) lookup-base))
+(check "a row in front of an indexed tail shadows it" (lookup-tag 'dup lookup-short) 'front)
+(define lookup-long
+  (append (lookup-rows "w" 34) (list (lookup-row 'dup 'extended)) (lookup-rows "v" 3) lookup-base))
+(check "an extended index returns the walked row" (lookup-tag 'dup lookup-long) 'extended)
+(check "an extended index still answers for its tail's rows" (lookup-tag 'x5 lookup-long) 5)
+(check "the extended list's own rows are indexed" (lookup-tag 'v1 lookup-long) 1)
+(check "the list whose index moved still answers as a walk" (lookup-tag 'dup lookup-base) 'first)
+
 (printf "\n  ~a passed, ~a failed\n" pass fail)
 (exit (if (= fail 0) 0 1))
