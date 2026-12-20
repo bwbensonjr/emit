@@ -2797,7 +2797,7 @@
            [core (inline-primitives
                    (if (null? import-env-alist)
                        core0
-                       (resolve-globals core0 (vector import-env-alist 0))))]
+                       (resolve-globals core0 (make-repl-env-from import-env-alist))))]
            [a (recognize-let core)]
            [b (convert-assignments a)]
            [s (simplify b)]

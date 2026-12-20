@@ -1,0 +1,76 @@
+;; A REPL session exercising what the session index caches (design D8): definitions,
+;; redefinition with a captured caller, macros that shadow and are shadowed, a macro that
+;; introduces private definitions (generated %binding targets the reserved set must keep
+;; distinct across forms), records, a group with a forward reference, failed forms, and an
+;; import that replaces the session's views.
+(define x 1)
+(define (f n) (+ n x))
+(f 1)
+(define (call-f) (f 10))
+(define (f n) (* n 100))
+(list (f 2) (call-f))
+(define x 2)
+(f x)
+(define-syntax swap!
+  (syntax-rules () ((_ a b) (let ((tmp a)) (set! a b) (set! b tmp)))))
+(define p 1)
+(define q 2)
+(swap! p q)
+(list p q)
+(define-syntax twice (syntax-rules () ((_ e) (begin e e))))
+(define twice 7)
+twice
+(define shadowed 5)
+(define-syntax shadowed (syntax-rules () ((_) 'macro)))
+(shadowed)
+(define-syntax def-pair
+  (syntax-rules ()
+    ((_ a b) (begin (define tmp 40) (define a tmp) (define b (+ tmp 2))))))
+(def-pair a1 b1)
+(def-pair a2 b2)
+(list a1 b1 a2 b2)
+(define-syntax uses-f (syntax-rules () ((_ v) (f v))))
+(uses-f 3)
+(define-record-type point (make-point px py) point? (px point-px) (py point-py set-point-py!))
+(define pt (make-point 3 4))
+(set-point-py! pt 9)
+(list (point-px pt) (point-py pt) (point? pt))
+(begin
+  (define early (late 1))
+  (define (late v) (+ v 1)))
+early
+(begin (define (h) 1) (undefined-thing))
+(h)
+(define (k) (also-undefined))
+(define y (let loop ((i 0) (acc '())) (if (= i 5) (reverse acc) (loop (+ i 1) (cons i acc)))))
+y
+(define (variadic a . rest) (cons a rest))
+(variadic 1 2 3)
+(define v '#(1 2 3))
+(vector-ref v 2)
+(define s "text")
+(string-length s)
+`(1 ,(+ 1 1) ,@(list 3 4))
+(let-values (((a b) (values 1 2))) (+ a b))
+(define g10 'old)
+(define (call-g10) g10)
+(define g10 'new)
+(list g10 (call-g10))
+;; A second redefinition reuses the first one's target key, %binding.0.g10.
+(define g10 'newest)
+(define (call-g10-again) g10)
+(list g10 (call-g10) (call-g10-again))
+(define (f n) (* n 1000))
+(define (f n) (* n 10000))
+(f 1)
+(import (only (scheme base) car cdr cons list + define))
+(car (list 1 2))
+(f 1)
+;; A group that defines one name twice enters its key twice in one front.
+(begin (define dup 1) (define dup 2))
+(begin (define (dup2) 1) (define x2 (dup2)) (define (dup2) 2))
+(list dup x2 (dup2))
+;; Assigning an existing global introduces no slot (issue #5): the prior-slot test.
+(define assigned 0)
+(set! assigned 7)
+(begin (set! assigned (+ assigned 1)) assigned)

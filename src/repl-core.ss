@@ -95,22 +95,33 @@
     (set! *repl-macro-env* (cons entry *repl-macro-env*)))
   (set! *repl-known* (cons (cadr form) *repl-known*)))
 
-;; Membership tables over session lists, built where a loop would otherwise search a list
-;; once per element of another (issue #270).  The lists stay the session state; these are
-;; rebuilt from them each time and never stored.
+;; A membership table over a list, built once for one operation (an import's install).
 (define (repl-eq-set lst)
   (let ([t (make-eq-hash-table)])
     (for-each (lambda (x) (hash-table-set! t x #t)) lst)
     t))
 
-;; Map each key of an environment association list to its first entry, the pair `assq` finds.
-(define (repl-env-first-table alist)
-  (let ([t (make-eq-hash-table)])
-    (for-each
-      (lambda (p)
-        (unless (hash-table-ref/default t (car p) #f) (hash-table-set! t (car p) p)))
-      alist)
-    t))
+;; The session index: a membership index for each session list a form searches (issue #270;
+;; change: repl-incremental-session-index, design D2).  The lists stay the session state,
+;; and `compile-one-form`'s snapshot restores them as before; each index notices a restored
+;; list and rebuilds itself from it.  The environment's own first-entry index is in
+;; `*repl-env*` (`repl-env-first`).  The record rides the state vector, so a form extends
+;; the tables the previous form left instead of building them again.
+(define (make-repl-index)
+  (vector (make-list-index 'member)
+          (make-list-index 'member)
+          (make-list-index 'member)
+          (make-list-index 'member)
+          (make-repl-scope-state)
+          (make-list-index 'cdr)))
+;; Built once `make-repl-scope-state` is defined, below.
+(define *repl-index* #f)
+(define (repl-source-set)
+  (list-index-table (vector-ref *repl-index* 0) *repl-source-names*))
+(define (repl-own-set) (list-index-table (vector-ref *repl-index* 1) *repl-own-names*))
+(define (repl-owned-set)
+  (list-index-table (vector-ref *repl-index* 2) *repl-owned-globals*))
+(define (repl-known-set) (list-index-table (vector-ref *repl-index* 3) *repl-known*))
 
 ;; Register the names a definition form binds: known identifiers for hygiene, and -- since
 ;; a binding shadows a keyword (change: binding-aware-expander, issue #103) -- a keyword of
@@ -119,12 +130,16 @@
 ;; over their whole form list; a session's forms arrive one at a time, so it is applied
 ;; per form here.  Both are session state, restored with the rest of the snapshot when a
 ;; form's compile fails.
+;;
+;; Own names and known names are sets, so a name already present is not consed again: a
+;; redefinition leaves both lists as they were (issue #270, design D3).
 (define (repl-note-defines! names)
   (for-each
     (lambda (n)
-      (unless (memq n *repl-own-names*)
-        (set! *repl-own-names* (cons n *repl-own-names*)))
-      (set! *repl-known* (cons n *repl-known*))
+      (set! *repl-own-names*
+        (list-index-cons-new *repl-own-names* (list n) (vector-ref *repl-index* 1)))
+      (set! *repl-known*
+        (list-index-cons-new *repl-known* (list n) (vector-ref *repl-index* 3)))
       (set! *repl-own-macros* (prune-shadowed-macros *repl-own-macros* (list n)))
       (set! *repl-macro-env* (prune-shadowed-macros *repl-macro-env* (list n))))
     names))
@@ -283,7 +298,7 @@
 
 (define (repl-source-splicing-form form)
   (and (pair? form)
-       (let ([binding (assq (car form) (repl-session-bindings))])
+       (let ([binding (repl-binding-lookup (repl-session-bindings) (car form))])
          (and binding
               (eq? (cadr binding) 'core)
               (let ([canonical (cons (cadddr binding) (cdr form))])
@@ -294,43 +309,68 @@
 ;; path as its ordinary spelling, and generated definition groups persist.
 (define (repl-compile-source-form form)
   (let* ([old-macros *repl-macro-env*]
+         [old-env (vector-ref *repl-env* 0)]
          ;; What every source name means BEFORE this form: the expansion resolves
          ;; against it, and a group's redefinitions carry their values from it.
          [old-bindings (repl-session-bindings)]
+         ;; The session's prepared scope (issue #270; change:
+         ;; repl-incremental-session-index, design D5).
+         [scope (repl-expansion-scope)]
          [expanded (frontend-expand-forms (list form)
                                           old-macros
                                           *repl-known*
                                           old-bindings
-                                          (list 'repl *repl-syntax-n*))]
+                                          (list 'repl *repl-syntax-n*)
+                                          scope)]
          [forms (car expanded)]
          [macros (cadr expanded)])
+    (repl-scope-after-expansion! scope)
     ;; Only binders originating in source are visible to later source forms.
     ;; Introduced globals and transformers remain in the protected registry.
+    ;;
+    ;; Source names and known names are sets that grow at the front, and the four filters
+    ;; below run only when the form defined a macro: a form that changes nothing leaves
+    ;; each session list the same object, so the session index extends rather than
+    ;; rebuilds (issue #270; change: repl-incremental-session-index, design D3).
     (set! *repl-source-names*
-      (union *repl-source-names* (frontend-source-targets expanded)))
+      (list-index-cons-new *repl-source-names*
+                           (frontend-source-targets expanded)
+                           (vector-ref *repl-index* 0)))
     (repl-merge-source-aliases! (frontend-source-aliases expanded))
     (set! *repl-syntax-n* (+ *repl-syntax-n* 1))
-    (set! *repl-macro-env*
-      (append macros (filter (lambda (m) (not (assq (car m) macros))) old-macros)))
-    (set! *repl-own-macros*
-      (append macros
-              (filter (lambda (m) (not (assq (car m) macros))) *repl-own-macros*)))
-    (set! *repl-own-names* (filter (lambda (n) (not (assq n macros))) *repl-own-names*))
-    (vector-set! *repl-env*
-                 0
-                 (filter (lambda (p) (not (assq (car p) macros)))
-                         (vector-ref *repl-env* 0)))
-    (set! *repl-known* (union *repl-known* (map car macros)))
+    (when (pair? macros)
+      (set! *repl-macro-env*
+        (append macros (filter (lambda (m) (not (assq (car m) macros))) old-macros)))
+      (set! *repl-own-macros*
+        (append macros
+                (filter (lambda (m) (not (assq (car m) macros))) *repl-own-macros*)))
+      (set! *repl-own-names*
+        (filter (lambda (n) (not (assq n macros))) *repl-own-names*))
+      (vector-set! *repl-env*
+                   0
+                   (filter (lambda (p) (not (assq (car p) macros)))
+                           (vector-ref *repl-env* 0)))
+      (set! *repl-known*
+        (list-index-cons-new *repl-known*
+                             (map car macros)
+                             (vector-ref *repl-index* 3))))
     (if
       (null? forms)
-      (cons (quote syntax) (if (pair? form) (render-datum (cadr form)) ""))
+      (begin
+        (repl-scope-sync!)
+        (cons (quote syntax) (if (pair? form) (render-datum (cadr form)) "")))
       (let* ([dn (and (null? (cdr forms)) (define-name (car forms)))]
              [d (dump-tagged
                   (make-dumper #f)
                   (if dn
                       (string-append "define " (symbol->string dn))
                       (string-append "form " (number->string (+ *repl-n* 1)))))]
-             [prior (map cdr (vector-ref *repl-env* 0))]
+             ;; The slots the session has emitted before this form: the values of its
+             ;; environment now, before the form registers any (design D6).  Asked once,
+             ;; so the table stays as it is until `emit-repl-module` has used it.
+             [prior (let ([slots (list-index-table (vector-ref *repl-index* 5)
+                                                   (vector-ref *repl-env* 0))])
+                      (lambda (sym) (hash-table-ref/default slots sym #f)))]
              [group? (pair? (cdr forms))]
              ;; Read BEFORE the group registers its generations (design D4).
              [carries (if group?
@@ -338,7 +378,9 @@
                                               old-bindings
                                               (frontend-source-aliases expanded)
                                               forms)
-                          (quote ()))])
+                          (quote ()))]
+             ;; The names this form's definitions bind, gathered as they are noted.
+             [defined (quote ())])
         ;; A loaded run of definitions carries one `%form-location` marker per source
         ;; form, but `lower` sees the whole group at once, after the last marker.  So
         ;; record each top-level procedure's own line, keyed by name, exactly as a batch
@@ -347,10 +389,12 @@
         (set-toplevel-locations! (if group? (toplevel-form-locations forms) (quote ())))
         (for-each
           (lambda (f)
-            (repl-note-defines! (cond
-                                  [(define-name f) => list]
-                                  [(record-type-form? f) (record-type-binding-names f)]
-                                  [else (quote ())]))
+            (let ([names (cond
+                           [(define-name f) => list]
+                           [(record-type-form? f) (record-type-binding-names f)]
+                           [else (quote ())])])
+              (set! defined (append names defined))
+              (repl-note-defines! names))
             (when (and group? (define-form? f)) (repl-register-define! *repl-env* f)))
           forms)
         (let* ([ils
@@ -369,31 +413,39 @@
                          (car es)
                          (list 'seq (car es) (loop (cdr es)))))])
           ;; Keep prior generations addressable by definition-site references
-          ;; captured in transformers even after the public name is redefined.
-          ;; One pass over the session's names, so the membership tests are tables built
-          ;; once per form: lists searched inside it made each form cost O(names x
-          ;; globals) (issue #270).  `first` maps each environment key to its first --
-          ;; current -- entry, as `assq` finds it; an entry consed on the front is new.
-          (let ([owned (repl-eq-set *repl-owned-globals*)]
-                [first (repl-env-first-table (vector-ref *repl-env* 0))])
+          ;; captured in transformers even after the public name is redefined: each own
+          ;; name's current generation is an owned global, and an environment key of its
+          ;; own.  Every earlier form left that true for the names it saw, and only a name
+          ;; this form defined, or one whose environment entry it added, can have changed;
+          ;; so those are the names visited.  When the macro filters above replaced the
+          ;; environment, every own name is (issue #270; change:
+          ;; repl-incremental-session-index, design D3).  The two tables are the session
+          ;; index's, asked again after each cons so they cover it.
+          (let ([front (list-index-front (vector-ref *repl-env* 0) old-env)])
             (for-each
               (lambda (n)
-                (let* ([p (hash-table-ref/default first n #f)] [sym (and p (cdr p))])
-                  (unless (hash-table-ref/default owned sym #f)
-                    (hash-table-set! owned sym #t)
+                (let* ([p (hash-table-ref/default (repl-env-first *repl-env*) n #f)]
+                       [sym (and p (cdr p))])
+                  (unless (hash-table-ref/default (repl-owned-set) sym #f)
                     (set! *repl-owned-globals* (cons sym *repl-owned-globals*)))
-                  (unless (hash-table-ref/default first sym #f)
-                    (let ([entry (cons sym sym)])
-                      (hash-table-set! first sym entry)
-                      (vector-set! *repl-env*
-                                   0
-                                   (cons entry (vector-ref *repl-env* 0)))))))
-              *repl-own-names*))
-          (repl-finalize-transformer-globals! (list 'repl (- *repl-syntax-n* 1)))
+                  (unless (hash-table-ref/default (repl-env-first *repl-env*) sym #f)
+                    (vector-set! *repl-env*
+                                 0
+                                 (cons (cons sym sym) (vector-ref *repl-env* 0))))))
+              (if front
+                  (filter (lambda (n) (hash-table-ref/default (repl-own-set) n #f))
+                          (append defined (map car front)))
+                  *repl-own-names*)))
+          ;; Only a macro this form defined can hold a context row naming this form's
+          ;; unit, so with none there is nothing to finalize (design D3).
+          (when (pair? macros)
+            (repl-finalize-transformer-globals! (list 'repl (- *repl-syntax-n* 1))))
           (d "expand" forms)
           (d "parse+rename" il)
           (set-import-calls! *repl-calls*)
           (let* ([lc (repl-lcode il d)] [m (emit-repl-module lc (+ *repl-n* 1) prior)])
+            ;; Derive this form's rows now, so the form that added them pays for them.
+            (repl-scope-sync!)
             (set! *repl-n* (+ *repl-n* 1))
             (cons (quote ok) (cons (car m) (cadr m)))))))))
 
@@ -422,7 +474,7 @@
         [(eq? (cdar as) target) (caar as)]
         [else (loop (cdr as))])))
   (define (prior-value target)
-    (let ([b (assq (source-name-of target) bindings)])
+    (let ([b (repl-binding-lookup bindings (source-name-of target))])
       (cond
         [(not b) #f]
         [(eq? (cadr b) (quote runtime)) (list (quote global-ref) (cadddr b))]
@@ -475,16 +527,25 @@
             (append (list (car row) 'runtime (list 'session target) target)
                     (cdr (cdddr row))))
           row)))
+  ;; An entry none of whose rows changes stays the same object, so the session scope's
+  ;; comparison of the macro environment finds only the entries that did (issue #270;
+  ;; change: repl-incremental-session-index, design D3).
   (set! *repl-own-macros*
-    (map (lambda (m)
-           (if (contextual-transformer? m)
-               (make-contextual-transformer (car m)
-                                            (transformer-origin m)
-                                            (transformer-literals m)
-                                            (transformer-rules m)
-                                            (map resolve-row (transformer-context m)))
-               m))
-         *repl-own-macros*))
+    (map
+      (lambda (m)
+        (if
+          (contextual-transformer? m)
+          (let* ([context (transformer-context m)] [resolved (map resolve-row context)])
+            (if (let same? ([a context] [b resolved])
+                  (or (null? a) (and (eq? (car a) (car b)) (same? (cdr a) (cdr b)))))
+                m
+                (make-contextual-transformer (car m)
+                                             (transformer-origin m)
+                                             (transformer-literals m)
+                                             (transformer-rules m)
+                                             resolved)))
+          m))
+      *repl-own-macros*))
   (set! *repl-macro-env*
     (map (lambda (m) (or (assq (car m) *repl-own-macros*) m)) *repl-macro-env*)))
 
@@ -564,6 +625,7 @@
 (define (init-session prelude-src)
   (reset-counter!) ; monotonic gensym for @code_N labels
   (set! *repl-env* (make-repl-env))
+  (set! *repl-index* (make-repl-index))
   (set! *repl-macro-env* (quote ()))
   ;; include the intrinsic integrable prims (cons, +, car, …) so a macro template
   ;; that mentions one is treated as a known binding and not hygiene-renamed --
@@ -647,45 +709,211 @@
           (loop (cdr remaining)
                 (overlay-import-tables (map-lr resolve (car remaining)) views))))))
 
+;; A form's aliases go in front.  An older alias of the same name stays in the list,
+;; shadowed: the bindings derived from it keep the newest alias's rows in front and mark the
+;; older ones superseded, so a redefinition costs what the form adds rather than a copy of
+;; every alias (issue #270; change: repl-incremental-session-index, design D4).
 (define (repl-merge-source-aliases! aliases)
-  (set! *repl-source-aliases*
-    (append aliases
-            (filter (lambda (old) (not (assq (car old) aliases)))
-                    *repl-source-aliases*))))
+  (set! *repl-source-aliases* (append aliases *repl-source-aliases*)))
+
+;; The rows one source alias contributes to the session's bindings: a macro row when its
+;; target is a session macro, a runtime row when it is a session definition.
+(define (repl-alias-rows alias)
+  (let ([target (cdr alias)])
+    (if (not (hash-table-ref/default (repl-source-set) target #f))
+        (quote ())
+        (append
+          (let ([m (assq target *repl-own-macros*)])
+            (if m (list (list (car alias) 'macro (transformer-origin m) m)) (quote ())))
+          (if (hash-table-ref/default (repl-own-set) target #f)
+              (let* ([p (hash-table-ref/default (repl-env-first *repl-env*) target #f)]
+                     [sym (and p (cdr p))])
+                (list (list (car alias) 'runtime (list 'session sym) sym)))
+              (quote ()))))))
+
+;; The rows every session sees after its own: imports, the compiler's builtins when no
+;; implicit base is imported, and `%form-location`, the marker `load` puts before each form
+;; it reads (change: add-static-error-context, design D5); calling it only sets which
+;; top-level form the next report names.
+(define (repl-binding-tail)
+  (append (import-tables->bindings *repl-import-views*)
+          (if *repl-implicit-base?* (quote ()) (compiler-builtin-bindings))
+          (list (list (quote %form-location)
+                      (quote primitive)
+                      (list (quote builtin) (quote primitive) (quote %form-location))
+                      (quote %form-location)))))
+
+;; --- the session scope (issue #270; change: repl-incremental-session-index, D4 and D5) ---
+;; What the expander needs from the session on every form, kept up to date by what each
+;; form adds rather than derived again:
+;;   - the bindings: each alias's rows, newest alias first, in front of the tail;
+;;   - the reserved base: a count per symbol of its occurrences in the rows the bindings
+;;     answer with (each newest alias's rows and the tail), the known names, and the macro
+;;     environment, so a symbol is reserved exactly when `reserve-data!` over those would
+;;     reserve it;
+;;   - the expander's environment, the bindings followed by the macro rows, with its index.
+;; It is derived from the session lists and checks them by identity: when the aliases and
+;; known names only grew at the front, and the imports are the same, it adds what is new;
+;; otherwise -- after an import, or a failed form's restore -- it is built again.
+;;
+;; Slots: 0 aliases covered, 1 import views covered, 2 implicit base covered, 3 tail,
+;; 4 bindings, 5 key -> its newest alias's rows, 6 superseded rows, 7 reserved base,
+;; 8 known names covered, 9 macro environment covered, 10 environment entry (ENV . INDEX)
+;; or #f, 11 the macro entries whose rows end ENV, 12 first-row index of the bindings,
+;; 13 the list the environment entry must hold.  An expansion can extend the entry's index
+;; with a form's own rows (`syntax-lookup-index!`, for a body of many definitions); the
+;; entry then holds another list, and is dropped, whether that expansion returned or raised.
+(define (make-repl-scope-state)
+  (vector #f
+          #f
+          #f
+          (quote ())
+          (quote ())
+          #f
+          #f
+          #f
+          #f
+          #f
+          #f
+          (quote ())
+          (make-list-index 'first)
+          #f))
+(set! *repl-index* (make-repl-index))
+
+;; Add DELTA to the count of every symbol DATUM holds, each symbol once per datum.
+(define (repl-base-adjust! base datum delta)
+  (let ([seen (make-eq-hash-table)])
+    (let walk ([x datum])
+      (cond
+        [(symbol? x)
+          (unless (hash-table-ref/default seen x #f)
+            (hash-table-set! seen x #t)
+            (hash-table-set! base x (+ (hash-table-ref/default base x 0) delta)))]
+        [(or (pair? x) (vector? x)) (unless (hash-table-ref/default seen x #f)
+                                      (hash-table-set! seen x #t)
+                                      (if (pair? x)
+                                          (begin (walk (car x)) (walk (cdr x)))
+                                          (let loop ([i 0])
+                                            (unless (= i (vector-length x))
+                                              (walk (vector-ref x i))
+                                              (loop (+ i 1))))))]
+        [else #f]))))
+
+;; Put ALIAS's rows in front of the bindings (and of the environment, when there is one),
+;; superseding the rows of the alias it replaces.
+(define (repl-scope-add-alias! st alias)
+  (let* ([base (vector-ref st 7)]
+         [current (vector-ref st 5)]
+         [old (hash-table-ref/default current (car alias) (quote ()))]
+         [rows (repl-alias-rows alias)]
+         [entry (vector-ref st 10)])
+    (for-each (lambda (row)
+                (hash-table-set! (vector-ref st 6) row #t)
+                (repl-base-adjust! base row -1))
+              old)
+    (hash-table-set! current (car alias) rows)
+    ;; Oldest first, so the macro row ends up in front of the runtime row, as before.
+    (for-each (lambda (row)
+                (repl-base-adjust! base row 1)
+                (vector-set! st 4 (cons row (vector-ref st 4)))
+                (when entry
+                  (set-car! entry (cons row (car entry)))
+                  (vector-set! st 13 (car entry))
+                  (hash-table-set! (cdr entry) (syntax-binding-key row) row)))
+              (reverse rows))))
+
+(define (repl-scope-rebuild! st)
+  (let ([base (make-eq-hash-table)] [tail (repl-binding-tail)])
+    (vector-set! st 3 tail)
+    (vector-set! st 4 tail)
+    (vector-set! st 5 (make-eq-hash-table))
+    (vector-set! st 6 (make-eq-hash-table))
+    (vector-set! st 7 base)
+    (vector-set! st 10 #f)
+    (for-each (lambda (row) (repl-base-adjust! base row 1)) tail)
+    (for-each (lambda (alias) (repl-scope-add-alias! st alias))
+              (reverse *repl-source-aliases*))
+    (for-each (lambda (n) (repl-base-adjust! base n 1)) *repl-known*)
+    (for-each (lambda (m) (repl-base-adjust! base m 1)) *repl-macro-env*)
+    (vector-set! st 0 *repl-source-aliases*)
+    (vector-set! st 1 *repl-import-views*)
+    (vector-set! st 2 *repl-implicit-base?*)
+    (vector-set! st 8 *repl-known*)
+    (vector-set! st 9 *repl-macro-env*)))
+
+;; Bring the scope up to date with the session lists.
+(define (repl-scope-sync!)
+  (repl-scope-check-entry! (vector-ref *repl-index* 4))
+  (let* ([st (vector-ref *repl-index* 4)]
+         [aliases (and (vector-ref st 7)
+                       (eq? (vector-ref st 1) *repl-import-views*)
+                       (eq? (vector-ref st 2) *repl-implicit-base?*)
+                       (list-index-front *repl-source-aliases* (vector-ref st 0)))]
+         [known (and aliases (list-index-front *repl-known* (vector-ref st 8)))])
+    (if (not known)
+        (begin
+          (when (vector-ref st 7)
+            (set! *list-index-rebuilds* (+ *list-index-rebuilds* 1)))
+          (repl-scope-rebuild! st))
+        (let ([base (vector-ref st 7)])
+          (for-each (lambda (alias) (repl-scope-add-alias! st alias)) aliases)
+          (for-each (lambda (n) (repl-base-adjust! base n 1)) known)
+          ;; The macro environment changes rarely and not only at the front: compare its
+          ;; entries by identity, counting the ones that came and went.
+          (unless (eq? (vector-ref st 9) *repl-macro-env*)
+            (let ([old (repl-eq-set (vector-ref st 9))]
+                  [new (repl-eq-set *repl-macro-env*)])
+              (for-each (lambda (m)
+                          (unless (hash-table-ref/default new m #f)
+                            (repl-base-adjust! base m -1)))
+                        (vector-ref st 9))
+              (for-each (lambda (m)
+                          (unless (hash-table-ref/default old m #f)
+                            (repl-base-adjust! base m 1)))
+                        *repl-macro-env*)))
+          (vector-set! st 0 *repl-source-aliases*)
+          (vector-set! st 8 *repl-known*)
+          (vector-set! st 9 *repl-macro-env*)))
+    st))
 
 ;; Source spellings are public aliases, while storage and transformer registries
 ;; retain actual targets. A new alias never changes a previously captured slot.
-(define (repl-session-bindings)
-  (define source (repl-eq-set *repl-source-names*))
-  (define own (repl-eq-set *repl-own-names*))
-  ;; Each own alias's current symbol, found in a table rather than by `assq` over the
-  ;; whole environment, which made this O(aliases x environment) per form (issue #270).
-  (define first (repl-env-first-table (vector-ref *repl-env* 0)))
-  (append
-    (map (lambda (alias)
-           (let ([m (assq (cdr alias) *repl-own-macros*)])
-             (list (car alias) 'macro (transformer-origin m) m)))
-         (filter (lambda (alias)
-                   (and (hash-table-ref/default source (cdr alias) #f)
-                        (assq (cdr alias) *repl-own-macros*)))
-                 *repl-source-aliases*))
-    (map
-      (lambda (alias)
-        (let* ([p (hash-table-ref/default first (cdr alias) #f)] [sym (and p (cdr p))])
-          (list (car alias) 'runtime (list 'session sym) sym)))
-      (filter (lambda (alias)
-                (and (hash-table-ref/default source (cdr alias) #f)
-                     (hash-table-ref/default own (cdr alias) #f)))
-              *repl-source-aliases*))
-    (import-tables->bindings *repl-import-views*)
-    (if *repl-implicit-base?* (quote ()) (compiler-builtin-bindings))
-    ;; The one raw primitive every session sees: the marker `load` puts before each
-    ;; form it reads (change: add-static-error-context, design D5).  Calling it
-    ;; only sets which top-level form the next report names.
-    (list (list (quote %form-location)
-                (quote primitive)
-                (list (quote builtin) (quote primitive) (quote %form-location))
-                (quote %form-location)))))
+(define (repl-session-bindings) (vector-ref (repl-scope-sync!) 4))
+
+;; `(assq NAME BINDINGS)`, from the scope's index when BINDINGS is the list it covers.
+(define (repl-binding-lookup bindings name)
+  (let ([st (vector-ref *repl-index* 4)])
+    (if (eq? bindings (vector-ref st 4))
+        (hash-table-ref/default (list-index-table (vector-ref st 12) bindings) name #f)
+        (assq name bindings))))
+
+;; The prepared scope for this form's expansion (design D5).
+(define (repl-expansion-scope)
+  (let* ([st (repl-scope-sync!)] [base (vector-ref st 7)] [bindings (vector-ref st 4)])
+    (make-expansion-scope
+      (lambda (x) (> (hash-table-ref/default base x 0) 0))
+      (lambda (x) (hash-table-ref/default (repl-known-set) x #f))
+      (lambda (name)
+        (hash-table-ref/default (list-index-table (vector-ref st 12) bindings) name #f))
+      (lambda (row) (hash-table-ref/default (vector-ref st 6) row #f))
+      (vector-ref st 10)
+      (vector-ref st 11))))
+
+;; Drop an environment entry whose index an expansion extended with a form's own rows.
+(define (repl-scope-check-entry! st)
+  (let ([entry (vector-ref st 10)])
+    (when (and entry (not (eq? (car entry) (vector-ref st 13))))
+      (vector-set! st 10 #f))))
+
+;; After an expansion: keep the environment it built, or give up an index it extended.
+(define (repl-scope-after-expansion! scope)
+  (let ([st (vector-ref *repl-index* 4)] [built (expansion-scope-built scope)])
+    (if built
+        (begin
+          (vector-set! st 10 (cons (car built) (syntax-env-index (car built))))
+          (vector-set! st 11 (cdr built))
+          (vector-set! st 13 (car built)))
+        (repl-scope-check-entry! st))))
 
 (define (repl-install-import-views! specs views)
   (let* ([own (repl-eq-set (append *repl-own-names* *repl-owned-globals*))]
@@ -2006,7 +2234,10 @@
       (set! *repl-syntax-n* (vector-ref s 23))
       (set! *repl-source-names* (vector-ref s 24))
       (set! *repl-source-aliases* (vector-ref s 25))
-      (set! *repl-load-contexts* (vector-ref s 26)))))
+      (set! *repl-load-contexts* (vector-ref s 26))
+      ;; The session index (change: repl-incremental-session-index, design D2), so the
+      ;; next form extends these tables rather than building them again.
+      (set! *repl-index* (vector-ref s 27)))))
 (define (repl-save-state!)
   (repl-state-set! (vector *repl-env*
                            *repl-macro-env*
@@ -2034,7 +2265,8 @@
                            *repl-syntax-n*
                            *repl-source-names*
                            *repl-source-aliases*
-                           *repl-load-contexts*)))
+                           *repl-load-contexts*
+                           *repl-index*)))
 
 ;; --- the dispatched embedded entry (design D2) -------------------------------
 ;; The host sets (repl-mode)/(repl-input) via rt_repl_set, then calls this ccc

@@ -105,5 +105,20 @@ release 0.12.0
 EMIT_VERBOSITY=quiet tools/release-tag.sh plan > "$work/out" 2> "$work/err"
 [ "$(cat "$work/out")" = tag=v0.12.0 ] && [ ! -s "$work/err" ] || { printf 'test: quiet plan was not silent\n' >&2; exit 1; }
 checks=$((checks + 1))
+
+# The newest section of a changelog far larger than a pipe buffer is found every time (issue
+# #280).  The section reader used to exit at the next heading while `git show` was still
+# writing, so `git show` died of SIGPIPE and `pipefail` failed the check at random; with a
+# changelog this large it fails on nearly every run.
+printf '0.13.0\n' > VERSION
+{
+  printf '# Changelog\n\n## 0.13.0\n\nNewest entry.\n'
+  for i in $(seq 12 -1 1); do
+    printf '\n## 0.%s.0\n\n' "$i"
+    for j in $(seq 1 1500); do printf -- '- Older entry %s.%s, long enough to fill the pipe quickly.\n' "$i" "$j"; done
+  done
+} > CHANGELOG.md
+commit "release with a large changelog"
+for _ in $(seq 1 20); do accept "the newest section of a changelog larger than a pipe buffer"; done
 cd "$repo"
 say "test release-tag -> version decisions  [$checks checks, ${SECONDS}s]"

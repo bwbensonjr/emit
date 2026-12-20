@@ -64,6 +64,7 @@ class CoverageTests(unittest.TestCase):
             "r7rs-alignment-units-chez": {"units"},
             "execution-tracing": {"full"},
             "static-error-context-units-chez": {"units"},
+            "repl-session-index-chez": {"units"},
             "runtime-diagnostics": {"full"},
             "hot-path": {"full"},
             "string-port-retention-p22-native": {"full"},
@@ -76,7 +77,7 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(set(by_id["srfi-27-install"]["coverage"]),
                          {"srfi-27-installed", "package-installed-roots"})
         units = {s["id"] for s in suites if "units" in s["profiles"]}
-        self.assertEqual(len(units), 18)
+        self.assertEqual(len(units), 19)
         self.assertEqual(units, {s["id"] for s in suites if s["isolation"] == "readonly"})
         for suite in suites:
             self.assertTrue(suite["coverage"], suite["id"])

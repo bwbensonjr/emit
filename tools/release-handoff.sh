@@ -203,7 +203,7 @@ preflight() {
   changed_inputs=$(git diff --name-only "$merge_base" HEAD | grep -Fx -f <(printf '%s\n' "$inputs") || true)
   changed_inputs+=$(git diff --name-only "$merge_base" HEAD -- bootstrap/ || true)
   dirty=$( { git diff --name-only HEAD; git ls-files --others --exclude-standard; } | grep -Fx -f <(printf '%s\n' "$inputs") || true)
-  dirty+=$(git status --porcelain -- bootstrap/ | head -n1)
+  dirty+=$(git status --porcelain -- bootstrap/ | sed -n 1p)
   if [ -z "$changed_inputs" ] && [ -z "$dirty" ]; then
     stage bootstrap ok "no compiler input changed"
   elif [ -n "$dirty" ]; then
@@ -264,7 +264,9 @@ preflight() {
 # --- pr and status ---------------------------------------------------------------------------
 archived_in_head() {
   local name=$1
-  git ls-tree -d --name-only HEAD openspec/changes/archive/ 2>/dev/null | grep -q -- "-$name\$" \
+  # `grep > /dev/null`, not `grep -q`: an early exit would kill git with SIGPIPE on a large
+  # archive listing, and pipefail would report the archived change missing (issue #280).
+  git ls-tree -d --name-only HEAD openspec/changes/archive/ 2>/dev/null | grep -- "-$name\$" > /dev/null \
     && ! git cat-file -e "HEAD:openspec/changes/$name" 2>/dev/null
 }
 
@@ -419,8 +421,8 @@ follow_once() {
     return 0
   else
     # The peeled commit of an annotated tag, else a lightweight tag's commit.
-    tag_commit=$(git ls-remote "$remote" "refs/tags/$tag^{}" 2>/dev/null | awk '{ print $1 }' | head -n1)
-    [ -n "$tag_commit" ] || tag_commit=$(git ls-remote "$remote" "refs/tags/$tag" 2>/dev/null | awk '{ print $1 }' | head -n1)
+    tag_commit=$(git ls-remote "$remote" "refs/tags/$tag^{}" 2>/dev/null | awk 'NR == 1 { print $1 }')
+    [ -n "$tag_commit" ] || tag_commit=$(git ls-remote "$remote" "refs/tags/$tag" 2>/dev/null | awk 'NR == 1 { print $1 }')
     if [ "$tag_commit" = "$sha" ]; then
       emit tagged ok "$tag at $(git rev-parse --short "$sha")"
     elif [ -n "$tag_commit" ]; then
@@ -496,8 +498,8 @@ follow_channel() {
   case "$name" in
     homebrew)
       # The tap formula names this release's archive (and its digest, when known).
-      if printf '%s\n' "$content" | grep -qF "/emit-$version.tar.gz\"" \
-          && { [ -z "$digest" ] || printf '%s\n' "$content" | grep -qF "\"$digest\""; }; then
+      if grep -qF "/emit-$version.tar.gz\"" <<< "$content" \
+          && { [ -z "$digest" ] || grep -qF "\"$digest\"" <<< "$content"; }; then
         available=1
       fi
       ;;

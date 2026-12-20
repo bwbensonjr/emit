@@ -1835,6 +1835,30 @@
       ]
     },
     {
+      "id": "repl-session-index-chez",
+      "label": "REPL session index consistency",
+      "command": [
+        "chez",
+        "--libdirs",
+        "src",
+        "--script",
+        "test/repl-session-index-tests.ss"
+      ],
+      "profiles": [
+        "units"
+      ],
+      "categories": [
+        "compiler",
+        "runtime"
+      ],
+      "isolation": "readonly",
+      "chez": true,
+      "coverage": [
+        "repl-session-index-chez"
+      ],
+      "legacy": []
+    },
+    {
       "id": "mangle-symbol-naming-chez",
       "label": "mangle (symbol naming)",
       "command": [

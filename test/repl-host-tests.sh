@@ -83,6 +83,40 @@ check trap-isolation "$(printf '25\n!trap: f: arity error: expected 1 argument(s
 (f 9)
 EOF
 
+# A session holding 4,000 definitions (issue #270; change: repl-incremental-session-index,
+# spec interactive-repl, "A form's compile cost does not grow with the session's
+# definitions").  The session's lookup tables are kept between forms now, so this checks
+# what they must still answer: the oldest and newest definitions, a redefinition with a
+# caller compiled before it, and a failed form that defined `h` before failing.  The group
+# is `load`ed, which needs the prelude.
+for i in $(seq 0 3999); do printf '(define (g%d x) (+ x %d))\n' "$i" "$i"; done > "$TMP/large-group.scm"
+{
+  printf '(load "%s")\n' "$TMP/large-group.scm"
+  cat <<'EOF'
+(define (call-g10) (g10 0))
+(g0 1)
+(g3999 1)
+(define (g10 x) 'new)
+(g10 0)
+(call-g10)
+(begin (define (h) 1) (undefined-thing))
+(g3999 1)
+h
+EOF
+} > "$TMP/large-session.scm"
+got="$($HOST < "$TMP/large-session.scm" 2> "$TMP/large-session.err")"
+want="$(printf '1\n4000\nnew\n10\n4000')"
+if [ "$got" = "$want" ] && grep -q 'unbound variable undefined-thing' "$TMP/large-session.err" \
+    && grep -q 'unbound variable h' "$TMP/large-session.err"; then
+  echo "  [OK  ] large-session"; pass=$((pass+1))
+else
+  echo "  [FAIL] large-session"
+  echo "         got:    $(echo "$got" | tr '\n' '|')"
+  echo "         want:   $(echo "$want" | tr '\n' '|')"
+  echo "         stderr: $(tr '\n' '|' < "$TMP/large-session.err")"
+  fail=$((fail+1))
+fi
+
 echo
 echo "  $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

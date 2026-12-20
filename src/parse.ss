@@ -846,10 +846,21 @@
 ;; binding while already-compiled forms keep the symbol they captured.  The
 ;; environment maps user names -> current mangled symbol.
 
-(define (make-repl-env) (vector '() 0)) ; #(name->sym alist, generation)
+;; #(name->sym alist, generation, first-entry index of the alist).  The index rides in the
+;; vector so that it lasts as long as the environment does: across a REPL session's host
+;; calls, which re-create every other compiler global (issue #270; change:
+;; repl-incremental-session-index, design D2).
+(define (make-repl-env) (vector '() 0 (make-list-index 'first)))
+
+;; An environment whose alist starts as ALIST, such as a unit's import environment.
+(define (make-repl-env-from alist)
+  (let ([env (make-repl-env)]) (vector-set! env 0 alist) env))
+
+;; Each key of the environment mapped to its first -- current -- entry, as `assq` finds it.
+(define (repl-env-first env) (list-index-table (vector-ref env 2) (vector-ref env 0)))
 
 (define (repl-env-lookup env name) ; -> mangled sym, or #f
-  (let ([p (assq name (vector-ref env 0))]) (and p (cdr p))))
+  (let ([p (hash-table-ref/default (repl-env-first env) name #f)]) (and p (cdr p))))
 
 (define (repl-env-define! env name) ; allocate a fresh generation
   (let* ([g (vector-ref env 1)]
