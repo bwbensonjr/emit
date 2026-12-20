@@ -17,7 +17,7 @@
 ## 4. Parallel verification proofs (design D3)
 
 - [x] 4.1 Turn the `verification` job in `.github/workflows/compatibility.yml` into a `part: [source, proof]` matrix. The `source` part runs the source check, the `proof` part installs Chez and runs units and reference, each gated on the plan, with artifacts `compiler-verification-source` and `compiler-verification-proof`. Verify `python3 test/ci-policy-tests.py`, `python3 test/ci-reuse-tests.py`, and `python3 test/verification-setup-tests.py` pass, updated where they pin the job layout
-- [ ] 4.2 Commit groups 2 to 4 as one commit with no compiler-source edits. Verify `bash tools/compiler-inputs.sh --list` names none of the changed files, and that CI on the pushed branch shows both verification parts running at once
+- [x] 4.2 Commit groups 2 to 4 as one commit with no compiler-source edits. Verify `bash tools/compiler-inputs.sh --list` names none of the changed files, and that CI on the pushed branch shows both verification parts running at once
 
 ## 5. Baselines and profiles (no compiler edits)
 

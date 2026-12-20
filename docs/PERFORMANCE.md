@@ -2826,7 +2826,7 @@ compiles each top-level form alone; it is linear at a few milliseconds per form.
 #255 is expansion of many definitions: `defs4000` still expands in about four times the time of
 `defs2000`, in list primitives that body registration runs once per definition (`assq` over
 `declarations`, `assoc` over `top-targets`, and `memp` over `registered`). Numbers in
-`openspec/changes/ci-time-and-large-body-compile/measurements.md` (archived with the change).
+`openspec/changes/archive/2026-12-19-ci-time-and-large-body-compile/measurements.md`.
 
 ---
 

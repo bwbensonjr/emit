@@ -183,3 +183,11 @@ In `full`, `expansion-depth` passed in 59.5 s, against 102 s for the new size on
 `import-sets-and-portable-sources` (68 s), and `r7rs-alignment` (61 s). The source check, which
 regenerates an isolated snapshot, took about 10 minutes in CI on 0.23.0. Locally it now takes
 32 s, because its self-compiles are fast.
+
+## Parallel verification on CI (task 4.2)
+
+Pull request #277, run 50571735043: `verification (source)` and `verification (proof)` both
+started at 02:44:14 UTC. The source part's "Verify current source without Chez" step took 53 s,
+and the whole job 71 s, against about 10 minutes for the same check on 0.23.0. The proof part
+installed Chez and ran units and the independent-host proof at the same time. Each part skipped
+the other's steps.
