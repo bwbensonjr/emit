@@ -18,7 +18,9 @@ See `proposal.md` for motivation. Evidence gathered while drafting:
   | 5,000 | 85.8 s | 24.0 s | 87.8 s |
 
   The 1,000-test SRFI 64 group took 7.0 s under `run`, 2.1 s in the REPL, and 40.7 s under
-  `build` (250 and 500 tests: 12.3 s and 20.4 s under `build`).
+  `build` (250 and 500 tests: 12.3 s and 20.4 s under `build`). Those `build` figures were single
+  cold-cache runs. The task 5.1 baseline, with a warm-up and three alternated runs, gives 1.6 s,
+  3.1 s, and 10.5 s, so `build` costs a roughly linear 1.1 s to 3.5 s over `run`.
 - **The R7RS probe.** It checks 549 names in 16 libraries, one `emit run` each, at
   `os.cpu_count()` workers: 36 s wall and 257 s CPU here. A batch of bound names compiles in about
   0.1 s. A batch containing a keyword or unbound name fails, and the error names the first one
@@ -157,6 +159,42 @@ A fix is admitted only if one local cause in Emit's code is named, the fix is lo
 IR-identity check passes. Otherwise the profile goes on #255, or on a new issue if the cause is
 distinct, and this change says "Part of #255".
 
+#### D5 outcome
+
+The profiles named four local causes, each fixed in place and each leaving the IR-identity corpus
+byte-identical. Stage times are under Chez, before and after:
+
+| cause | where | fixture | before | after |
+|---|---|---|---|---|
+| `classify-letrec` collected every free reference of each initializer (`il-refs`) to test a few for readiness | `src/passes/convert-assignments.ss` | `group1000` | 1.308 s | 0.001 s |
+| `fresh-toplevel-effect` re-scanned every form to see whether a candidate name was used | `src/parse.ss` (`collect-toplevel`) | `defs4000` | 0.94 s | 0.094 s |
+| a body's `environment` copied all its definitions onto the enclosing environment on every call, and `syntax-lookup` walked the copy for every identifier | `src/passes/expand.ss` | `defs4000` (expand) | 3.34 s | 0.74 s |
+| `duplicate-name?` counted each binder's occurrences across the whole group | `src/parse.ss` | (part of parse) | n² `eq?` | one pass |
+
+- **`il-refs`.** The check only asks whether any reference is an unready binding, so
+  `il-refs-any?` walks with a predicate and stops at the first hit instead of building the list.
+  The answer, and so the classification, is the same.
+- **`collect-toplevel`.** The name check becomes one eq set of every symbol outside `quote`,
+  built once at the first non-final expression. Membership in the set is the old scan's answer.
+- **Expander lookups.** The environment is kept and only the definitions added since the last
+  call are consed onto it, so successive environments share their earlier list as a tail. A
+  `syntax-lookup` walk that passes 32 rows indexes its list in an equal hash table (key to first
+  row), or extends the index of the nearest indexed tail with the rows it walked. At most four
+  indexes are kept, keyed by `eq?` on the list. Binding lists are never mutated in place (the
+  only `set-car!`/`set-cdr!` calls in `expand.ss` fill fresh copies), so an index answers for its
+  list exactly as finishing the walk would.
+- **Build growth.** Sampling `emit build` on the 1,000-test group found about 2.9 s waiting on the
+  external clang compile and link and about 4.5 s of front-end time, whose superlinear part was
+  `il-refs` above. No separate backend cause remained, and the cold-cache `build` figures that
+  prompted the item did not reproduce (see Context).
+
+**Remaining scope, posted to #255.** Expansion of `defs4000` still costs about 4.3 times
+`defs2000`. Source-level execution counts and allocation now grow linearly and GC time is
+negligible, so the rest is in list primitives each body registration runs once per definition:
+`assq` over `declarations`, `assoc` over `top-targets`, `assq`/`memq` over the source alias and
+target lists, and `memp` over `registered`. Turning those four lists into tables is several
+causes, not one, and is left to #255.
+
 ### D6. Evidence separates smaller inputs from faster compilation
 
 `measurements.md` follows `docs/PERFORMANCE-EVALUATION.md`, with alternated runs and raw samples.
@@ -182,8 +220,13 @@ critical-path time, not as test time.
 ## Risks / Trade-offs
 
 - [Summary bookkeeping misses an update and changes an inlining decision] → The IR-identity
-  corpus compiles every demo, the fixtures, and the compiler's own assembled source with the old
-  and new compiler under Chez, and diffs the output. Regeneration must then converge.
+  corpus compiles every demo and the fixtures with the old and new compiler under Chez, and diffs
+  the output. The compiler's own source is compared natively after regeneration, which must
+  converge at iteration 1.
+- [A lookup index answers differently from the walk] → It is keyed by `eq?` on a list that is
+  never mutated, holds each key's first row, and is extended only with rows walked in front of
+  it. The same IR-identity corpus and the native self-compile check it. At most four indexes are
+  kept, so a long-lived REPL holds a bounded amount.
 - [Summaries cost more allocation than they save on small programs] → Alternated timings of
   `hello.scm` and a self-compile are in `measurements.md`. A regression in either blocks D4.
 - [Batch fallback misclassifies a name whose error text is unusual] → An unrecognized error falls
@@ -203,5 +246,4 @@ and CI commit can be reverted independently of the compiler commit.
 
 ## Open Questions
 
-- Whether the `emit build` growth turns out to be a separate cause from #255 is decided by the D5
-  profile. Either outcome fits the tasks below.
+- None. The `emit build` growth was not a separate cause (D5 outcome).

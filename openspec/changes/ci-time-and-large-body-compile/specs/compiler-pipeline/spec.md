@@ -37,3 +37,31 @@ language it produces.
 - **WHEN** a `letrec` binds `f` and `g`, `f` is called once from `g`'s body and is inlined there,
   and the inlined body calls `g`
 - **THEN** `g` is treated as self-referencing and is not inlined, as before
+
+### Requirement: Front-end passes do not rescan a large body per binding or form
+
+The front end SHALL NOT rescan a whole body or program once per binding or per form where one
+pass, a set, or an index gives the same answer. This covers `letrec` classification in
+`convert-assignments`, top-level effect naming in `collect-toplevel`, and expander lookups in a
+body's environment. It SHALL NOT change the intermediate language or IR the compiler produces.
+
+#### Scenario: A large test group classifies in linear time
+
+- **WHEN** an SRFI 64 test group of 500 and then 1,000 tests is compiled
+- **THEN** the time spent in `convert-assignments` grows roughly linearly with the number of tests
+
+#### Scenario: Many top-level forms are named in linear time
+
+- **WHEN** programs of 2,000 and then 4,000 top-level forms are compiled
+- **THEN** the time spent in `collect-toplevel` grows roughly linearly with the number of forms
+
+#### Scenario: A lookup index answers as the walk would
+
+- **WHEN** an identifier is looked up in an environment whose binding list has been indexed, and
+  an earlier binding of the same key shadows a later one
+- **THEN** the lookup returns the earlier binding, the same row a walk of the list would return
+
+#### Scenario: Output is unchanged by the front-end fixes
+
+- **WHEN** the same program is compiled by the compiler before and after this requirement is met
+- **THEN** the emitted IR is byte-identical, for the same corpus as the simplify requirement

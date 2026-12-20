@@ -172,31 +172,36 @@ isolated source check instead retains failure diagnostics in its temporary
 workspace without modifying the original bootstrap files.
 
 **Budget regen by its self-compile count, not by a wall-clock figure.** Nearly all of it is the
-compiler compiling itself — one `--emit` over ~400 KB of assembled Scheme, currently **~57 s**
-each on an 8-core M-series laptop — so the count is the part that does not drift with the machine:
+compiler compiling itself — one `--emit` over ~400 KB of assembled Scheme, currently **~3 s**
+standalone and 4 to 5 s inside regen on an 8-core M-series laptop — so the count is the part that
+does not drift with the machine:
 
 | `make regen` | self-compiles | wall clock |
 |---|---|---|
-| no compiler-source change (converges at fixed-point iteration 1) | 4 | **~4 min** |
-| **after a compiler-source edit** (converges at iteration 2) | 5 | ~5 min (derived) |
+| no compiler-source change (converges at fixed-point iteration 1) | 4 | **~30 s** |
+| **after a compiler-source edit** (converges at iteration 2) | 5 | ~35 s (derived) |
 
-The first row is measured twice on 2026-09-10 — 221 s and 230 s — the second with per-stage
-detail: 120 s for the fixed point's two self-compiles, 107 s for stage 3's two, which is where the
-~57 s comes from. The second row is derived from that per-compile figure and is the row that
-matters, since the barrier exists because you edited something: it was **6** self-compiles until
-issue #99 was fixed, which removed the one the fixed point used to repeat per extra iteration. The
-first row is unaffected by that fix — a run that converges immediately never repeats anything. One
-kind of compiler-source edit still lands on the first row: a **layout-only** change, per the
-formatting section above, converges at iteration 1 because the emitted IR is identical and the
-fixed point has nothing to chase.
+The first row was measured on 2026-12-19: 27 s, with 11 s for the fixed point's two self-compiles
+and 8 s for stage 3's two. The second row is derived from that per-compile figure and is the row
+that matters, since the barrier exists because you edited something: it was **6** self-compiles
+until issue #99 was fixed, which removed the one the fixed point used to repeat per extra
+iteration. The first row is unaffected by that fix — a run that converges immediately never
+repeats anything. One kind of compiler-source edit still lands on the first row: a
+**layout-only** change, per the formatting section above, converges at iteration 1 because the
+emitted IR is identical and the fixed point has nothing to chase. The first self-compile of a
+regen runs on the compiler built before it, so a regen that starts from an older, slower compiler
+takes longer: the 2026-12-19 regen that introduced the current figures took 103 s, 82 s of it the
+0.23.0 compiler compiling the new source once.
 
-**This section said ~18 min until 2026-09-10, and that figure was not wrong when it was written.**
-It was measured 2026-08-13, before three runtime quadratics were fixed: `rt_intern` scanning the
-whole symbol table on every quoted symbol literal and `string-set!` reallocating the whole string
-(`53a238a`, `docs/PERFORMANCE.md` P19 and P20, 2026-09-01), and an output string port being a libc
-`FILE` (`3169264`, P21, 2026-09-04). A self-compile is a large Scheme program doing exactly that
-work, and it went from ~268 s to ~57 s; the same three fixes took pitch's formatting of this repo
-from 480 s to 78 s. Re-measure this table after a comparable runtime change rather than trusting
+**Earlier figures were right when written.** This section said ~18 min until 2026-09-10 (measured
+2026-08-13), then ~4 min with ~57 s per self-compile until 2026-12-19. The first drop came from
+three runtime quadratics: `rt_intern` scanning the whole symbol table on every quoted symbol
+literal and `string-set!` reallocating the whole string (`53a238a`, `docs/PERFORMANCE.md` P19 and
+P20), and an output string port being a libc `FILE` (`3169264`, P21); a self-compile went from
+~268 s to ~57 s. The second came from compile-time quadratics in the compiler's own passes on a
+program of thousands of top-level forms and definitions (issue #255, change
+`ci-time-and-large-body-compile`): the self-compile went from ~76 s to ~3 s with byte-identical
+output. Re-measure this table after a comparable runtime or compiler change rather than trusting
 the row.
 
 Long suites can outlive an agent's command timeout. Select stable suite IDs with
