@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.23.3
+
+- A form typed or loaded at the REPL compiles in the same time however many definitions the
+  session already holds, and the compiled code is byte-identical. The REPL re-derived its whole
+  session on every form: the bindings of every name, its lookup tables, and the set of names the
+  expander must not reuse, which included a copy of the session inside every session macro. It now
+  keeps those tables between forms and adds only what each form defines, rebuilding them after an
+  import or a failed form. On macOS arm64, medians of three, per form after 4,000 loaded
+  definitions against 0.23.2: 20.2 ms -> 1.5 ms; with 20 session macros 433 ms -> 1.3 ms; and
+  1.4 ms at an empty session, down from 3.1 ms. A session of 4,000 loaded definitions and 400 more
+  forms takes 3.0 s instead of 10.8 s. Fixes #270.
+- The release checks no longer fail at random on a valid release. `tools/changelog-section.awk`
+  stopped reading at the next heading, so on a large `CHANGELOG.md` the `git show` feeding it could
+  be killed by SIGPIPE, which `pipefail` reported as a missing section. It now reads its whole
+  input, as do the archive and submodule checks and three other pipelines in the release scripts.
+  Fixes #280.
+
 ## 0.23.2
 
 - Expanding many definitions grows linearly instead of quadratically, and the compiled output is
