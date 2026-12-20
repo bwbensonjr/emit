@@ -72,12 +72,17 @@
 ;;
 ;; A collision inside our OWN sources would silently delete a macro we depend on, so it is
 ;; a checked build invariant rather than a hope: test/macro-shadow-check.sh.
+;; With nothing to drop, MACRO-ENV itself is returned rather than a copy, so a REPL session's
+;; macro lists keep their identity across a definition that shadows no keyword (issue #270;
+;; change: repl-incremental-session-index, design D3).
 (define (prune-shadowed-macros macro-env defined-names)
-  (let loop ([es macro-env] [acc '()])
-    (cond
-      [(null? es) (reverse acc)]
-      [(memq (caar es) defined-names) (loop (cdr es) acc)]
-      [else (loop (cdr es) (cons (car es) acc))])))
+  (if (not (memp (lambda (e) (memq (car e) defined-names)) macro-env))
+      macro-env
+      (let loop ([es macro-env] [acc '()])
+        (cond
+          [(null? es) (reverse acc)]
+          [(memq (caar es) defined-names) (loop (cdr es) acc)]
+          [else (loop (cdr es) (cons (car es) acc))]))))
 
 ;; ---- syntax-rules matcher ------------------------------------------------
 ;; match-pat returns an alist var->value, or the `no-match` sentinel.  A leaf
@@ -804,6 +809,16 @@
   (let loop ([cs syntax-lookup-indexes])
     (cond [(null? cs) #f] [(eq? (caar cs) bs) (car cs)] [else (loop (cdr cs))])))
 
+;; Each key of BINDINGS mapped to its first row.
+(define (syntax-env-index bindings)
+  (let ([index (make-hash-table)])
+    (for-each (lambda (row)
+                (let ([key (syntax-binding-key row)])
+                  (unless (hash-table-ref/default index key #f)
+                    (hash-table-set! index key row))))
+              bindings)
+    index))
+
 (define (syntax-lookup-index! bindings)
   (let loop ([bs bindings] [walked '()]) ; walked: the rows before bs, nearest first
     (cond
@@ -817,12 +832,7 @@
           (set-car! entry bindings)
           (cdr entry))]
       [(pair? bs) (loop (cdr bs) (cons (car bs) walked))]
-      [else (let ([index (make-hash-table)])
-              (for-each (lambda (row)
-                          (let ([key (syntax-binding-key row)])
-                            (unless (hash-table-ref/default index key #f)
-                              (hash-table-set! index key row))))
-                        bindings)
+      [else (let ([index (syntax-env-index bindings)])
               (set! syntax-lookup-indexes
                 (cons (cons bindings index)
                       (let keep ([cs syntax-lookup-indexes] [n 1])
@@ -1162,8 +1172,30 @@
 (define (frontend-private-targets result) (cadr (caddr result)))
 (define (frontend-source-aliases result) (caddr (caddr result)))
 
-(define (frontend-expand-forms forms macro-env known bindings unit)
-  (let ([serial 0]
+
+;; A prepared scope, the optional last argument of `frontend-expand-forms` (issue #270;
+;; change: repl-incremental-session-index, design D5).  A REPL session's bindings, known
+;; names and macro environment are large and change little from one form to the next, so
+;; the session keeps what the expander would otherwise derive from them on every form:
+;;   reserved?   symbol -> whether `reserve-data!` over the bindings, known names and macro
+;;               environment would have reserved it
+;;   known?      symbol -> whether it is in KNOWN
+;;   public      name -> the first row of BINDINGS whose car is NAME, as `assq` finds it
+;;   superseded? row -> whether a newer alias row of the same key replaced it, so that a
+;;               context captures the rows the session's bindings hold
+;;   env-entry   (ENV . INDEX): ENV is BINDINGS followed by the macro rows of KEPT, and
+;;               INDEX its lookup index; #f when the session has none yet
+;;   kept        the macro entries whose rows end ENV
+;; When the macro rows this form computes are not those of KEPT, the expander builds the
+;; environment as it does without a scope and leaves (ENV . KEPT) in slot 6 for the session
+;; to keep.  Every batch caller passes no scope and takes the code path it always has.
+(define (make-expansion-scope reserved? known? public superseded? env-entry kept)
+  (vector reserved? known? public superseded? env-entry kept #f))
+(define (expansion-scope-built scope) (vector-ref scope 6))
+
+(define (frontend-expand-forms forms macro-env known bindings unit . options)
+  (let ([scope (and (pair? options) (car options))]
+        [serial 0]
         [target-serial 0]
         [registry '()]
         [public-macros '()]
@@ -1175,7 +1207,13 @@
         [macro-targets '()])
     ;; `reserved` keeps its order; the table answers membership in constant time.
     (define reserved-set (make-eq-hash-table))
-    (define (reserved? x) (hash-table-ref/default reserved-set x #f))
+    (define (reserved? x)
+      (or (hash-table-ref/default reserved-set x #f)
+          (and scope ((vector-ref scope 0) x))))
+    (define (known? x) (if scope ((vector-ref scope 1) x) (memq x known)))
+    ;; A context captured under a scope leaves out the alias rows the session superseded.
+    (define (context-rows rows)
+      (if scope (filter (lambda (row) (not ((vector-ref scope 3) row))) rows) rows))
     (define (reserve! x)
       (unless (reserved? x)
         (hash-table-set! reserved-set x #t)
@@ -1224,7 +1262,7 @@
             (let ([target (if (and (equal? key (syntax-name name))
                                    (not (unit-qualified? (syntax-name name)))
                                    (not (integrable? (syntax-name name)))
-                                   (not (memq (syntax-name name) known)))
+                                   (not (known? (syntax-name name))))
                               (syntax-name name)
                               (new-target name))])
               (hash-table-set! top-targets key target)
@@ -1505,7 +1543,7 @@
             origin
             (if ellipsis (cons (list '%ellipsis ellipsis) (cadr spec)) (cadr spec))
             rules
-            (serialize-transformer-context env)))))
+            (serialize-transformer-context (context-rows env))))))
     (define (syntax-bindings clauses env recursive?)
       (syntax-check-list (if recursive? 'letrec-syntax 'let-syntax) clauses)
       (let ([names (map-lr
@@ -2006,44 +2044,70 @@
                              operator)])
                   (cons protected (map-lr (lambda (e) (expr e env 0)) (cdr f))))]))]))
     (reserve-data! forms)
-    (reserve-data! bindings)
-    (reserve-data! known)
-    (reserve-data! macro-env)
+    ;; A scope's `reserved?` already answers for these three.
+    (unless scope
+      (reserve-data! bindings)
+      (reserve-data! known)
+      (reserve-data! macro-env))
     (let* ([initial-macros
              (map-lr (lambda (m)
-                       (contextualize-macro-entry
-                         (if (contextual-transformer? m) m (read-syntax m))
-                         bindings
-                         unit))
+                       (if (contextual-transformer? m)
+                           m
+                           (contextualize-macro-entry (read-syntax m)
+                                                      (context-rows bindings)
+                                                      unit)))
                      macro-env)]
-           [macro-rows
-             (filter (lambda (row) row)
-                     (map-lr2
-                       (lambda (old m)
-                         (let ([public (assq (car m) bindings)])
-                           (and (or (and public
-                                         (eq? (cadr public) 'macro)
-                                         (equal? (caddr public) (transformer-origin m)))
-                                    (not (contextual-transformer? old)))
-                                (macro-row m))))
-                       macro-env
-                       initial-macros))]
-           [env (append bindings macro-rows)])
+           ;; The entries whose rows the environment ends with, in order.
+           [kept (filter (lambda (m) m)
+                         (map-lr2 (lambda (old m)
+                                    (let ([public (if scope
+                                                      ((vector-ref scope 2) (car m))
+                                                      (assq (car m) bindings))])
+                                      (and (or (and public
+                                                    (eq? (cadr public) 'macro)
+                                                    (equal? (caddr public)
+                                                            (transformer-origin m)))
+                                               (not (contextual-transformer? old)))
+                                           m)))
+                                  macro-env
+                                  initial-macros))]
+           ;; A scope's environment serves when it ends with the same entries' rows.
+           [env-entry
+             (and scope
+                  (vector-ref scope 4)
+                  (let same? ([a kept] [b (vector-ref scope 5)])
+                    (cond
+                      [(null? a) (null? b)]
+                      [(null? b) #f]
+                      [else (and (eq? (car a) (car b)) (same? (cdr a) (cdr b)))]))
+                  (vector-ref scope 4))]
+           [env (if env-entry
+                    (car env-entry)
+                    (let ([built (append bindings (map-lr macro-row kept))])
+                      (when scope (vector-set! scope 6 (cons built kept)))
+                      built))])
+      ;; The scope's index answers for its environment during this expansion only.
+      (when env-entry
+        (set! syntax-lookup-indexes (cons env-entry syntax-lookup-indexes)))
       ;; Legacy entries need the combined definition environment, including their
       ;; recursive siblings. Saved contextual entries already carry their owner.
       (set! registry
-        (map-lr2
-          (lambda (old new)
-            (if (contextual-transformer? old)
-                new
-                (make-contextual-transformer (car new)
-                                             (transformer-origin new)
-                                             (transformer-literals new)
-                                             (transformer-rules new)
-                                             (serialize-transformer-context env))))
-          macro-env
-          initial-macros))
+        (map-lr2 (lambda (old new)
+                   (if (contextual-transformer? old)
+                       new
+                       (make-contextual-transformer (car new)
+                                                    (transformer-origin new)
+                                                    (transformer-literals new)
+                                                    (transformer-rules new)
+                                                    (serialize-transformer-context
+                                                      (context-rows env)))))
+                 macro-env
+                 initial-macros))
       (let ([runtime (body (read-syntax forms) env #t 0)])
+        (when env-entry
+          (set! syntax-lookup-indexes
+            (filter (lambda (entry) (not (eq? entry env-entry)))
+                    syntax-lookup-indexes)))
         (list runtime
               public-macros
               (list (reverse source-targets)

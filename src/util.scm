@@ -13,6 +13,65 @@
 (define (diff a b) (filter (lambda (x) (not (memq x b))) a))
 (define (mem? x s) (and (memq x s) #t))
 
+;; ---- list indexes ----
+;; A table kept beside a list that grows at the front, answering what a search of the list
+;; would (issue #270; change: repl-incremental-session-index, design D2).  The list stays
+;; the state of record.  The index remembers the list it was built from, and when asked
+;; about a list:
+;;   - the same list: the table answers as it is;
+;;   - a list that reaches the remembered one by walking from its front: only the new front
+;;     is added;
+;;   - any other list -- one restored after a failed form, filtered, or replaced: the table
+;;     is rebuilt from it.
+;; So a caller never updates the table itself; it changes the list and asks again.  KIND
+;; is `member` (each element maps to #t), `first` (each key of an association list maps to
+;; its first entry, the pair `assq` finds) or `cdr` (each value of an association list maps
+;; to #t).
+(define (make-list-index kind) (vector kind #f #f))
+
+;; How many times an index was rebuilt rather than extended; read only by the units test.
+(define *list-index-rebuilds* 0)
+
+;; Add ITEMS, oldest first, so that a newer `first` entry overwrites an older one.
+(define (list-index-add! kind table items)
+  (cond
+    [(eq? kind 'first) (for-each (lambda (p) (hash-table-set! table (car p) p)) items)]
+    [(eq? kind 'cdr) (for-each (lambda (p) (hash-table-set! table (cdr p) #t)) items)]
+    [else (for-each (lambda (x) (hash-table-set! table x #t)) items)]))
+
+;; The elements of LST in front of HEAD, oldest first, or #f when HEAD is not a tail of LST.
+(define (list-index-front lst head)
+  (let loop ([l lst] [acc '()])
+    (cond [(eq? l head) acc] [(pair? l) (loop (cdr l) (cons (car l) acc))] [else #f])))
+
+(define (list-index-table index lst)
+  (let ([kind (vector-ref index 0)]
+        [head (vector-ref index 1)]
+        [table (vector-ref index 2)])
+    (cond
+      [(and table (eq? head lst)) table]
+      [(and table (list-index-front lst head)) =>
+                                               (lambda (front)
+                                                 (list-index-add! kind table front)
+                                                 (vector-set! index 1 lst)
+                                                 table)]
+      [else (when table (set! *list-index-rebuilds* (+ *list-index-rebuilds* 1)))
+            (let ([fresh (make-eq-hash-table)])
+              (list-index-add! kind fresh (reverse lst))
+              (vector-set! index 1 lst)
+              (vector-set! index 2 fresh)
+              fresh)])))
+
+;; LST with each of ITEMS that INDEX says is absent consed onto its front, in order.  An
+;; item already present leaves LST as it is, so a list that gains nothing keeps its identity.
+(define (list-index-cons-new lst items index)
+  (let loop ([items items] [lst lst])
+    (cond
+      [(null? items) lst]
+      [(hash-table-ref/default (list-index-table index lst) (car items) #f)
+        (loop (cdr items) lst)]
+      [else (loop (cdr items) (cons (car items) lst))])))
+
 ;; ---- order-pinned map (issue #11) -----------------------------------------
 ;; R7RS leaves the ORDER in which `map` applies its procedure unspecified, and the
 ;; two hosts genuinely differ: Chez applies in back-to-front PAIRS once the list is

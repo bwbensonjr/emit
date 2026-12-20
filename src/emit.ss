@@ -2430,14 +2430,20 @@
 ;; introduced a fresh generation, and scanning the form was enough.  Now it is not:
 ;; without `prior`, `(set! n 7)` would emit a second `@"n.g0" = global i64 0` and the
 ;; JIT would reject the module with a duplicate-definition error.  Defaults to '()
-;; (every scanned global is new), which is the old behaviour exactly.
+;; (every scanned global is new), which is the old behaviour exactly.  It may also be a
+;; procedure answering whether a slot is prior, which is how a REPL session passes its
+;; environment's slots without listing them (issue #270; change:
+;; repl-incremental-session-index, design D6).
 (define (emit-repl-module prog n . opt)
   (reset-emit!)
   (reset-symbols!)
   (set! *arity* repl-arity)
   (let* ([prior (if (pair? opt) (car opt) '())]
          [defd+refd (repl-scan-globals prog)]
-         [defd (diff (car defd+refd) prior)] ; slots THIS form introduces
+         ;; slots THIS form introduces
+         [defd (if (procedure? prior)
+                   (filter (lambda (s) (not (prior s))) (car defd+refd))
+                   (diff (car defd+refd) prior))]
          [refd (cadr defd+refd)])
     (let ([external (diff refd defd)]
           [name (string-append "__repl_" (number->string n))])

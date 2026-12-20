@@ -29,7 +29,7 @@
 (define lexical-target-core
   (resolve-globals
     (rename-program (parse-program (caar lexical-target-front)))
-    (vector (list (cons lexical-import-target lexical-import-target)) 0)))
+    (make-repl-env-from (list (cons lexical-import-target lexical-import-target)))))
 (check "alpha-renamed lexical target cannot capture an imported location"
        (caddr (caddr lexical-target-core)) (list 'global-ref lexical-import-target))
 (check "lexical lowering does not create source export aliases"
