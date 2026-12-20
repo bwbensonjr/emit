@@ -359,6 +359,22 @@ tools/release-handoff.sh pr demo2 --ready --body-file "$work/body.md" > "$work/o
 grep -qx 'action=updated,ready' "$work/out" && [ "$(pr_calls ready)" = 1 ] && [ "$(pr_calls create)" = 1 ] \
   || fail "ready after archive: $(cat "$work/out")"
 pass
+# The archive check reads the whole archive listing (issue #280).  With a listing far larger
+# than a pipe buffer and the change's entry first, `grep -q` used to exit at the match while
+# `git ls-tree` was still writing; `git ls-tree` died of SIGPIPE and `pipefail` reported the
+# change as unarchived.
+for i in $(seq 1000 2999); do
+  pad="openspec/changes/archive/2026-12-31-a-padding-change-with-a-long-descriptive-name-$i"
+  mkdir -p "$pad" && printf '# Proposal\n' > "$pad/proposal.md"
+done
+commit "docs: archive many changes"
+for _ in $(seq 1 5); do
+  status=0
+  tools/release-handoff.sh pr demo2 --ready --body-file "$work/body.md" > "$work/out" 2> "$work/err" || status=$?
+  [ "$status" = 0 ] && ! grep -q '^stage=archive status=fail' "$work/out" \
+    || fail "an archived change was refused beside a large archive listing: $(cat "$work/out")"
+done
+pass
 
 # The skill's pull-request body template renders with no placeholder left and no negated
 # closing keyword; a negated one is refused, because GitHub would close the issue anyway.

@@ -25,7 +25,8 @@ awk -v version="$version" -f tools/changelog-section.awk "$work/changelog" > "$w
 # A missing required path fails git archive, rather than reducing the closure.
 inputs=(VERSION CHANGELOG.md LICENSE LLVM.md Makefile README.md AGENTS.md CLAUDE.md
   bootstrap demos docs emit-libs.scm lib run-all-tests.sh run-dev-tests.sh src test tools vendor)
-if git ls-tree -r "$commit" -- "${inputs[@]}" | grep -q '^160000 '; then
+# `grep > /dev/null`, not `grep -q`, so git is never cut off mid-listing under pipefail (#280).
+if git ls-tree -r "$commit" -- "${inputs[@]}" | grep '^160000 ' > /dev/null; then
   printf 'release: submodule inputs are not supported\n' >&2; exit 1
 fi
 archive="emit-$version.tar.gz"
