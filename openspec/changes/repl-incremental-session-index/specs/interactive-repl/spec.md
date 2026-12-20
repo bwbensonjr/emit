@@ -15,6 +15,18 @@ printed results, diagnostics and emitted IR SHALL be the same as before this req
 - **THEN** the time per late form stays roughly constant across the three session sizes instead
   of growing with the number of prior definitions
 
+#### Scenario: Late forms in a session with macros cost the same after many definitions
+
+- **WHEN** a session enters a group of 1,000, then 4,000 definitions, then 20 `define-syntax`
+  forms, and then 200 definitions each followed by `#t`, one form at a time
+- **THEN** the time per late form stays roughly constant across the two session sizes
+
+#### Scenario: Referencing early definitions does not grow with the session
+
+- **WHEN** after 1,000, then 4,000 definitions, each late form calls the three oldest
+  definitions
+- **THEN** the time per late form stays roughly constant across the two session sizes
+
 #### Scenario: A late form still sees every earlier definition
 
 - **WHEN** a session holding 4,000 definitions `g0` to `g3999` enters `(g0 1)` and `(g3999 1)`

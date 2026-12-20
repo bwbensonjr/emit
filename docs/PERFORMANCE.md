@@ -3318,6 +3318,54 @@ costliest item here.
 
 ---
 
+## P38 — A REPL form's compile cost grew with the session's definitions
+
+**Related performance issue** [#270](https://github.com/bwbensonjr/emit/issues/270). The
+input-size curve beside it, multi-line input re-scanned on every line, is
+[#282](https://github.com/bwbensonjr/emit/issues/282).
+
+**Status:** ☑ done · **Kind:** speed · **OpenSpec change:** `repl-incremental-session-index`
+(evidence: its [`measurements.md`](../openspec/changes/repl-incremental-session-index/measurements.md)).
+
+**Symptom.** In `emit repl`, each form cost more the more definitions the session held: on
+0.23.2, about 3 ms at an empty session and 20 ms after 4,000 definitions, so a long session or a
+large `load` followed by work was quadratic overall. With 20 macros defined in the session it was
+433 ms per form at 4,000 definitions.
+
+**Cause.** The session's state is a set of lists, and every form re-derived everything the
+compiler needs from them: the binding rows of every alias, membership tables over each list, and
+the expander's reserved-symbol set, built by walking the bindings, the known names and the macro
+environment, including each macro's captured context, a copy of the whole session's bindings. So
+per-form cost was O(definitions), and O(macros × definitions) with session macros. Several steps
+also copied a list whose contents had not changed, such as a `filter` that removed nothing.
+
+**Fix.** The lists stay the state of record. Tables beside them are keyed by list identity: a
+table answers for the list it was built from, adds just the new front when the list grew at the
+front, and rebuilds itself otherwise, after an import or a failed form's restore. That makes
+recovery need no new mechanism. The tables ride the REPL's state vector across host calls. The
+bindings are maintained per alias, with a redefinition's older row kept but shadowed. The expander
+accepts an optional prepared scope from the REPL with these parts: a reserved base counted per
+symbol, known and public lookups, the superseded rows (left out of captured contexts), and an
+indexed environment. Batch callers pass no scope. `emit-repl-module` takes a prior-slot predicate.
+Emitted IR is byte-identical for a 372-form REPL corpus and for the batch corpus.
+
+**Measured.** macOS arm64 (Apple M3), LLVM 23.1.4, `bench/measure-late.sh`, median of 3, per
+late form after N definitions loaded as one group:
+
+| shape | build | 0 | 1,000 | 2,000 | 4,000 |
+|---|---|---:|---:|---:|---:|
+| plain definitions | 0.23.2 | 3.1 ms | 7.3 ms | 11.3 ms | 20.2 ms |
+| | 0.23.3 | 1.4 ms | 1.5 ms | 1.5 ms | 1.5 ms |
+| each calling `g0`, `g1`, `g2` | 0.23.2 | | 7.6 ms | 12.1 ms | 20.8 ms |
+| | 0.23.3 | | 1.9 ms | 2.0 ms | 2.0 ms |
+| after 20 session macros | 0.23.2 | | 80.3 ms | | 433.4 ms |
+| | 0.23.3 | | 1.4 ms | 1.5 ms | 1.3 ms |
+
+Peak RSS is within 3%. What remains per form is the JIT and the form's own compile, not the
+session.
+
+---
+
 ## Maintaining this file
 
 Keep existing P headings and anchors when updating the historical record. Preserve

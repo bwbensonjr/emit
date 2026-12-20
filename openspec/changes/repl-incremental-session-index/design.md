@@ -36,6 +36,14 @@ found by reading the code and agrees with the 2026-12-20 profile, which is domin
 | `repl-merge-source-aliases!` | `repl-core.ss:650` | filters the whole alias list |
 | owned-globals loop over all own names, with tables built per form | `repl-core.ss:381` | O(session) |
 | `prior = (map cdr env)` and `(diff defd prior)` | `repl-core.ss:330`, `emit.ss:2440` | copies the env, and `memq` per slot |
+| `repl-env-lookup`, an `assq` over env slot 0 per referenced global | `parse.ss:851` | O(session) per reference (found in task 1.3) |
+| `reserve-data!` over each session macro's captured context | `expand.ss:2012` | O(macros x session): each context is a copy of the bindings when the macro was defined (found in task 1.3) |
+| `repl-session-bindings`' `assq` of `*repl-own-macros*` per alias | `repl-core.ss:668` | O(aliases x macros) (found in task 1.3) |
+| `repl-finalize-transformer-globals!` re-maps every session macro and `memq`s own names per context row | `repl-core.ss:465` | O(macros x context x names) (found in task 1.3) |
+
+Task 1.2 and 1.3 measured these in `measurements.md`. Without macros, `reserve-data!` is the
+largest term. With 20 session macros at 4,000 definitions, a late form costs 433 ms natively
+instead of 21.5 ms, almost all of it the reservation walk over macro contexts.
 
 ## Goals / Non-Goals
 
@@ -91,6 +99,11 @@ successful one costs O(what it adds).
 The caches live in one session-index record held in a new state-vector slot. They are saved and
 restored with the rest of the state, and they are not part of `compile-one-form`'s snapshot.
 
+`repl-env-lookup` (`parse.ss:851`) answers from the same first-entry index of env slot 0, through
+an identity-keyed cache on the alist, as `syntax-lookup-index!` does. Lowering a form then costs
+O(1) per referenced global instead of O(session). A library unit's environment, which reuses
+this lookup, benefits the same way, with the same answers.
+
 Alternatives considered:
 
 - **An undo journal on mutable tables.** Every mutation would have to go through the journal, and
@@ -114,7 +127,19 @@ so when there is nothing to change:
   table says is absent". `repl-note-defines!` stops consing a name that is already present. These
   two lists are used only as sets (membership and reservation). The order change is verified, not
   assumed: see D8.
-- **Lists whose order reaches output** keep their order. Task 1 records which lists those are.
+- **`repl-finalize-transformer-globals!`** runs only when the form defined a macro. It rewrites
+  context rows whose origin is the current form's unit, and only a macro the current form
+  defined can hold such a row, because contexts are captured when a macro is defined. Skipping
+  it on other forms gives the same macros, and the own-macro and macro-environment lists keep
+  their identity.
+- **The owned-globals loop** visits only the names this form could have changed, not every
+  own name. Each form leaves every own name's current generation owned and keyed in the
+  environment, so only a name the form defined, or one whose environment entry it added, can
+  need either. When the macro filters replaced the environment, the loop visits every own
+  name, as today.
+- **Lists whose order reaches output** keep their order. Task 1.3 found none among these: the
+  owned-globals loop's additions and `*repl-known*` and `*repl-source-names*` are read only by
+  membership or first entry.
 
 ### D4. Session bindings are kept, not recomputed
 
@@ -135,19 +160,48 @@ for which a shadowed duplicate would change output gets a first-entry view from 
 ### D5. The expander accepts a prepared scope
 
 `frontend-expand-forms` gains an optional final argument: a prepared scope that carries the
-session's reserved-symbol set and the combined environment with its index. When it is present,
+session's reserved-symbol base and the combined environment with its index. When it is present,
 the expander:
 
-- tests reservation against the base set and a per-form set, instead of calling `reserve-data!`
-  over the session's bindings, known names and macros;
-- uses the prepared environment instead of `(append bindings macro-rows)`, seeding the lookup
-  index from the scope instead of rebuilding it.
+- tests reservation against the base and a per-form set, instead of calling `reserve-data!`
+  over the session's bindings, known names and macro environment. The form's own data and the
+  names it generates still go into the per-form set, as today;
+- uses the prepared environment instead of `(append bindings macro-rows)`, and the prepared
+  index instead of rebuilding one. The `(assq (car m) bindings)` in `macro-rows` answers from
+  the same index;
+- captures a transformer's context without superseded alias rows. A context is a copy of the
+  environment when the macro is defined. Today that copy holds no row a redefinition replaced,
+  because the merge removed it. Under D4 such a row stays in the list, shadowed. The scope
+  carries the set of superseded rows, and `serialize-transformer-context` drops exactly those.
+  It keeps local rows and import rows, which shadow legitimately and are captured today. So a
+  macro defined after a redefinition captures the rows it captures today. Without this, the
+  context would also reserve an old generation's symbol (see below). Defining a macro already
+  costs a copy of the environment, so the filter adds no order of cost.
+
+**The reserved base must be exact, not a superset.** `new-target` names a private definition
+`%binding.N.name`, with N restarting at 0 on every form, and such targets from earlier forms
+stay in the session's bindings. The reserved set is what makes a later form skip them. A base
+that kept symbols the session no longer holds could skip a candidate that today is accepted,
+which would change a generated name and the IR. So the base is a count per symbol of its
+occurrences in exactly the rows that `repl-session-bindings` derives today, in the known names,
+and in the macro environment, including each macro's captured context. The rows derived today
+are the newest row per source alias, plus every import, builtin and `%form-location` row, even
+one an own definition shadows:
+
+- **On the common path** (definitions and expressions), a new alias row adds its symbols. The
+  alias row it supersedes subtracts the old row's symbols. Known names only grow.
+- **On forms that change the macro environment or the import views** (a `define-syntax`, a
+  definition that prunes a macro, an import), the base is rebuilt from the lists. These forms
+  are already O(session): a macro's context is a copy of the session's bindings.
+
+The prepared environment is the maintained bindings rows (D4) in front of the macro rows. New
+rows are consed onto it, so its index is extended instead of rebuilt. A change to the macro
+environment or imports rebuilds it.
 
 The REPL maintains the scope through D2. When the argument is absent (every batch caller), the
-code path is the current one. The work that depends on the session's macros, not its definitions
-(`initial-macros` and `macro-rows`), is left per form unless task 1 measures it as significant.
-If it is significant, it moves into the scope too, refreshed only when the macro environment
-changes.
+code path is the current one. `initial-macros` and `macro-rows` stay per form: task 1.2 measured
+their helpers as flat in the number of definitions, since they are proportional to the session's
+macros, which mostly come from imports.
 
 Alternative considered: pass the REPL's tables as globals the expander reads. That couples the
 shared expander to REPL state invisibly, and would make the batch path's behavior depend on
@@ -174,22 +228,29 @@ transcript through the compile entry: definitions, redefinitions, a `define-synt
 a definition and one that is shadowed by one, `define-record-type`, an import, a failed form in
 the middle, and a group. After every form it rebuilds each table from the lists and compares it
 with the cache: same keys, same first entries. It also compares the maintained bindings with
-`repl-session-bindings`' current derivation, one first row per key. The check exists only in the
-test, so the shipped compiler does not carry it.
+`repl-session-bindings`' current derivation, one first row per key. It compares the reserved
+base with the symbol set `reserve-data!` would collect from the derived bindings, known names
+and macro environment: the base's symbols with a count above zero must be exactly that set. The
+check exists only in the test, so the shipped compiler does not carry it.
 
 Byte identity is checked separately. `emit repl` has no `--emit`, so a Chez harness,
 `bench/repl-ir-identity.sh`, drives the compile entry over a transcript corpus and writes the IR
 text each form returns. It runs once against a `git worktree` of the base commit and once against
 the edited source, and the outputs are compared form by form. The corpus is the existing REPL
-suites' inputs plus the D8 transcript. Then `make regen`, the self-compile and the source check confirm that the
-compiler's own IR is unchanged apart from the edited functions. Each of those is its own task.
+suites' inputs plus the D8 transcript. Then `make regen`, the self-compile and the source check
+confirm that the compiler's own IR is unchanged apart from the edited functions. Each of those
+is its own task.
 
 ### D9. Acceptance
 
-- **Measurement:** `gen-late.py N 200 GROUP_FILE` (group `load`ed) at N = 1,000, 2,000 and 4,000, median of 3 alternated runs
-  against the 0.23.2 build.
-- **Accept** if per-late-form cost at 4,000 is within 1.25 times the cost at 1,000. Today the
-  ratio is 2.9, and the slope is about 4.0 ms per 1,000 definitions.
+- **Measurement:** `bench/measure-late.sh` (group `load`ed) at N = 1,000, 2,000 and 4,000,
+  median of 3, alternated against the 0.23.2 build. It runs three session shapes:
+  - plain late definitions;
+  - late definitions that each call `g0`, `g1` and `g2`, the oldest definitions;
+  - plain late definitions after 20 session macros are defined.
+- **Accept** if, for each shape, per-late-form cost at 4,000 is within 1.25 times the cost at
+  1,000. Today the ratios are 2.9 (plain, 7.3 to 21.5 ms), 2.8 (references, 7.8 to 21.6 ms) and
+  5.4 (macros, 80.3 to 433.4 ms), each a median of 3 against 0.23.2.
 - **Record** the cost at N = 0 before and after, which is expected to fall as well.
 - **If the gate is missed,** profile the remainder. If the remaining cost is in a non-goal
   (imports, JIT), record it with its profile and accept. If it is in a definition-proportional
@@ -253,5 +314,4 @@ internal to one process. The change rolls back cleanly by reverting the pull req
 
 ## Open Questions
 
-- Whether `initial-macros` and `macro-rows` (D5) need to move into the prepared scope depends on
-  their measured share. Task 1 decides it, and the specs and tasks are the same either way.
+None. Task 1.2 settled D5's question: `initial-macros` and `macro-rows` stay per form.
