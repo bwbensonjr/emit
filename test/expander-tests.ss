@@ -506,5 +506,94 @@
 (check "the extended list's own rows are indexed" (lookup-tag 'v1 lookup-long) 1)
 (check "the list whose index moved still answers as a walk" (lookup-tag 'dup lookup-base) 'first)
 
+;; Body registration answers its membership questions from tables rather than list scans
+;; (#255; change: expand-registration-and-ci-scheduling).  These pin what the scans
+;; answered: the duplicate-definition errors, one registration per form, and the order of
+;; the source target and alias lists, which reaches the expansion result.
+(define registration-bindings
+  (append (map (lambda (s) (list s 'core (list 'builtin s) s))
+               (append *core-keywords* '(define-record-type)))
+          (map (lambda (p) (list (car p) 'primitive (list 'builtin (car p)) (car p)))
+               *integrable*)
+          (list (list 'list 'runtime '(builtin list) 'list))))
+(define (registration forms unit)
+  (frontend-expand-forms forms '() '() registration-bindings unit))
+(define (registration-error forms unit)
+  (guard (c [(message-condition? c)
+             (cons (condition-message c)
+                   (if (irritants-condition? c) (condition-irritants c) '()))])
+    (registration forms unit)
+    'accepted))
+(define (registration-lists forms unit)
+  (let ([result (registration forms unit)])
+    (list (frontend-source-targets result)
+          (frontend-private-targets result)
+          (frontend-source-aliases result))))
+(check "a duplicate internal definition is rejected"
+       (registration-error '((define (f) (define x 1) (define x 2) x)) '())
+       '("duplicate internal definition" x))
+(check "an internal define-syntax duplicating a define is rejected"
+       (registration-error
+         '((define (f) (define x 1) (define-syntax x (syntax-rules () ((_) 2))) x))
+         '())
+       '("duplicate internal definition" x))
+(check "an internal define duplicating a record accessor is rejected"
+       (registration-error
+         '((define (f) (define-record-type pt (make-pt a) pt? (a pt-a)) (define pt-a 1) 0))
+         '())
+       '("duplicate internal definition" pt-a))
+(check "a library binding by define then define-syntax is rejected"
+       (registration-error '((define x 1) (define-syntax x (syntax-rules () ((_) 2))))
+                           '(test registration))
+       '("binding has both define and define-syntax" x))
+(check "a library binding by define-syntax then define is rejected"
+       (registration-error '((define-syntax x (syntax-rules () ((_) 2))) (define x 1))
+                           '(test registration))
+       '("binding has both define and define-syntax" x))
+(check "a library may define one name twice"
+       (registration-error '((define x 1) (define x 2)) '(test registration))
+       'accepted)
+(check "a top-level record type registers each name once"
+       (registration-lists
+         '((define-record-type point (make-point x y) point? (x point-x) (y point-y set-point-y!)))
+         '())
+       '((make-point point? point-x point-y set-point-y!)
+          ()
+          ((make-point . make-point)
+            (point? . point?)
+            (point-x . point-x)
+            (point-y . point-y)
+            (set-point-y! . set-point-y!))))
+(check "an internal record type takes one target per name"
+       (car (registration
+              '((define (g)
+                  (define-record-type pt (make-pt a) pt? (a pt-a))
+                  (define after 1)
+                  (pt-a (make-pt after))))
+              '()))
+       '((define g
+           (lambda ()
+             (define-record-type pt (%binding.0.make-pt a) %binding.1.pt? (a %binding.2.pt-a))
+             (define %binding.3.after 1)
+             (%binding.2.pt-a (%binding.0.make-pt %binding.3.after))))))
+(check "a top-level begin of definitions registers each one"
+       (registration-lists '((begin (define a 1) (define b 2)) (define c 3)) '())
+       '((a b c) () ((a . a) (b . b) (c . c))))
+(check "a name defined through two forms has one source alias"
+       (registration-lists '((define x 1) (define x 2) (begin (define x 3))) '())
+       '((x) () ((x . x))))
+(check "source targets, private targets and aliases keep their order"
+       (registration-lists
+         '((define-syntax hide (syntax-rules () ((_ n v) (begin (define tmp v) (define n tmp)))))
+           (define b 1)
+           (hide a 2)
+           (define car 3)
+           (hide c 4)
+           (define b 5))
+         '())
+       '((hide b %binding.0.car a c)
+          (%binding.1.tmp %binding.2.tmp)
+          ((hide . hide) (b . b) (car . %binding.0.car) (a . a) (c . c))))
+
 (printf "\n  ~a passed, ~a failed\n" pass fail)
 (exit (if (= fail 0) 0 1))

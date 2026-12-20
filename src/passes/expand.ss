@@ -1172,7 +1172,6 @@
         [source-targets '()]
         [private-targets '()]
         [source-aliases '()]
-        [top-targets '()]
         [macro-targets '()])
     ;; `reserved` keeps its order; the table answers membership in constant time.
     (define reserved-set (make-eq-hash-table))
@@ -1212,17 +1211,23 @@
           (if (reserved? candidate) (loop) (begin (reserve! candidate) candidate)))))
     ;; Keep canonical primitive references free even when source defines the
     ;; same spelling; exported aliases still retain that source spelling.
+    ;;
+    ;; Each top-level definition asks for its target once, so an alist of the targets
+    ;; made a program of N definitions quadratic.  Nothing walks them in order, so a
+    ;; table keyed by the syntax key replaces the list; `equal?` keys, as `assoc` used
+    ;; (issue #255; change: expand-registration-and-ci-scheduling, design D1).
+    (define top-targets (make-hash-table))
     (define (top-target name)
-      (let* ([key (syntax-key name)] [old (assoc key top-targets)])
+      (let* ([key (syntax-key name)] [old (hash-table-ref/default top-targets key #f)])
         (if old
-            (cdr old)
+            old
             (let ([target (if (and (equal? key (syntax-name name))
                                    (not (unit-qualified? (syntax-name name)))
                                    (not (integrable? (syntax-name name)))
                                    (not (memq (syntax-name name) known)))
                               (syntax-name name)
                               (new-target name))])
-              (set! top-targets (cons (cons key target) top-targets))
+              (hash-table-set! top-targets key target)
               target))))
     ;; Lowered locals must not share the colon-bearing namespace of imported
     ;; globals, including after alpha-renaming appends its numeric suffix.
@@ -1240,15 +1245,25 @@
                               (string-append "%binding." (number->string n) suffix))])
             (set! target-serial (+ n 1))
             (if (reserved? candidate) (loop) (begin (reserve! candidate) candidate))))))
+    ;; The source alias and target lists reach the expansion result in order, so they
+    ;; stay lists; each has a set beside it that answers "already noted?" in constant
+    ;; time, where a scan of the list made N definitions quadratic (issue #255; change:
+    ;; expand-registration-and-ci-scheduling, design D1).
+    (define source-alias-set (make-eq-hash-table))
+    (define source-target-set (make-eq-hash-table))
+    (define private-target-set (make-eq-hash-table))
     (define (note-top-target! name target)
       (if (equal? (syntax-key name) (syntax-name name))
           (begin
-            (unless (assq (syntax-name name) source-aliases)
+            (unless (hash-table-ref/default source-alias-set (syntax-name name) #f)
+              (hash-table-set! source-alias-set (syntax-name name) #t)
               (set! source-aliases
                 (cons (cons (syntax-name name) target) source-aliases)))
-            (unless (memq target source-targets)
+            (unless (hash-table-ref/default source-target-set target #f)
+              (hash-table-set! source-target-set target #t)
               (set! source-targets (cons target source-targets))))
-          (unless (memq target private-targets)
+          (unless (hash-table-ref/default private-target-set target #f)
+            (hash-table-set! private-target-set target #t)
             (set! private-targets (cons target private-targets)))))
     (define (macro-row entry)
       (list (car entry)
@@ -1538,7 +1553,6 @@
     (define (body fs env top? depth)
       (syntax-check-list 'body fs)
       (let ([group '()]
-            [declarations '()]
             [runtime '()]
             [pending (map (lambda (f) (cons f depth)) fs)]
             [expressions? #f]
@@ -1562,24 +1576,46 @@
                     (cons (car g) (added (cdr g))))))
             (set! environment-group group))
           environment-list)
-        (define (declared-head f)
-          (let ([old (assq f declarations)])
-            (if old (cdr old) (head-name f (environment)))))
+        ;; Registration asks, once or more per form, whether the form was already
+        ;; declared or registered and whether a name is already bound in the group.
+        ;; Scanning the lists for those answers made a body of N definitions quadratic.
+        ;; `declarations` is only looked up, so it is an eq table from form to head;
+        ;; `registered` and `group` keep their order, which reaches the output, and each
+        ;; has a table beside it that every addition updates.  Every list gained an entry
+        ;; only after its scan answered "absent", so keys are unique and a table answers
+        ;; exactly as the scan did (issue #255; change:
+        ;; expand-registration-and-ci-scheduling, design D1).
+        (define declarations (make-eq-hash-table))
+        (define (declared? f) (hash-table-ref/default declarations f #f))
+        (define (declare! f h)
+          (unless (declared? f) (hash-table-set! declarations f h)))
+        (define (declared-head f) (or (declared? f) (head-name f (environment))))
+        (define registered-set (make-eq-hash-table))
+        (define (registered? f) (hash-table-ref/default registered-set f #f))
+        (define (register-row! f row)
+          (hash-table-set! registered-set f #t)
+          (set! registered (cons (cons f row) registered)))
+        ;; Each binding key in `group` to the kinds bound to it here, `macro` and
+        ;; `runtime`: the duplicate-definition checks below read it.
+        (define group-kinds (make-hash-table))
+        (define (group-kinds-of key) (hash-table-ref/default group-kinds key '()))
+        (define (group-row! row)
+          (let ([key (syntax-binding-key row)])
+            (unless (memq (cadr row) (group-kinds-of key))
+              (hash-table-set! group-kinds key (cons (cadr row) (group-kinds-of key)))))
+          (set! group (cons row group)))
         (define (register! f)
           (let ([h (declared-head f)])
             (when (eq? h 'define-values) (register! (define-values-begin f)))
-            (when (and (memq h '(define define-syntax define-record-type))
-                       (not (assq f declarations)))
-              (set! declarations (cons (cons f h) declarations)))
+            (when (memq h '(define define-syntax define-record-type)) (declare! f h))
             (when (eq? h 'begin)
               (syntax-check-list 'begin f)
               (let ([prior registered])
                 (for-each register! (cdr f))
-                (when (and (not (eq? registered prior)) (not (assq f declarations)))
-                  (set! declarations (cons (cons f h) declarations)))))
+                (unless (eq? registered prior) (declare! f h))))
             (when (eq? h 'define-record-type)
               (check-record-type-form (syntax-datum f))
-              (unless (memp (lambda (p) (eq? f (car p))) registered)
+              (unless (registered? f)
                 (let ([ids (cons (car (caddr f))
                                  (cons (cadddr f)
                                        (apply append
@@ -1593,34 +1629,29 @@
                                         (list (if top? 'global 'lexical) unit target)
                                         target
                                         (syntax-key name))])
-                        (set! group (cons row group))
+                        (group-row! row)
                         (set! bindings-dirty? #t)
                         (when top? (note-top-target! name target))
-                        (set! registered (cons (cons f row) registered))))
+                        (register-row! f row)))
                     ids))))
             (when (memq h '(define define-syntax))
               (form-size f 3 #f h)
               (let* ([sig (cadr f)]
                      [name (if (and (eq? h 'define) (pair? sig)) (car sig) sig)])
                 (identifier! name h)
-                (unless (memp (lambda (p) (eq? f (car p))) registered)
-                  (when (and top?
-                             (pair? unit)
-                             (memp
-                               (lambda (r)
-                                 (and (equal? (syntax-key name) (syntax-binding-key r))
-                                      (not (eq? (cadr r)
-                                                (if (eq? h 'define-syntax)
-                                                    'macro
-                                                    'runtime)))))
-                               group))
+                (unless (registered? f)
+                  (when (and
+                          top?
+                          (pair? unit)
+                          (memp
+                            (lambda (kind)
+                              (not (eq? kind
+                                        (if (eq? h 'define-syntax) 'macro 'runtime))))
+                            (group-kinds-of (syntax-key name))))
                     (error 'expand
                            "binding has both define and define-syntax"
                            (syntax-name name)))
-                  (when (and (not top?)
-                             (memp (lambda (r)
-                                     (equal? (syntax-key name) (syntax-binding-key r)))
-                                   group))
+                  (when (and (not top?) (pair? (group-kinds-of (syntax-key name))))
                     (error 'expand "duplicate internal definition" (syntax-name name)))
                   (let* ([target (if top? (top-target name) (new-target name))]
                          [origin (if (eq? h 'define-syntax)
@@ -1636,12 +1667,12 @@
                                         (list 'macro-origin origin)
                                         target)
                                     (syntax-key name))])
-                    (set! group (cons row group))
+                    (group-row! row)
                     (set! bindings-dirty? #t)
                     (when (eq? h 'define-syntax)
                       (set! macro-targets (cons (cons origin target) macro-targets)))
                     (when top? (note-top-target! name target))
-                    (set! registered (cons (cons f row) registered))))))))
+                    (register-row! f row)))))))
         (define (compile-declarations!)
           (when bindings-dirty?
             (set! bindings-dirty? #f)
@@ -1670,7 +1701,7 @@
                    [binding (and (pair? f) (syntax-lookup (car f) e))])
               (set! pending (cdr pending))
               (cond
-                [(and (not (assq f declarations)) binding (eq? (cadr binding) 'macro))
+                [(and (not (declared? f)) binding (eq? (cadr binding) 'macro))
                   (set! pending
                     (cons (cons (apply/context (find-macro binding) f e d) (+ d 1))
                           pending))]

@@ -153,6 +153,38 @@ def select(data, profile, names):
     return suites
 
 
+def durations(path):
+    """Expected seconds per suite id, or None when the file does not exist.
+
+    The file only orders the work (design D3 of expand-registration-and-ci-scheduling):
+    a missing one means registry order. A malformed one is an error, so a broken file
+    cannot quietly turn the schedule off."""
+    try:
+        text = path.read_text()
+    except FileNotFoundError:
+        return None
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as error:
+        raise ValueError("malformed durations file " + str(path) + ": " + str(error))
+    seconds = data.get("seconds") if isinstance(data, dict) else None
+    if not isinstance(seconds, dict) or data.get("schema") != 1 or not all(
+            isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0
+            for value in seconds.values()):
+        raise ValueError("malformed durations file " + str(path) +
+                         ": expected schema 1 and non-negative seconds per suite")
+    return seconds
+
+
+def schedule(suites, seconds):
+    """The order to start SUITES in: suites with no recorded duration first, then the
+    rest longest first. The sort is stable, so ties and unrecorded suites keep registry
+    order. Only start order changes: the selection and the report are untouched."""
+    if seconds is None:
+        return list(suites)
+    return sorted(suites, key=lambda s: (s["id"] in seconds, -seconds.get(s["id"], 0)))
+
+
 def regeneration_hint(root):
     """Read local hints without creating one or triggering regeneration."""
     try:
@@ -397,6 +429,8 @@ def main():
     parser.add_argument("--direct", action="store_true")
     parser.add_argument("--registry", type=Path, default=ROOT / "tools/test-registry.json",
                         help=argparse.SUPPRESS)
+    parser.add_argument("--durations", type=Path, default=ROOT / "tools/test-durations.json",
+                        help=argparse.SUPPRESS)
     parser.add_argument("--legacy-developer", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("-q", action="store_true")
     parser.add_argument("-v", action="store_true")
@@ -428,6 +462,7 @@ def main():
                            coverage=s["coverage"] + ["r7rs-stale-exclusions"])
                       if s["id"] == "r7rs-small-suite-vendored-sections-only" else s
                       for s in suites]
+        recorded = durations(args.durations)
     except (ValueError, KeyError, OSError) as error:
         parser.error(str(error))
     if args.changed and policy["docs_only"] and not args.suite and not args.legacy_developer:
@@ -509,9 +544,19 @@ def main():
         immutable_seed = tree_digest(seed)
         # Every suite gets a fresh copy, including Git and compiled seed files;
         # no mutable library/object cache is shared between workers.
+        # Longest first, so a long suite does not start last and set the finish time.
+        # The pool starts suites in submission order; the report is sorted back below.
+        ordered = schedule(suites, recorded)
+        if recorded is None:
+            narrate("schedule registry order [no " + str(args.durations) + "]")
+        else:
+            unrecorded = sum(1 for s in suites if s["id"] not in recorded)
+            narrate("schedule longest first from " + str(args.durations) + " [" +
+                    str(len(suites) - unrecorded) + " recorded, " + str(unrecorded) +
+                    " unrecorded first]")
         test_start = time.monotonic()
         with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
-            futures = [pool.submit(executor.suite, suite, seed) for suite in suites]
+            futures = [pool.submit(executor.suite, suite, seed) for suite in ordered]
             for future in concurrent.futures.as_completed(futures):
                 report["results"].append(future.result())
         report["test_seconds"] = round(time.monotonic() - test_start, 3)

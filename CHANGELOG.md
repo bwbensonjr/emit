@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.23.2
+
+- Expanding many definitions grows linearly instead of quadratically, and the compiled output is
+  byte-identical. Body registration answered its "already declared, registered, or bound?"
+  questions by scanning lists that grow with the body; it now answers them from tables, and keeps
+  the lists only where their order reaches the output. On macOS arm64, medians of three `emit run`s
+  against 0.23.1: 4,000 one-line definitions 2.04 s -> 0.79 s, 2,000 0.61 s -> 0.36 s. Duplicate
+  definitions are rejected with the same messages. Fixes #255.
+- The native test runner starts suites longest first, from expected durations in
+  `tools/test-durations.json`, which `tools/test-durations.py` writes from CI reports. Suites with no
+  recorded duration start first. Which suites run, and their outcomes, are unchanged.
+- CI's native cells run 3 suites at a time instead of 2. Each suite's children still run one job.
+  Mean test time fell 15 to 19% on `macos-15` and 17 to 25% on `ubuntu-24.04`, where 4 workers
+  were slower than 2. Fixes #276.
+
 ## 0.23.1
 
 - Compiling a program with thousands of top-level forms or definitions is linear or close to it,
