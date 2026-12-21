@@ -177,9 +177,15 @@
     ;; cannot tell from the digit zero), the #\xHH decoder itself, and the allocation-free
     ;; case-insensitive compare the non-finite tokens are matched with.
     rd-intraline rd-line-continuation rd-hex-digit? rd-char-hex rd-ci=?
+    ;; ... and the source of more input, which every end-of-input test asks before taking
+    ;; its end branch (change: reader-input-on-demand, design D1, D2)
+    rd-more rd-set-more! rd-refill rd-view-past rd-latest
     ;; port representation
     %port-rtd-cell %port-rtd %make-port %check-input-port %input-port-arg1
-    %check-output-port %port-buf %port-at-eof? %stdout-port %stderr-port %stdin-port
+    %check-output-port %port-buf %port-more %port-at-eof? %stdout-port %stderr-port
+    %stdin-port
+    ;; the standard input port's on-demand text (change: reader-input-on-demand)
+    %stdin-source %port-has? %port-compact!
     ;; binary ports (change: r7rs-small-alignment, design D7)
     %make-binary-port %check-binary-port %binary-input-arg %binary-output-arg
     %byte-range %byte-at-eof? %byte-reserve! %flush-binary-file
@@ -377,8 +383,15 @@
     ;; *reader-report-shared-with-read* below.  They report, and reporting is what D10
     ;; keeps out of the substrate.
     rd-fold-char rd-fold-token
-    ;; the port representation
-    %port-rtd-cell %port-rtd %make-port %make-binary-port %port-buf))
+    ;; --- the source of more input (change: reader-input-on-demand, design D2) ----
+    ;; rd-more is the global every end test consults; a library cannot assign another
+    ;; library's global, so (scheme read) and (scheme load) set it through rd-set-more!.
+    ;; None of them raises.
+    rd-more rd-set-more! rd-refill rd-view-past rd-latest
+    ;; the port representation, and the port's source of more input for rd-more.
+    ;; %port-compact! is here so the REPL can drop the input it has read between forms.
+    %port-rtd-cell %port-rtd %make-port %make-binary-port %port-buf %port-more
+    %port-compact!))
 
 ;;; 2. Defined in BOTH the substrate and (scheme cxr), exported by both, and NOT by
 ;;;    (scheme base) -- the depth-3 compositional accessors plus `cadddr`.  R7RS-small puts

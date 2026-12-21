@@ -726,7 +726,9 @@
     (%mv->list "rt_mv_to_list") (%symbol? "rt_symbol_p") (%string? "rt_string_p")
     (%char? "rt_char_p") (%boolean? "rt_boolean_p") (%integer? "rt_integer_p")
     (%exact? "rt_exact_p") (%read-all-stdin "rt_read_all_stdin") (%display "rt_display")
-    (%write "rt_write_val") (%newline "rt_newline")
+    ;; change: reader-input-on-demand -- the standard input port's on-demand buffer
+    (%stdin-refill "rt_stdin_refill") (%stdin-drop "rt_stdin_drop")
+    (%stdin-ready? "rt_stdin_ready") (%write "rt_write_val") (%newline "rt_newline")
     (%write-simple "rt_write_simple_val") (%write-shared "rt_write_shared_val")
     ;; change: scheme-io-library -- eof object, file/handle edge prims, and the
     ;; port-directed forms of the output procedures (the same printer, with `out`
@@ -1845,6 +1847,9 @@
     "declare i64 @rt_integer_p(i64)\n"
     "declare i64 @rt_exact_p(i64)\n"
     "declare i64 @rt_read_all_stdin()\n"
+    "declare i64 @rt_stdin_refill(i64)\n"
+    "declare i64 @rt_stdin_drop(i64)\n"
+    "declare i64 @rt_stdin_ready()\n"
     "declare i64 @rt_no_prelude_p()\n"
     "declare i64 @rt_dump_level()\n"
     "declare i64 @rt_stderr_write(i64, i64)\n"

@@ -1400,20 +1400,57 @@
 ;;; A construct that cannot be completed or read travels outward as a NEGATIVE index.
 ;;; No valid position is negative, so the `(< i n)` test that already guards every scan
 ;;; rejects it, and the ENTRY POINTS -- read-from-string, read-all-from-string, and
-;;; (scheme read)'s `read`, which live where `error` does -- turn it into an error.  A
-;;; consumer that needs a different answer from the same signal gives one: the REPL's
-;;; input-completeness probe maps it to "incomplete -- keep typing".
+;;; (scheme read)'s `read`, which live where `error` does -- turn it into an error.  An
+;;; unfinished construct is reported only once the input has ended: the standard input
+;;; port is first asked for more, so the REPL, which reads its forms with this reader,
+;;; waits for the next line instead (change: reader-input-on-demand, design D1).
 ;;;
 ;;; The sentinel CARRIES the position the construct opened at, so the message can name
 ;;; it (and can re-extract the offending token from the source text): position p encodes
-;;; as -3 - p.  -1 and -2 stay unused here, which is what lets the probe keep its own
-;;; fc-incomplete/fc-malformed codes in the same integer channel (src/repl-core.ss).
+;;; as -3 - p.  -1 and -2 stay unused.
 ;;; A failing rd-* result is (REASON . sentinel) -- the pair shape every rd-* returns,
 ;;; with a symbol in place of the datum saying what went wrong.
 (define (rd-fail-code p) (- -3 p)) ; opened at p -> the sentinel index
 (define (rd-fail? i) (< i 0))
 (define (rd-fail-pos i) (- (- 0 i) 3)) ; the sentinel index -> the position
 (define (rd-fail why p) (cons why (rd-fail-code p)))
+
+;;; --- the end of the buffer is not the end of the input (change: reader-input-on-demand,
+;;; design D1, D2) ------------------------------------------------------------------------
+;;; Every rd-* procedure takes the input as a string S of length N, and N is only where the
+;;; text read SO FAR ends.  The standard input port delivers its input a line at a time, so
+;;; when a scan reaches N it first asks for more, and takes its end-of-input branch only
+;;; when there is none.  Files and strings have no more to give, so for them that branch
+;;; is taken exactly as before.
+;;;
+;;; The input only grows at its end during a read, and every string a procedure is handed
+;;; is an exact-length VIEW of a prefix of it.  A later view agrees with an earlier one
+;;; below the earlier one's length, so a caller holding an older view is still right for
+;;; every index below its own N.  A callee that consumed more input returns an index at or
+;;; past the caller's N; the caller's own end test then fails, asks for more, and is handed
+;;; the view that already exists, without reading.  Positions never shift during a read,
+;;; so a failure code means the same position whichever view it was found in.
+;;;
+;;; `rd-more` is #f, or the source: a procedure taking the caller's N that answers a view
+;;; longer than N -- the latest one if it already is, else after reading more -- or #f at
+;;; end of input.  It is a global rather than a field of the reader state because a dozen
+;;; lexeme procedures have no state argument, and tests and libraries call them directly.
+;;; Every ENTRY POINT sets it first -- read-from-string and rd-all to #f, %read-port to its
+;;; port's source -- so a raise in the middle of one read cannot leave a source behind for
+;;; the next.  The reader calls no Scheme code that could re-enter it while a source runs.
+;;; A library cannot assign another library's global, hence the setter.
+(define rd-more #f)
+(define (rd-set-more! source) (set! rd-more source))
+(define (rd-refill n) (if rd-more (rd-more n) #f)) ; a view longer than N, or #f
+;;; A view holding index J, or #f when the input ends at or before J.  For a lookahead
+;;; past the character a procedure has already tested.
+(define (rd-view-past s n j)
+  (if (< j n)
+      s
+      (let ([v (rd-refill n)]) (if v (rd-view-past v (string-length v) j) #f))))
+;;; A view at least J characters long, for cutting text out of the input after a scan
+;;; that ended at J.  The scan may have refilled, so S may be older than its result.
+(define (rd-latest s j) (if (<= j (string-length s)) s (rd-refill (string-length s))))
 
 ;;; Reader state has two deliberately different lifetimes.  Slot 0 is a mutable
 ;;; one-element fold-mode cell shared by every datum from one source/port.  Slots
@@ -1427,30 +1464,34 @@
 (define (rd-fold? st) (vector-ref (vector-ref st 0) 0))
 (define (rd-set-fold! st v) (vector-set! (vector-ref st 0) 0 v))
 
+;;; Compares a character at a time and asks for more only to reach the next one, so a
+;;; mismatch already in hand is answered without waiting for input.
 (define (rd-match-at? s n i text)
   (let ([m (string-length text)])
-    (and (<= (+ i m) n)
-         (let loop ([k 0])
-           (if (= k m)
-               #t
-               (and (= (char->integer (string-ref s (+ i k)))
-                       (char->integer (string-ref text k)))
-                    (loop (+ k 1))))))))
+    (let loop ([s s] [n n] [k 0])
+      (cond
+        [(= k m) #t]
+        [(< (+ i k) n) (and (= (char->integer (string-ref s (+ i k)))
+                               (char->integer (string-ref text k)))
+                            (loop s n (+ k 1)))]
+        [else (let ([v (rd-refill n)]) (and v (loop v (string-length v) k)))]))))
 (define (rd-directive-end s n i text)
   (let ([j (+ i (string-length text))])
-    (and (rd-match-at? s n i text) (or (= j n) (rd-delim? (string-ref s j))) j)))
+    (and (rd-match-at? s n i text)
+         (let ([v (rd-view-past s n j)]) (or (not v) (rd-delim? (string-ref v j))))
+         j)))
 
-(define (rd-skip-line s n i) ; index just past the next newline (or n)
+(define (rd-skip-line s n i) ; index just past the next newline (or the end)
   (if (< i n)
       (if (= (char->integer (string-ref s i)) 10) (+ i 1) (rd-skip-line s n (+ i 1)))
-      i))
+      (let ([v (rd-refill n)]) (if v (rd-skip-line v (string-length v) i) i))))
 ;;; #| ... |# NESTS (R7RS 7.1.2): the first |# closes only the innermost open block, so
 ;;; this counts depth rather than scanning for the first close.  p is where the OUTERMOST
 ;;; #| opened, and is what an unterminated comment reports.
 (define (rd-block-open? s n i) ; "#|" begins at i
   (and (= (char->integer (string-ref s i)) 35)
-       (< (+ i 1) n)
-       (= (char->integer (string-ref s (+ i 1))) 124)))
+       (let ([v (rd-view-past s n (+ i 1))])
+         (and v (= (char->integer (string-ref v (+ i 1))) 124)))))
 (define (rd-skip-block s n i d p) ; inside a block comment at depth d
   (if (< (+ i 1) n)
       (let ([a (char->integer (string-ref s i))]
@@ -1461,11 +1502,11 @@
           [(and (= a 35) (= b 124)) ; #|  opens another
             (rd-skip-block s n (+ i 2) (+ d 1) p)]
           [else (rd-skip-block s n (+ i 1) d p)]))
-      (rd-fail-code p)))
+      (let ([v (rd-refill n)])
+        (if v (rd-skip-block v (string-length v) i d p) (rd-fail-code p)))))
 ;;; A block comment is WHITESPACE (design D1), so it is skipped here rather than
-;;; dispatched as a datum -- which makes it work everywhere whitespace already works
-;;; and gives the REPL probe the same answer for free, since the probe shares this
-;;; helper.  (`#;` cannot live here: discarding a datum needs a full recursive read.)
+;;; dispatched as a datum -- which makes it work everywhere whitespace already works.
+;;; (`#;` cannot live here: discarding a datum needs a full recursive read.)
 (define (rd-skip-ws s n i st) ; next non-space token; directives mutate ST
   (if (and (<= 0 i) (< i n))
       (let ([c (string-ref s i)])
@@ -1481,10 +1522,14 @@
             =>
             (lambda (j) (rd-set-fold! st #f) (rd-skip-ws s n j st))]
           [else i]))
-      i))
+      (if (< i 0)
+          i
+          (let ([v (rd-refill n)]) (if v (rd-skip-ws v (string-length v) i st) i)))))
 
-(define (rd-token-end s n i) ; first delimiter index >= i (or n)
-  (if (< i n) (if (rd-delim? (string-ref s i)) i (rd-token-end s n (+ i 1))) i))
+(define (rd-token-end s n i) ; first delimiter index >= i (or the end)
+  (if (< i n)
+      (if (rd-delim? (string-ref s i)) i (rd-token-end s n (+ i 1)))
+      (let ([v (rd-refill n)]) (if v (rd-token-end v (string-length v) i) i))))
 
 (define (rd-all-digits? tok a m)
   (if (< a m) (if (rd-digit? (string-ref tok a)) (rd-all-digits? tok (+ a 1) m) #f) #t))
@@ -1765,7 +1810,7 @@
         ;; used to intern the empty symbol and return i unchanged, which spun rd-list
         ;; forever; reporting it is what makes `#;` before a closing paren terminate.
         (rd-fail (quote rd-unexpected) i)
-        (let ([tok (substring s i j)])
+        (let ([tok (substring (rd-latest s j) i j)])
           (let ([v (rd-number tok 10)])
             (cond
               [(eq? v (quote rd-not-a-number))
@@ -1773,9 +1818,12 @@
               [(rd-number-reason? v) (rd-fail v i)]
               [else (cons v j)]))))))
 
-;;; The token a sentinel position points at, so a report can name what it read.
+;;; The token a sentinel position points at, so a report can name what it read.  A report
+;;; is made once the read has ended, from the latest view, so this asks for nothing more.
 (define (rd-token-at s n p)
-  (if (and (<= 0 p) (< p n)) (substring s p (rd-token-end s n (+ p 1))) ""))
+  (if (and (<= 0 p) (< p n))
+      (let ([j (rd-token-end s n (+ p 1))]) (substring (rd-latest s j) p j))
+      ""))
 
 (define (rd-hex-digit c) ; hex char -> value (0 for non-hex)
   (let ([k (char->integer c)])
@@ -1800,7 +1848,7 @@
       (if (= (char->integer (string-ref s i)) 59) ; ;
           (cons acc (+ i 1))
           (rd-hex s n (+ i 1) (+ (* acc 16) (rd-hex-digit (string-ref s i)))))
-      (cons acc i)))
+      (let ([v (rd-refill n)]) (if v (rd-hex v (string-length v) i acc) (cons acc i)))))
 (define (rd-str-esc c) ; escape letter -> the character it denotes
   (let ([k (char->integer c)])
     (cond
@@ -1817,7 +1865,7 @@
   (if (< i n)
       (let ([k (char->integer (string-ref s i))])
         (if (if (= k 32) #t (= k 9)) (rd-intraline s n (+ i 1)) i))
-      i))
+      (let ([v (rd-refill n)]) (if v (rd-intraline v (string-length v) i) i))))
 
 ;;; A `\` LINE CONTINUATION (R7RS 6.7): backslash, optional intraline whitespace, a line
 ;;; ending, optional intraline whitespace -- the whole run contributing NO characters, so a
@@ -1827,25 +1875,22 @@
 ;;; All three line endings R7RS admits are accepted (LF, CR, CRLF), because a source file
 ;;; with CRLF endings would otherwise leave a stray return in every continued string.
 (define (rd-line-continuation s n j)
-  (let ([w (rd-intraline s n j)])
-    (if (< w n)
-        (let ([k (char->integer (string-ref s w))])
+  (let* ([w (rd-intraline s n j)] [v (rd-view-past s n w)])
+    (if v
+        (let ([k (char->integer (string-ref v w))] [m (string-length v)])
           (cond
-            [(= k 10) (rd-intraline s n (+ w 1))]
-            [(= k 13)
-              (rd-intraline
-                s
-                n
-                (if (< (+ w 1) n)
-                    (if (= (char->integer (string-ref s (+ w 1))) 10) (+ w 2) (+ w 1))
-                    (+ w 1)))]
+            [(= k 10) (rd-intraline v m (+ w 1))]
+            [(= k 13) (let ([u (rd-view-past v m (+ w 1))])
+                        (if (and u (= (char->integer (string-ref u (+ w 1))) 10))
+                            (rd-intraline u (string-length u) (+ w 2))
+                            (rd-intraline v m (+ w 1))))]
             [else #f]))
         #f)))
 
 ;; `open` is the index of the opening " -- carried so the report can name where the string
 ;; STARTED, which is where the missing delimiter belongs (change: reader-input-termination).
 (define (rd-string s n i open) ; i just past opening "; decodes escapes
-  (let loop ([i i] [acc (quote ())])
+  (let loop ([s s] [n n] [i i] [acc (quote ())])
     (if
       (< i n)
       (let* ([c (string-ref s i)] [k (char->integer c)])
@@ -1855,26 +1900,34 @@
             ;; The escaped character must EXIST.  A source ending in a dangling backslash
             ;; used to read s[n] -- past the end of the input, and silently, because
             ;; indexed access is unchecked (issue #70).  A dangling \xHH needs no arm of
-            ;; its own: rd-hex stops at n, so the loop re-enters and ends below.
-            (if
-              (<= n (+ i 1))
-              (rd-fail (quote rd-unterminated-string) open)
-              (let ([e (string-ref s (+ i 1))]
-                    ;; Tested BEFORE \xHH; and before the escape table: a backslash that
-                    ;; begins a continuation is not naming a character at all, so it must
-                    ;; not reach rd-str-esc (which would answer the whitespace itself).
-                    [cont (rd-line-continuation s n (+ i 1))])
-                (cond
-                  [cont (loop cont acc)]     ; contributes nothing
-                  [(= (char->integer e) 120) ; \xHH;
-                    (let ([hx (rd-hex s n (+ i 2) 0)])
-                      (loop (cdr hx) (cons (integer->char (car hx)) acc)))]
-                  [else (loop (+ i 2)
-                              (cons (rd-str-esc e) acc))])))] ; \a \b \n \t \r \\ \"
-          [else (loop (+ i 1) (cons c acc))]))
-      ;; NOT end of input: closing the string here fabricates a datum the source does not
-      ;; contain, so a truncated file compiled as though complete (issue #66).
-      (rd-fail (quote rd-unterminated-string) open))))
+            ;; its own: rd-hex stops at the end, so the loop re-enters and ends below.
+            (let ([v (rd-view-past s n (+ i 1))])
+              (if
+                (not v)
+                (rd-fail (quote rd-unterminated-string) open)
+                (let* ([m (string-length v)]
+                       [e (string-ref v (+ i 1))]
+                       ;; Tested BEFORE \xHH; and before the escape table: a backslash
+                       ;; that begins a continuation is not naming a character at all, so
+                       ;; it must not reach rd-str-esc (which would answer the whitespace
+                       ;; itself).
+                       [cont (rd-line-continuation v m (+ i 1))])
+                  (cond
+                    [cont (loop v m cont acc)] ; contributes nothing
+                    [(= (char->integer e) 120) ; \xHH;
+                      (let ([hx (rd-hex v m (+ i 2) 0)])
+                        (loop v m (cdr hx) (cons (integer->char (car hx)) acc)))]
+                    [else (loop v
+                                m
+                                (+ i 2)
+                                (cons (rd-str-esc e) acc))]))))] ; \a \b \n \t \r \\ \"
+          [else (loop s n (+ i 1) (cons c acc))]))
+      (let ([v (rd-refill n)])
+        (if v
+            (loop v (string-length v) i acc)
+            ;; NOT end of input: closing the string here fabricates a datum the source
+            ;; does not contain, so a truncated file compiled as though complete (#66).
+            (rd-fail (quote rd-unterminated-string) open))))))
 
 ;;; Datum labels.  Each entry is (number . #(state value)); `state` is pending
 ;;; while the labelled datum is being parsed and done afterward.  A reference to
@@ -1894,7 +1947,9 @@
 (define (rd-seen? x seen)
   (if (null? seen) #f (if (eq? x (car seen)) #t (rd-seen? x (cdr seen)))))
 (define (rd-label-scan s n i)
-  (if (and (< i n) (rd-digit? (string-ref s i))) (rd-label-scan s n (+ i 1)) i))
+  (if (< i n)
+      (if (rd-digit? (string-ref s i)) (rd-label-scan s n (+ i 1)) i)
+      (let ([v (rd-refill n)]) (if v (rd-label-scan v (string-length v) i) i))))
 
 (define (rd-resolve st x seen)
   (cond
@@ -1925,11 +1980,12 @@
       r
       (cons (rd-resolve st (car r) (quote ())) (cdr r))))
 
-(define (rd-label s n i st) ; i at first digit after #
-  (let ([j (rd-label-scan s n i)])
-    (if (>= j n)
+(define (rd-label s0 n0 i st) ; i at first digit after #
+  (let* ([j (rd-label-scan s0 n0 i)] [s (rd-view-past s0 n0 j)])
+    (if (not s)
         (rd-fail (quote rd-label) (- i 1))
-        (let* ([label (rd-digits s i j 0)]
+        (let* ([n (string-length s)]
+               [label (rd-digits s i j 0)]
                [kind (char->integer (string-ref s j))]
                [old (rd-label-find st label)])
           (cond
@@ -1950,7 +2006,8 @@
                                 (vector-set! cell 1 v)
                                 r))))))]
             [(= kind 35) ; #N#
-              (if (and (< (+ j 1) n) (not (rd-delim? (string-ref s (+ j 1)))))
+              (if (let ([v (rd-view-past s n (+ j 1))])
+                    (and v (not (rd-delim? (string-ref v (+ j 1))))))
                   (rd-fail (quote rd-label) (- i 1))
                   (if old
                       (let ([cell (cdr old)])
@@ -1963,7 +2020,10 @@
 (define (rd-hash s n i st) ; i just past #
   (if
     (<= n i)
-    (rd-fail (quote rd-eof) (- i 1)) ; a lone trailing #
+    (let ([v (rd-refill n)])
+      (if v
+          (rd-hash v (string-length v) i st)
+          (rd-fail (quote rd-eof) (- i 1)))) ; a lone #
     (let ([k (char->integer (string-ref s i))])
       (cond
         ;; #t / #true / #f / #false -- R7RS 7.1.1 gives each boolean two spellings, and the
@@ -1973,7 +2033,7 @@
         ;; spelling (`#tfoo`) is REPORTED rather than read as #t with a tail, because R7RS
         ;; requires a delimiter here and the tail is exactly the silent misread being fixed.
         [(if (= k 116) #t (= k 102))
-          (let ([tok (substring s i (rd-token-end s n i))])
+          (let ([tok (let ([j (rd-token-end s n i)]) (substring (rd-latest s j) i j))])
             (cond
               [(string=? tok "t") (cons #t (+ i 1))]
               [(string=? tok "true") (cons #t (+ i 4))]
@@ -1998,9 +2058,10 @@
                                (rd-datum s n (rd-skip-ws s n (+ i 1) child) child))])
             (if (rd-fail? (cdr r)) r (rd-datum s n (rd-skip-ws s n (cdr r) st) st)))]
         [(and (= k 117) ; #u8( ... ) -> bytevector
-              (< (+ i 2) n)
-              (= (char->integer (string-ref s (+ i 1))) 56)  ; 8
-              (= (char->integer (string-ref s (+ i 2))) 40)) ; (
+              (let ([v (rd-view-past s n (+ i 2))])
+                (and v
+                     (= (char->integer (string-ref v (+ i 1))) 56)    ; 8
+                     (= (char->integer (string-ref v (+ i 2))) 40)))) ; (
           (let ([r (rd-list s
                             n
                             (+ i 3)
@@ -2014,7 +2075,7 @@
         ;; comment (issues #25, #59); a # token that is not a recognized datum is now
         ;; reported, naming itself.
         [else (let ([j (rd-token-end s n i)])
-                (let ([v (rd-number (substring s (- i 1) j) 10)])
+                (let ([v (rd-number (substring (rd-latest s j) (- i 1) j) 10)])
                   (if (rd-number-reason? v) (rd-fail v (- i 1)) (cons v j))))]))))
 
 ;;; A multi-character #\ name -> the character it denotes, or #f when the name is not one
@@ -2057,21 +2118,28 @@
               acc)))
       #f))
 
-(define (rd-char s n i st) ; i at '\' of #\ ; content at i+1
-  (let* ([cs (+ i 1)]
-         [end (rd-token-end s n (+ cs 1))] ; force the first content char in
-         [tok (substring s cs end)])
+(define (rd-char s0 n0 i st) ; i at '\' of #\ ; content at i+1
+  (let ([s (rd-view-past s0 n0 (+ i 1))])
     (if
-      (= (string-length tok) 1)
-      (cons (string-ref s cs) end) ; single-character literal
-      (let* ([name (if (rd-fold? st) (rd-fold-token tok) tok)] [hx (rd-char-hex name)])
-        (if hx
-            (cons (integer->char hx) end) ; #\xHH
-            ;; `(- i 1)` is the `#`, so the report names the whole `#\name` token.
-            (let ([c (rd-char-name name)])
-              (if c
-                  (cons c end) ; named character
-                  (rd-fail (quote rd-char-name) (- i 1)))))))))
+      (not s)
+      ;; `#\` with nothing after it.  This used to cut a token past the end of the input,
+      ;; which failed in `substring` rather than as a read error.
+      (rd-fail (quote rd-eof) (- i 1))
+      (let* ([n (string-length s)]
+             [cs (+ i 1)]
+             [end (rd-token-end s n (+ cs 1))] ; force the first content char in
+             [tok (substring (rd-latest s end) cs end)])
+        (if (= (string-length tok) 1)
+            (cons (string-ref s cs) end) ; single-character literal
+            (let* ([name (if (rd-fold? st) (rd-fold-token tok) tok)]
+                   [hx (rd-char-hex name)])
+              (if hx
+                  (cons (integer->char hx) end) ; #\xHH
+                  ;; `(- i 1)` is the `#`, so the report names the whole `#\name` token.
+                  (let ([c (rd-char-name name)])
+                    (if c
+                        (cons c end) ; named character
+                        (rd-fail (quote rd-char-name) (- i 1)))))))))))
 
 ;;; R7RS 7.1.1 bar-quoted identifier: | opens a name that runs to the matching |, with
 ;;; the \| and \xHH; escapes the standard gives it.  The result is an ORDINARY interned
@@ -2079,20 +2147,25 @@
 ;;; makes this a new LEXEME, not a new value.  ( `|` is deliberately NOT added to
 ;;; rd-delim?: only a LEADING bar opens one, so a symbol like `a|b` still reads whole.)
 (define (rd-bar s n i p) ; i just past the opening |, which was at p
-  (let loop ([i i] [acc (quote ())])
-    (if (< i n)
-        (let ([c (string-ref s i)])
-          (let ([k (char->integer c)])
-            (cond
-              [(= k 124) (cons (string->symbol (list->string (reverse acc))) (+ i 1))]
-              [(and (= k 92) (< (+ i 1) n)) ; backslash escape
-                (let ([e (string-ref s (+ i 1))])
-                  (if (= (char->integer e) 120) ; \xHH;
-                      (let ([hx (rd-hex s n (+ i 2) 0)])
-                        (loop (cdr hx) (cons (integer->char (car hx)) acc)))
-                      (loop (+ i 2) (cons (rd-str-esc e) acc))))] ; \| \\ and the rest
-              [else (loop (+ i 1) (cons c acc))])))
-        (rd-fail (quote rd-bar) p))))
+  (let loop ([s s] [n n] [i i] [acc (quote ())])
+    (if
+      (< i n)
+      (let ([c (string-ref s i)])
+        (let ([k (char->integer c)])
+          (cond
+            [(= k 124) (cons (string->symbol (list->string (reverse acc))) (+ i 1))]
+            [(= k 92) ; backslash escape, when a character follows it
+              (let ([v (rd-view-past s n (+ i 1))])
+                (if (not v)
+                    (loop s n (+ i 1) (cons c acc))
+                    (let ([e (string-ref v (+ i 1))] [m (string-length v)])
+                      (if (= (char->integer e) 120) ; \xHH;
+                          (let ([hx (rd-hex v m (+ i 2) 0)])
+                            (loop v m (cdr hx) (cons (integer->char (car hx)) acc)))
+                          (loop v m (+ i 2) (cons (rd-str-esc e) acc))))))] ; \| \\ ...
+            [else (loop s n (+ i 1) (cons c acc))])))
+      (let ([v (rd-refill n)])
+        (if v (loop v (string-length v) i acc) (rd-fail (quote rd-bar) p))))))
 
 (define (rd-quote s n i st) ; 'x -> (quote x)
   (let ([r (rd-datum s n (rd-skip-ws s n i st) st)])
@@ -2104,7 +2177,7 @@
 
 (define (rd-unquote s n i st) ; ,x -> (unquote x); ,@x -> (unquote-splicing x)
   (if
-    (and (< i n) (= (char->integer (string-ref s i)) 64)) ; @  -> splicing
+    (let ([v (rd-view-past s n i)]) (and v (= (char->integer (string-ref v i)) 64))) ; @
     (let ([r (rd-datum s n (rd-skip-ws s n (+ i 1) st) st)])
       (if (rd-fail? (cdr r)) r (cons (list (quote unquote-splicing) (car r)) (cdr r))))
     (let ([r (rd-datum s n (rd-skip-ws s n i st) st)])
@@ -2117,8 +2190,8 @@
   (if (null? acc) tail (rd-append-reverse (cdr acc) (cons (car acc) tail))))
 (define (rd-datum-comment? s n i) ; "#;" begins at i
   (and (= (char->integer (string-ref s i)) 35)
-       (< (+ i 1) n)
-       (= (char->integer (string-ref s (+ i 1))) 59)))
+       (let ([v (rd-view-past s n (+ i 1))])
+         (and v (= (char->integer (string-ref v (+ i 1))) 59)))))
 ;; `open` is the index of the construct's FIRST character -- the `(` or `[`, and for a vector
 ;; or bytevector the `#`, so the report can name `#(` / `#u8(` rather than a bare paren.
 ;;
@@ -2127,10 +2200,9 @@
 ;; missing, and a position attached on the way out would be overwritten by every enclosing
 ;; list (change: reader-input-termination, design D1).
 ;;
-;; NOTE the divergence from `fc-list` (src/repl-core.ss), which answers `fc-incomplete` for
-;; the same text.  That is deliberate and directional, not a duplication to be unified: a
-;; host reading a stream can supply another line, a source file cannot.  Unifying the two
-;; would destroy multi-line entry at the prompt.
+;; Reaching the end of the text asks for more first (rd-refill), so a list still being typed
+;; at the prompt is waited for, and only a list the input ends inside is reported (change:
+;; reader-input-on-demand, design D1).
 (define (rd-list s n i acc st open) ; i after (; read until ) (supports . tail)
   (let ([j (rd-skip-ws s n i st)])
     (cond
@@ -2166,7 +2238,10 @@
                       (rd-list s n (cdr r) (cons (car r) acc) st open)))])]
       ;; NOT end of input: closing the list here fabricates a datum the source does not
       ;; contain, so a truncated file compiled as though complete (issue #66).
-      [else (rd-fail (quote rd-unterminated-list) open)])))
+      [else (let ([v (rd-refill n)])
+              (if v
+                  (rd-list v (string-length v) j acc st open)
+                  (rd-fail (quote rd-unterminated-list) open)))])))
 
 ;; After a dotted tail only datum comments may precede the close.  Anything else --
 ;; `(a . b c)` -- is a second datum after the dot and fails at its position, where the
@@ -2175,7 +2250,10 @@
   (let ([j (rd-skip-ws s n i st)])
     (cond
       [(rd-fail? j) (cons (quote rd-block-comment) j)]
-      [(<= n j) (rd-fail (quote rd-unterminated-list) open)]
+      [(<= n j) (let ([v (rd-refill n)])
+                  (if v
+                      (rd-list-close v (string-length v) j st open result)
+                      (rd-fail (quote rd-unterminated-list) open)))]
       [(let ([c (char->integer (string-ref s j))]) (or (= c 41) (= c 93)))
         (cons result (+ j 1))]
       [(rd-datum-comment? s n j)
@@ -2208,7 +2286,10 @@
       ;; A sentinel travelling outward (an unterminated block comment upstream), or a
       ;; datum the input ended before -- `#;` with nothing after it, say.  Neither is
       ;; raised here (design D2); the entry point reports.
-      (if (< i 0) (cons (quote rd-block-comment) i) (rd-fail (quote rd-eof) i))))
+      (cond
+        [(< i 0) (cons (quote rd-block-comment) i)]
+        [(rd-refill n) => (lambda (v) (rd-datum v (string-length v) i st))]
+        [else (rd-fail (quote rd-eof) i)])))
 
 ;;; --- where the reader's reports become errors (design D2) -------------------
 ;;; The lexeme layer answers a sentinel because it cannot raise; here `error` is in
@@ -2297,6 +2378,7 @@
       [else (%read-error (quote read) stem (rd-token-at s n p))])))
 
 (define (read-from-string s)
+  (rd-set-more! #f)
   (let ([n (string-length s)] [st (rd-state #f)])
     (let ([r (rd-finish st (rd-datum s n (rd-skip-ws s n 0 st) st))])
       (if (rd-fail? (cdr r)) (rd-report s n r #f) (car r)))))
@@ -2328,6 +2410,7 @@
 (define (read-all-from-source-ci s file) (rd-all s #t file))
 
 (define (rd-all s ci file)
+  (rd-set-more! #f)
   (let ([n (string-length s)] [base (rd-state ci)])
     (let loop ([i (rd-skip-ws s n 0 base)] [acc (quote ())])
       (cond
@@ -2357,15 +2440,17 @@
 ;;;               INPUT:  #f -- so a port-directed WRITE to an input port finds no
 ;;;                       fixnum in slot 0 and reports an error instead of writing
 ;;;   1 input?    #t input, #f output
-;;;   2 buf       INPUT: the whole source text, slurped (D2); #f = not yet slurped
-;;;               (the stdin port only -- see %port-buf).  OUTPUT STRING port: the
+;;;   2 buf       INPUT: the text the port holds -- the whole source for a file or
+;;;               string port (D2), the latest view of the runtime's stdin buffer for
+;;;               the stdin port (see %port-buf).  OUTPUT STRING port: the
 ;;;               runtime's storage reference (%port-output-storage), kept here only
 ;;;               so the collector sees it -- the port's buffer then lives exactly as
 ;;;               long as this record (change: load-fidelity-and-port-reclamation,
 ;;;               design D6; issue #262).  Never interpreted in Scheme.  Other
 ;;;               OUTPUT ports: #f
-;;;   3 pos       INPUT: cursor, a byte index into buf; OUTPUT: unused
-;;;   4 string?   #t for a string port (get-output-string is legal on it)
+;;;   3 pos       INPUT: cursor, a character index into buf; OUTPUT: unused
+;;;   4 string?   #t for a string port (get-output-string is legal on it).  The stdin
+;;;               port holds its source of more input here (see %port-more).
 ;;;   5 closed?   #t once closed
 ;;;   6 fold-cell INPUT: mutable one-element vector holding the persistent
 ;;;                       #!fold-case mode; OUTPUT: unused
@@ -2435,14 +2520,38 @@
       (error who "not an output port" p)
       (if (%record-ref p 5) (error who "port is closed" p) p)))
 
-;;; The source text of an input port, slurped on first use.  Every port EXCEPT the
-;;; stdin one arrives with its text already in hand (open-input-file slurps at open,
-;;; open-input-string is handed it).  current-input-port must NOT slurp when it is
-;;; created -- that would block every program at startup on a stdin nobody reads --
-;;; so it starts with #f here and pulls the stream in on the first actual read.
-(define (%port-buf p)
-  (let ((b (%record-ref p 2)))
-    (if b b (let ((s (%read-all-stdin))) (%record-set! p 2 s) s))))
+;;; The text an input port holds so far.  A file or string port holds all of its input
+;;; from the start (open-input-file reads the file at open, open-input-string is handed
+;;; it).  The standard input port starts with none and holds what its source has
+;;; delivered: the latest view of the runtime's stdin buffer (change:
+;;; reader-input-on-demand, design D3, D4).
+(define (%port-buf p) (%record-ref p 2))
+
+;;; The port's source of more input, for the reader (rd-more), or #f when the port holds
+;;; all of its input already -- every port except standard input (change:
+;;; reader-input-on-demand, design D4).  Slot 4 holds it: an input port's slot 4 is
+;;; otherwise only #t for a string port, which no input operation reads.
+(define (%port-more p) (let ((m (%record-ref p 4))) (if (procedure? m) m #f)))
+
+;;; The standard input port's source.  Given the caller's N, it answers the port's text
+;;; once that is longer than N, asking the runtime for a line at a time, or #f at end of
+;;; input.  Each line arrives as a new view, which the port keeps in slot 2.
+(define (%stdin-source p)
+  (lambda (n)
+    (let loop ()
+      (let ((s (%record-ref p 2)))
+        (if (< n (string-length s))
+            s
+            (let ((v (%stdin-refill p)))
+              (if v (begin (%record-set! p 2 v) (loop)) #f)))))))
+
+;;; Forget the text a port with a source has consumed, so a long session does not keep all
+;;; of its input.  Only BETWEEN operations: positions shift, so no read may be in progress.
+;;; It runs when at least 4096 characters are consumed and they are at least half the text.
+(define (%port-compact! p)
+  (let ((i (%record-ref p 3)))
+    (if (and (%port-more p) (<= 4096 i) (<= (string-length (%record-ref p 2)) (* 2 i)))
+        (begin (%record-set! p 2 (%stdin-drop i)) (%record-set! p 3 0)))))
 
 ;;; --- input ports ----------------------------------------------------------
 ;;; open-input-file SLURPS (design D2), which is precisely what makes a file port
@@ -2458,7 +2567,17 @@
         (%make-port #f #t s 0 #f #f)
         (%file-error 'open-input-file "cannot open file for input" path))))
 
-(define (%port-at-eof? p) (>= (%record-ref p 3) (string-length (%port-buf p))))
+;;; Whether the port's text reaches index I, asking its source for more if it has one.
+(define (%port-has? p i)
+  (or (< i (string-length (%port-buf p)))
+      (let ((m (%port-more p))) (if m (if (m i) #t #f) #f))))
+;;; At end of input: the cursor is at the end of the text and the source, if any, has no
+;;; more.  Every input operation asks this first, before it holds a position, so this is
+;;; where the standard input port drops what it has consumed.
+(define (%port-at-eof? p)
+  (if (< (%record-ref p 3) (string-length (%port-buf p)))
+      #f
+      (begin (%port-compact! p) (not (%port-has? p (%record-ref p 3))))))
 
 ;;; read-char, peek-char, read-line, read-string and read each take an OPTIONAL
 ;;; trailing port, defaulting to (current-input-port); see %input-port-arg1.
@@ -2479,24 +2598,26 @@
     (if (%port-at-eof? p) (eof-object) (string-ref (%port-buf p) (%record-ref p 3)))))
 
 ;;; read-line: up to but NOT including the next line feed, which is consumed; a
-;;; final line with no terminator is returned as-is.
+;;; final line with no terminator is returned as-is.  The standard input port is asked
+;;; for more until a line feed arrives, so the line is returned as soon as it is whole.
 (define (read-line . port)
   (let ((p (if (null? port)
                (%check-input-port (current-input-port) 'read-line)
                (%input-port-arg1 (car port) (cdr port) 'read-line))))
     (if (%port-at-eof? p)
         (eof-object)
-        (let* ((s (%port-buf p)) (n (string-length s)))
-          (let loop ((i (%record-ref p 3)))
-            (if (>= i n)
-                (let ((start (%record-ref p 3))) ; unterminated final line
-                  (%record-set! p 3 n)
-                  (substring s start n))
+        (let ((start (%record-ref p 3)))
+          (let loop ((s (%port-buf p)) (i start))
+            (cond
+              ((< i (string-length s))
                 (if (char=? (string-ref s i) #\newline)
-                    (let ((start (%record-ref p 3)))
+                    (begin
                       (%record-set! p 3 (+ i 1)) ; consume the line feed
                       (substring s start i))
-                    (loop (+ i 1)))))))))
+                    (loop s (+ i 1))))
+              ((%port-has? p i) (loop (%port-buf p) i))
+              (else (%record-set! p 3 i) ; unterminated final line
+                    (substring s start i))))))))
 
 ;;; read-string: up to k characters, short ONLY at end of input.
 (define (read-string k . port)
@@ -2505,12 +2626,13 @@
                (%input-port-arg1 (car port) (cdr port) 'read-string))))
     (if (%port-at-eof? p)
         (eof-object)
-        (let* ((s (%port-buf p))
-               (n (string-length s))
-               (start (%record-ref p 3))
-               (end (if (> (+ start k) n) n (+ start k))))
-          (%record-set! p 3 end)
-          (substring s start end)))))
+        (let ((start (%record-ref p 3)))
+          (%port-has? p (- (+ start k) 1)) ; as far as the input reaches
+          (let* ((s (%port-buf p))
+                 (n (string-length s))
+                 (end (if (> (+ start k) n) n (+ start k))))
+            (%record-set! p 3 end)
+            (substring s start end))))))
 
 ;;; read: ONE datum at the cursor, leaving the port positioned after it.  This is
 ;;; a cursor discipline over the reader that already exists, NOT a second reader --
@@ -2529,18 +2651,28 @@
 ;;; not record its path, so `read` itself always passes #f.  This raises, so like
 ;;; rd-report it is a private copy in each library that reads with it rather than a
 ;;; substrate name (see *read-port-shared-with-load* in src/prelude-surface.scm).
+;;; The read asks the port's source for more at the end of its text (change:
+;;; reader-input-on-demand, design D2): only the standard input port has one.  A refill
+;;; leaves the port's latest text in slot 2, so the end test, the report and the cursor all
+;;; go through %port-buf after the read rather than the text the read started from.  The
+;;; source is cleared before the report raises, so it cannot outlive this read.
 (define (%read-port p file)
-  (let* ((s (%port-buf p))
-         (n (string-length s))
-         (st (rd-state-from-cell (%record-ref p 6)))
-         (i (rd-skip-ws s n (%record-ref p 3) st)))
+  (rd-set-more! (%port-more p))
+  (let* ((st (rd-state-from-cell (%record-ref p 6)))
+         (s (%port-buf p))
+         (i (rd-skip-ws s (string-length s) (%record-ref p 3) st))
+         (r (cond
+              ((rd-fail? i) (cons 'rd-block-comment i))
+              ((< i (string-length (%port-buf p)))
+                (let ((s (%port-buf p)))
+                  (rd-finish st (rd-datum s (string-length s) i st))))
+              (else #f))))
+    (rd-set-more! #f)
     (cond
-      ((rd-fail? i) (rd-report s n (cons 'rd-block-comment i) file))
-      ((>= i n) (%record-set! p 3 n) (eof-object))
-      (else (let ((r (rd-finish st (rd-datum s n i st))))
-              (if (rd-fail? (cdr r))
-                  (rd-report s n r file)
-                  (begin (%record-set! p 3 (cdr r)) (car r))))))))
+      ((not r) (%record-set! p 3 i) (eof-object))
+      ((rd-fail? (cdr r)) (let ((s (%port-buf p)))
+                            (rd-report s (string-length s) r file)))
+      (else (%record-set! p 3 (cdr r)) (car r)))))
 
 ;;; --- output ports ---------------------------------------------------------
 ;;; An output port streams through to its runtime handle on every operation (D2);
@@ -2599,14 +2731,18 @@
       (error 'close-output-port "not an output port" p)))
 
 ;;; --- readiness (change: r7rs-small-alignment, design D7) --------------------
-;;; Every input port Emit creates holds its whole input in memory, so the next read
-;;; never blocks: #t is the exact answer, not an approximation.  A streaming port would
-;;; need a poll(2) primitive here.
+;;; A file or string port holds its whole input, so the next read never blocks and #t is
+;;; exact.  The standard input port is ready when it holds an unread character, or when
+;;; the runtime says a line would arrive without waiting: end of input was seen, stdio
+;;; holds buffered bytes, or a zero-timeout poll(2) finds the descriptor readable
+;;; (change: reader-input-on-demand, design D4).
 (define (char-ready? . port)
-  (if (null? port)
-      (%check-input-port (current-input-port) 'char-ready?)
-      (%input-port-arg1 (car port) (cdr port) 'char-ready?))
-  #t)
+  (let ((p (if (null? port)
+               (%check-input-port (current-input-port) 'char-ready?)
+               (%input-port-arg1 (car port) (cdr port) 'char-ready?))))
+    (or (< (%record-ref p 3) (string-length (%port-buf p)))
+        (not (%port-more p))
+        (%stdin-ready?))))
 (define (u8-ready? . port) (%binary-input-arg port 'u8-ready?) #t)
 
 ;;; --- binary ports (R7RS 6.13; change: r7rs-small-alignment, design D7) ------
@@ -2747,7 +2883,7 @@
 ;;;
 ;;; The two reserved handles (0 stdout, 1 stderr) need no runtime table slot, so
 ;;; these three cost one record each and no file descriptor.  The stdin port's text
-;;; is pulled in on first read, never here (see %port-buf).
+;;; arrives as operations ask for it, never here (see %stdin-source).
 ;;; These three are hand-written rather than `make-parameter` calls for two
 ;;; reasons.  First, their initial port must be built LAZILY (see %port-rtd above),
 ;;; so there is no value to hand `make-parameter` at load time.  Second,
@@ -2786,13 +2922,16 @@
         %stderr-port)
       (begin (set! %stderr-port (car args)) (if #f #f))))
 
-;;; The stdin port's TEXT is pulled in on the first read, never here (see
-;;; %port-buf) -- slurping at startup would block every program on a stdin nobody
-;;; reads.
+;;; The stdin port starts with no text and reads a line at a time as operations need it
+;;; (see %stdin-source), so a program that never reads stdin never waits on it, and one
+;;; that reads part of it leaves the rest unread (change: reader-input-on-demand).
 (define (current-input-port . args)
   (if (null? args)
       (begin
-        (if (not %stdin-port) (set! %stdin-port (%make-port #f #t #f 0 #f #f)))
+        (if (not %stdin-port)
+            (let ((p (%make-port #f #t "" 0 #f #f)))
+              (%record-set! p 4 (%stdin-source p))
+              (set! %stdin-port p)))
         %stdin-port)
       (begin (set! %stdin-port (car args)) (if #f #f))))
 
@@ -2899,6 +3038,7 @@
 ;;; port's own case folding twice.  #f at end of input or an unterminated comment, which
 ;;; `read` itself is about to report.
 (define (%load-form-start port)
+  (rd-set-more! #f)
   (let* ((s (%port-buf port))
          (n (string-length s))
          (i (rd-skip-ws s n (%record-ref port 3) (rd-state #f))))

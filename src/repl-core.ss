@@ -2072,12 +2072,12 @@
     (let ([j (fc-skip-ws s n i2)])
       (if (fc-bad? j) j (if (< j n) (fc-datum s n j) fc-incomplete)))))
 
-;; DELIBERATELY DIVERGENT from `rd-list` (src/prelude.scm), which REPORTS an unterminated
-;; list where this answers `fc-incomplete` (change: reader-input-termination, design D4).
-;; The two are not a duplication to be unified: a host reading a stream can supply another
-;; line, so "keep typing" is the useful answer; a source file cannot, so a diagnostic naming
-;; what was left open is.  Unify them and multi-line entry at the prompt stops working --
-;; test/repl-interactive-tests.sh `list-across-lines` is the case that catches it.
+;; Answers `fc-incomplete` where `rd-list` (src/prelude.scm) would wait: the reader now asks
+;; its source for more input at the end of its buffer, and reports an unterminated list only
+;; once the input has ended (change: reader-input-on-demand, design D1).  This probe scans
+;; the host's line buffer, which has no source, so it still answers "keep typing" itself.
+;; It is deleted once the prompt reads its forms with the reader (design D6);
+;; test/repl-interactive-tests.sh `list-across-lines` is the case that pins the behavior.
 (define (fc-list s n i) ; scan (...) past the open paren
   (let ([j (fc-skip-ws s n i)])
     (if

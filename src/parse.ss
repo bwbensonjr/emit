@@ -36,8 +36,8 @@
     ;; Permanently internal: the prelude and the library wrap them, so
     ;; none of these enters *integrable* and none is user-visible.
     %finite? %nan? %flo-floor %flo-ceiling %flo-truncate %flo-round %sqrt %exp %log %sin
-    %cos %tan %asin %acos %atan %atan2 %pow %read-all-stdin %display %write
-    %write-simple %write-shared %write-char %newline
+    %cos %tan %asin %acos %atan %atan2 %pow %read-all-stdin %stdin-refill %stdin-drop
+    %stdin-ready? %display %write %write-simple %write-shared %write-char %newline
     ;; change: scheme-io-library -- the eof object, the file/handle
     ;; edge primitives the prelude's ports are built over, and the
     ;; port-directed (2-argument) forms of the output procedures.
