@@ -851,8 +851,8 @@ and SRFI versions remain distinct bindings: select or prefix them when importing
 
 There used to be a third, **unstable**: names exported *only* because something outside the library
 had to resolve them. It held exactly two, `rd-skip-ws` and `rd-token-end`, and that something was the
-*compiler* — the REPL's input-completeness probe shares the reader's lexeme helpers so the two cannot
-drift. The tier is **retired** (change: `scheme-base-partition`, issue #32): those two moved into the
+*compiler* — the REPL's input-completeness probe shared the reader's lexeme helpers so the two could
+not drift. (The prompt now reads with the reader itself; change: `reader-input-on-demand`.) The tier is **retired** (change: `scheme-base-partition`, issue #32): those two moved into the
 internal substrate, which the compiler imports directly, so nothing reaches a public export list by
 being needed internally any more.
 

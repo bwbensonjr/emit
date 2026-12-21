@@ -1,7 +1,7 @@
 # Exploration: reader input on demand (a refillable reader buffer)
 
-Status: direction agreed 2026-12-20; not yet a change. It becomes the OpenSpec change that follows
-`repl-incremental-session-index`.
+Status: explored 2026-12-20; captured as the OpenSpec change `reader-input-on-demand`, which
+follows `repl-incremental-session-index` (released as 0.23.3).
 Related: #282 (quadratic multi-line input at the prompt), #283 (the standard input port reads all
 of stdin on first use), #270 and #280 (the change ahead of this one); `src/prelude.scm:1372-2330`
 (the reader), `:2436-2460` (ports as a string plus a cursor); `src/repl-core.ss:1743-1900` (the
@@ -99,19 +99,114 @@ delete it.
 - **File and string ports keep reading their whole input at open.** Streaming large files is a
   possible later use of the same buffer, not part of this change.
 
-## Open questions for the explore session
+## Findings of the explore session (2026-12-20)
 
-- **Where reading lives.** Does the host call the compiler for "read the next form", with the
-  compiler pulling lines through the runtime? Or does the runtime own the line source and the
-  compiler only parse? And where are the primary and continuation prompts printed?
-- **Malformed input recovery.** Today the host drops its buffer. With a shared port, the natural
-  rule is to skip the rest of the current line. Confirm it against
-  `test/repl-interactive-tests.sh`.
-- **Terminal behavior.** What does `(read-line)` typed at the prompt return: the rest of the
-  current line, as in Chez, or the next line, as the REPL behaves today with piped input? Also
-  decide how ^D and ^C behave mid-form.
-- **Fold-case state.** `#!fold-case` state is per port today ("Reader state persists per port
-  across read calls", `io-ports`). Confirm that the REPL's `*repl-reader-fold?*` handoff becomes
-  that port state.
-- **Embedding hosts.** Whether any host other than `emit repl` uses mode 2 (the probe), and what
-  replaces it for them.
+### The reader can wait without a rewrite
+
+The reader passes the input string `s`, its length `n` and an index `i` through every `rd-*` call,
+and reports failures as negative position codes. That looked like it would force a rewrite around
+a buffer object. One invariant avoids it: **within one read, the buffer only grows at its end.**
+
+```
+ view A = (s1, n1):  [ (define (f x)\n                ]
+ refill              [ (define (f x)\n  (+ x 1))\n     ]  = view B = (s2, n2)
+                       ^ s1's characters below n1 are unchanged
+```
+
+- Any older `(s, n)` pair stays a correct view of the start of the input.
+- A function that reaches `i = n` asks for more input, then continues its own loop with the new
+  `s` and `n`.
+- A caller still holding an older view gets back an index past its own `n`. It fails its own end
+  test, asks again, and receives the newer view, which is already there, so nothing is read.
+- The normal path stays one comparison. A file or string port has nothing more to fetch and takes
+  the same branch as today, so its results cannot change.
+- Failure positions stay absolute, because nothing is discarded during a read.
+- The only multi-line constructs that build text, `rd-string` and `rd-bar`, collect characters one
+  at a time. Neither takes a `substring` of an older view.
+
+The proof of step 3.1 follows from the invariant: read each corpus input in pieces, split at every
+possible point, and require the same result as a whole-string read. That property test proves
+"nothing observable changes" directly. It makes an external reader unnecessary as an oracle for
+this change.
+
+### Where reading lives
+
+```
+  +------------- C runtime (one per process) --------------+
+  | stdin bytes: capacity, fill; each refill a new view     |
+  | refill(): line hook ? hook() : getline(stdin)           |
+  +-----------------------^---------------------------------+
+                          |
+     scheme.base:%stdin-port (one record: view + cursor)
+          ^                               ^
+  compiler reading REPL forms     user code at the prompt
+  (through the substrate)         (read-line, read-char, read)
+
+  host (emit repl): installs the line hook -> prints "> ", reads one line
+```
+
+- **One stdin port record per process; the runtime owns its bytes.** The two port
+  implementations named under the constraints above exist in source only: `src/prelude.scm` and
+  the `lib/scheme/base.sld` generated from it. The compiler binaries link the baked
+  `(scheme base)` (`module-system`, "(scheme base) is library zero for the compiler's own
+  build"), and code JIT-compiled at the prompt resolves `rt_*` and `scheme.base:*` from the host
+  process (`DynamicLibrarySearchGenerator::GetForCurrentProcess`, `src/emit.cpp`). `nm build/emit`
+  shows one `scheme.base:%stdin-port`. So the compiler reading forms and user code reading at the
+  prompt share one port record, and its cursor stays in the record's position slot as for every
+  port. The runtime holds the stdin bytes, because only C can grow them in place, and it calls the
+  line hook.
+- **The buffer grows in linear time.** A string is a header holding byte length, codepoint
+  length, a pointer to its bytes and an optional codepoint index (`rt_make_string`,
+  `src/runtime/runtime.c`). A refill appends the line's bytes to one buffer with spare capacity,
+  then gives the new view a fresh 5-word header over the same bytes. The old view's characters
+  below its length do not change. Building each view by concatenation would bring the quadratic
+  back, only with a smaller constant.
+- **The host owns the line source.** A hook supplies the next line. `emit repl` installs one that
+  prints `> ` while the REPL is reading a form, so a `(read-line)` waiting in user code prints no
+  prompt. The default is `getline` on C `stdin`, for `emit run` and `emit build` executables. The
+  hook is also where line editing would attach later.
+- **The compiler reads each form and returns its text.** A new mode reads the next datum from the
+  stdin port. It returns the source text the datum was read from and the fold-case state at its
+  start. The host still needs text: `process_form` scans it for `library` requirements, mode 6
+  merges an import from it, and a `resolve` result re-processes it. So everything from
+  `process_form` on is unchanged. Mode 22 already returns an import as text in the same way.
+
+### The open questions, answered
+
+- **Where reading lives.** As above. The runtime owns the stdin bytes, the one `(scheme base)`
+  stdin port record owns the cursor, the host owns the line source and the prompt, and the
+  compiler parses.
+- **Malformed input recovery.** A read error skips the rest of the line it occurred on. For a
+  person typing, this is better than today, because the error appears when the bad line is
+  entered instead of after the whole form. With piped input, an error inside a multi-line form
+  lets the form's later lines be read as new forms, so it can produce more than one error.
+  Accepted 2026-12-20, since `load` keeps its single located diagnostic for files. Chez and
+  Racket both cascade further, resuming right after the bad token, and Guile abandons piped input
+  altogether. No test pins today's single "malformed input" report.
+- **Terminal behavior.** After a form, the REPL consumes the rest of its line when that rest is
+  only whitespace or a comment. That never blocks, because the line is already buffered. So
+  `(read-line)` at the prompt returns the next line, as it does today with piped input and as a
+  built program would. Chez and Racket return `""` here; both were checked on 2026-12-20. The
+  deciding reason is dev-to-ship fidelity. When the line holds more text, the Chez behavior
+  applies unchanged: `(read-line) tail` returns `" tail"`. End of input in the middle of a form
+  still ends the session. ^C handling is out of scope. The prompt stays `> ` on every line.
+- **Fold-case state.** The REPL's stdin port carries the `#!fold-case` state as every port does
+  (`io-ports`, "Reader state persists per port across read calls"). The new mode reports the state
+  at the datum's start. That is what `compile-one-form-text` already prefixes when it re-reads
+  the text, so `*repl-reader-fold?*` takes its value from the port instead of from the probe.
+- **Embedding hosts.** Only `src/emit.cpp:4009` uses mode 2. Nothing in `docs/`, `lib/`, `tools/`
+  or `test/` calls the probe. Its `compiler-embedding` requirement is removed, not replaced.
+
+### Follow-ons the design brings with it
+
+- `char-ready?` answers `#t` for every port, which is correct only while each port holds its whole
+  input. The stdin port needs an honest answer: buffered characters, or a zero-timeout `poll`.
+- `read-all-stdin`, used by the batch compiler entries, must take what is already buffered before
+  reading to the end.
+- The trailing NUL of a string is "for C-side convenience". With in-place appends, an older view's
+  NUL is overwritten, so a view must never reach C as a path or a C string.
+- A non-ASCII view builds its own codepoint index on first random access. A long multi-line form
+  of non-ASCII text could therefore rebuild an index per line. Measure it in step 3.4 before
+  doing anything about it.
+- The external R7RS reader is not needed as an oracle, because the split-point property test
+  proves step 3.1. It remains available as a second opinion on the grammar.

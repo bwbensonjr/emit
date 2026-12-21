@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.24.0
+
+### BREAKING
+
+- The embedded compiler's mode 2, the REPL's input-completeness probe, is removed, with
+  `form-complete-code` and its scanner. A host that drove the compiler through mode 2 must read
+  forms with mode 31, which reads the next form from standard input and returns
+  `(form TEXT . FOLD)`, `(eof)`, or `(error . MESSAGE)`.
+- Standard input is read a line at a time as a program asks for it, instead of to end of input
+  at the first read. A program that reads part of stdin leaves the rest unread, and an
+  interactive program gets each line as it is typed rather than waiting for ^D.
+  `read-all-stdin` after a partial read returns the unread rest. `char-ready?` on stdin answers
+  whether a read would wait. File ports still read the whole file at open.
+- A read error at the REPL prompt reports the reader's own diagnostic, such as
+  `error: read: no datum here, at index 0`, instead of `error: malformed input`, and the session
+  continues with the next line.
+
+### Changes
+
+- Code run at the REPL prompt reads the input that follows its form. `(read-line)` returns the
+  next line, and the forms after that line are still read and evaluated; before, the first read
+  took all the remaining input, so later forms were lost without a report. When only whitespace
+  or a comment follows a form on its line, the rest of the line goes with the form. The prompt is
+  printed only while the REPL waits for a form. Fixes #283.
+- A form typed or piped at the REPL prompt is read once, in time linear in its length. The prompt
+  reads each form with the reader, which asks for another line only while the form is
+  unfinished; before, the whole buffer was scanned again after every line. On macOS arm64,
+  medians of three against 0.23.3, a piped `begin` of one-line definitions: 1,000 lines
+  1.36 s -> 0.60 s, 2,000 4.06 s -> 1.05 s, 4,000 14.35 s -> 2.34 s, which is the time the same
+  group takes through `load`. With a non-ASCII comment before it, the 4,000-line form went from
+  23.56 s to 2.35 s. Fixes #282.
+- End of input inside a form at the prompt reports the unfinished construct, such as
+  `unterminated list (`, and ends the session.
+- `#\` at the very end of input is a read error, `end of input where a datum was expected`,
+  instead of a substring range error.
+
 ## 0.23.3
 
 - A form typed or loaded at the REPL compiles in the same time however many definitions the

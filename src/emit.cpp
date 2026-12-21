@@ -84,6 +84,7 @@ extern "C" {
 
   // Runtime REPL channel + value accessors (src/runtime/runtime.c).
   void rt_repl_set(intptr_t mode, const char *bytes, intptr_t len);
+  void rt_repl_set_value(intptr_t mode, intptr_t v);
   void rt_set_command_line(int argc, const char *const *argv);
   int rt_run_on_big_stack(int (*body)(int, char **), int argc, char **argv);
   intptr_t rt_fixnum_value(intptr_t v);
@@ -123,6 +124,11 @@ extern "C" {
   intptr_t rt_null_value(void);
   intptr_t rt_make_load_entry(void *);
   void rt_set_load_request(intptr_t (*)(intptr_t, intptr_t, intptr_t));
+  // Where the standard input port's lines come from (change: reader-input-on-demand,
+  // design D5): a hook answering one line, its line feed included, or NULL at end of input.
+  typedef const char *(*rt_stdin_line_fn)(intptr_t *len);
+  void rt_set_stdin_line_hook(rt_stdin_line_fn hook);
+  const char *rt_stdin_default_line(intptr_t *len);
 }
 
 static bool g_load_request_active = false;
@@ -558,28 +564,6 @@ static std::string read_file(const std::string &path) {
 static std::string normalize_compiler_message(const std::string &m) {
   const std::string p = "repl: ";
   return m.compare(0, p.size(), p) == 0 ? m.substr(p.size()) : m;
-}
-// Byte offset of the CPS'th codepoint in a UTF-8 buffer.
-//
-// The input-completeness probe answers in CODEPOINTS -- the core's strings are
-// codepoint-indexed over UTF-8 storage -- while the REPL's accumulation buffer is BYTES.
-// Slicing the buffer by a codepoint count therefore truncates the form by (bytes -
-// codepoints) whenever anything before the boundary is multi-byte, and there is no
-// diagnostic because the two units agree on every ASCII-only input.
-//
-// It was invisible until the reader stopped closing an unterminated list at end of input
-// (change: reader-input-termination): the truncation dropped the form's trailing
-// delimiters, the reader silently supplied them again, and the value came out right. The
-// leftover text then reported "malformed input" on stderr, which is the symptom that was
-// visible all along. demos/prelude.scm is the case in the tree -- one em-dash in a comment,
-// two bytes, exactly the two closing parens of the form below it.
-static size_t byte_offset_of_codepoint(const std::string &s, size_t cps) {
-  size_t i = 0;
-  for (size_t n = 0; n < cps && i < s.size(); n++) {
-    unsigned char c = (unsigned char)s[i];
-    i += (c < 0x80) ? 1 : (c < 0xC0) ? 1 : (c < 0xE0) ? 2 : (c < 0xF0) ? 3 : 4;
-  }
-  return i > s.size() ? s.size() : i;
 }
 
 static bool write_file(const std::string &path, const std::string &data) {
@@ -3518,7 +3502,8 @@ static bool register_repl_closure(const std::string &form, LibraryResolver &reso
 // A compile-time trap is reported as `error:` rather than `!trap:`: from the session's point
 // of view this IS a compile-time failure of the form, which is the channel the other
 // compile-time failures below already use.
-static bool compile_guarded(int mode, const std::string &text, intptr_t &out) {
+static bool compile_guarded(int mode, const std::string &text, intptr_t &out,
+                            intptr_t value = 0) {
   jmp_buf jb;
   jmp_buf *saved = rt_trap;
   // ...and the compiler's own raiser is current while the compiler runs, so a trap reaches
@@ -3536,7 +3521,9 @@ static bool compile_guarded(int mode, const std::string &text, intptr_t &out) {
     std::cerr << "error: compiler trap: " << rt_trap_msg << "\n";
     return false;
   }
-  rt_repl_set(mode, text.data(), (intptr_t)text.size());
+  // VALUE, when given, is the request's input in place of TEXT (mode 31's port).
+  if (value) rt_repl_set_value(mode, value);
+  else rt_repl_set(mode, text.data(), (intptr_t)text.size());
   out = compiler_entry();
   rt_raiser_leave_host(raiser);
   rt_trap = saved;
@@ -3826,6 +3813,34 @@ static void import_interactive(const InteractiveImport &entry, LibraryResolver &
             << "; its procedures are unbound in this session\n";
 }
 
+// The REPL's source of stdin lines (change: reader-input-on-demand, design D5).  The
+// runtime's own getline on C stdin, preceded by the prompt while the prompt waits for a
+// form (g_repl_prompting, set around mode 31).  A line that running code reads gets no
+// prompt, so a program reading stdin at the prompt sees only its own output.
+static bool g_repl_prompting = false;
+static const char *repl_prompted_line(intptr_t *len) {
+  if (g_repl_prompting) std::cerr << "> " << std::flush;
+  return rt_stdin_default_line(len);
+}
+
+// The session's standard input port, which the prompt reads its forms from (design D6).  The
+// process holds two instances of the standard library, the compiler's and the session's (see
+// rt_raiser_enter_host), and each makes its own stdin port record.  Both take lines from the
+// runtime's one buffer, but each keeps its own cursor, so the prompt must read through the
+// SESSION's record: then the code a form runs continues exactly where the form ended.  The
+// session makes the record when asked, so ask it once at startup, by evaluating
+// (current-input-port) there; mode 31 keeps it in the session state.  0 without the standard
+// library, when no code at the prompt can read stdin and the compiler reads with its own.
+static intptr_t session_stdin_port() {
+  intptr_t r;
+  if (!compile_guarded(3, "(current-input-port)", r) || status_of(r) != "ok") return 0;
+  intptr_t payload = rt_cdr(r);             // (ir-text . entry-name)
+  std::string err;
+  if (!add_ir(scm_str(rt_car(payload)), "<repl>", err)) return 0;
+  ThunkResult result = execute_thunk(scm_str(rt_cdr(payload)));
+  return result.ok ? result.value : 0;
+}
+
 static int emit_repl(int argc, char **argv) {
   g_repl_startup = true;
   bool prelude = true;
@@ -3997,31 +4012,29 @@ static int emit_repl(int argc, char **argv) {
   std::cerr << "Emit " << EMIT_VERSION << " (embedded compiler, ORC/LLJIT, LLVM "
             << LLVM_VERSION_STRING << ").  ^D to exit.\n";
 
-  // Accumulate stdin and drive the compiler.  After each line, ask the compiler
-  // (form-complete?) whether the buffer starts with a complete form; when it does,
-  // slice it off, compile+run it, and keep draining further complete forms.
-  std::string buf, line;
-  std::cerr << "> " << std::flush;
-  while (std::getline(std::cin, line)) {
-    buf += line;
-    buf += "\n";
-    for (;;) {
-      rt_repl_set(2, buf.data(), (intptr_t)buf.size());
-      intptr_t code = rt_fixnum_value(compiler_entry());
-      if (code == -1) break;                // incomplete: read more input
-      if (code == -2) {                     // malformed: report and drop the buffer
-        std::cerr << "error: malformed input\n";
-        buf.clear();
-        break;
-      }
-      // `code` is a CODEPOINT count; this buffer is bytes (see byte_offset_of_codepoint).
-      size_t cut = byte_offset_of_codepoint(buf, (size_t)code);
-      std::string form = buf.substr(0, cut);
-      buf.erase(0, cut);
-      process_form(form, resolver, registered);
-      if (buf.find_first_not_of(" \t\r\n") == std::string::npos) { buf.clear(); break; }
+  // Read each form from the standard input port with the reader and run it (change:
+  // reader-input-on-demand, design D6).  Mode 31 reads one form, taking lines from stdin
+  // only while the form is unfinished, and leaves the input after it in the port for the
+  // code the form runs.  The prompt is printed before each line read while waiting for a
+  // form, and never for a line that running code reads.
+  rt_set_stdin_line_hook(repl_prompted_line);
+  intptr_t stdin_port = prelude ? session_stdin_port() : 0;
+  if (prelude && !stdin_port)
+    std::cerr << "warning: the session's standard input port is unavailable; "
+                 "code at the prompt and the prompt read stdin separately\n";
+  for (;;) {
+    intptr_t r;
+    g_repl_prompting = true;
+    bool read = compile_guarded(31, "", r, stdin_port);
+    g_repl_prompting = false;
+    if (!read) break;                       // a trap in the reader: stop, as at end of input
+    std::string st = status_of(r);
+    if (st == "eof") break;
+    if (st == "error") {                    // the reader's diagnostic; the session goes on
+      std::cerr << "error: " << scm_str(rt_cdr(r)) << "\n";
+      continue;
     }
-    std::cerr << "> " << std::flush;
+    process_form(scm_str(rt_car(rt_cdr(r))), resolver, registered);  // (form TEXT . FOLD)
   }
   std::cerr << "\n";
   vsay(std::string("jit ") + jit_opt_name(jit_opt) + " repl -> session  [" +

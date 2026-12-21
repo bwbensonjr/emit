@@ -3364,6 +3364,46 @@ late form after N definitions loaded as one group:
 Peak RSS is within 3%. What remains per form is the JIT and the form's own compile, not the
 session.
 
+## P39 — A multi-line form at the prompt was re-scanned on every line
+
+**Related performance issue** [#282](https://github.com/bwbensonjr/emit/issues/282). The same
+change fixes [#283](https://github.com/bwbensonjr/emit/issues/283), the first stdin read taking
+the REPL's remaining input.
+
+**Status:** ☑ done · **Kind:** speed · **OpenSpec change:** `reader-input-on-demand`
+(evidence: its [`measurements.md`](../openspec/changes/archive/2026-12-20-reader-input-on-demand/measurements.md)).
+
+**Symptom.** Piping or typing one form of L lines into `emit repl` took time quadratic in L
+before any compilation: a `begin` of 4,000 one-line definitions took 14.35 s on 0.23.3, against
+2.34 s for the same group through `load`. A non-ASCII character before the form made it worse,
+23.56 s.
+
+**Cause.** After every input line, the host copied its whole accumulated buffer into the
+compiler and asked an input-completeness probe, a second scanner mirroring the reader, whether
+the buffer began with a complete datum. The probe scanned from the start each time, so an L-line
+form was scanned L times. Each call also built the buffer string's codepoint index again, and the
+host converted the probe's codepoint answer back to a byte offset, both per line.
+
+**Fix.** The reader asks for more input when it reaches the end of its text, and the standard
+input port supplies it a line at a time into one growing runtime buffer whose views share a
+codepoint index. The prompt reads each form with that reader from the stdin port (compiler mode
+31), so a form is scanned once however many lines it spans, and the probe is deleted. Mode 3 reads
+the form's text a second time, from a string, which is linear. Because the port stops at the end
+of the form, the code a form runs reads the input after it, which is #283.
+
+**Measured.** macOS arm64 (Apple M3), LLVM 23.1.4, the change's `bench/measure.sh`, median of 3
+wall-clock runs including startup:
+
+| lines in the form | piped, 0.23.3 | piped, 0.24.0 | through `load`, 0.24.0 |
+|---:|---:|---:|---:|
+| 1,000 | 1.36 s | 0.60 s | 0.61 s |
+| 2,000 | 4.06 s | 1.05 s | 1.09 s |
+| 4,000 | 14.35 s | 2.34 s | 2.38 s |
+
+The 4,000-line form with a non-ASCII comment on its first line: 23.56 s -> 2.35 s. Reading the
+compiler's own 677 KB source with the reader is unchanged (15.3 ms -> 15.2 ms), and a hello-world
+executable grows by 96 bytes, 38,248 -> 38,344, for the runtime's line hook and buffer.
+
 ---
 
 ## Maintaining this file

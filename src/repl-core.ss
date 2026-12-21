@@ -550,21 +550,19 @@
     (map (lambda (m) (or (assq (car m) *repl-own-macros*) m)) *repl-macro-env*)))
 
 ;; text -> (status . payload).  Read exactly one form from the host-supplied text
-;; (the host already sliced it to one complete form via form-complete?), then
-;; compile it.  Wrapped in the same guard so a reader error also degrades to an
-;; error status rather than aborting the session.
+;; (at the prompt, the text mode 31 read from standard input), then compile it.
+;; Wrapped in the same guard so a reader error also degrades to an error status
+;; rather than aborting the session.
 (define (compile-one-form-text text)
   (guard (e (#t (cons (quote error) (repl-error->string e))))
-    ;; The host submits one complete form at a time, but reader directives belong
-    ;; to the whole interactive source.  Seed this slice with the session's mode;
-    ;; directives in TEXT still override it at their lexical position.  Mode 2's
-    ;; completeness scan has already recorded the mode to carry into the next form.
+    ;; The host submits one form at a time, but reader directives belong to the
+    ;; whole interactive source.  Seed this slice with the fold-case state mode 31
+    ;; read it in; directives in TEXT still override it at their lexical position.
     (let ([forms (read-all-from-string
                    (if *repl-reader-fold?* (string-append "#!fold-case " text) text))])
       (if (null? forms)
           (cons (quote error) "empty form")
           (begin
-            (set! *repl-reader-fold?* *repl-reader-next-fold?*)
             ;; each submission starts with no location: a form typed at the prompt has
             ;; none, and a loaded one sets its own from its marker
             (set-form-location! #f)
@@ -652,7 +650,7 @@
   (set! *library-pending* (quote ()))
   (set! *library-answers-used* (quote ()))
   (set! *repl-reader-fold?* #f)
-  (set! *repl-reader-next-fold?* #f)
+  (set! *repl-stdin* #f)
   ;; Runtime procedures and transformers arrive through the registered libraries.
   ;; Initialization emits no module; the host registers and auto-imports afterward.
   "")
@@ -1968,165 +1966,122 @@
                                      "\n"
                                      (render-export-table nt))))))))))
 
-;; --- the input-completeness probe (design D4(b); archived OpenSpec change
-;;     repl-embedded-incremental) ---------------------------------------------
-;; Does the host's accumulated buffer start with a complete datum yet?  An
-;; EOF-aware scanner mirroring the reader's structure -- it reuses the reader's
-;; own lexeme helpers (rd-ws?/rd-delim?/rd-skip-ws/rd-token-end) so the two can't
-;; drift.  The internal fc-* helpers return a byte index just past the datum, or a
-;; negative sentinel (fc-incomplete/fc-malformed); form-complete-code exposes that
-;; integer to the host directly (see its doc).
-(define fc-incomplete -1)
-(define fc-malformed -2)
-(define (fc-bad? r) (< r 0))
-(define *fc-reader-state* #f)
+;; --- the prompt reads its forms with the reader (mode 31) --------------------------
+;; (change: reader-input-on-demand, design D6; issues #282 and #283.)  Each form typed or
+;; piped at the prompt is read from the standard input port by the reader `read` uses.  The
+;; port holds only the lines read so far, and the reader asks it for another only while the
+;; form is unfinished (rd-more, src/prelude.scm).  So a form spans any number of lines,
+;; reading it costs time linear in its length, and the input after it stays in the port for
+;; the code it runs: `(read-line)` at the prompt reads the next line.
+;;
+;; The port is the session's own, so one port record holds the cursor that both the prompt
+;; and the code at the prompt advance.  The process holds two instances of the standard
+;; library, the compiler's and the session's, and each makes its own stdin port over the
+;; runtime's one buffer; reading the prompt's forms through the compiler's would leave the
+;; session's port at the start of the input.  So the host evaluates (current-input-port) in
+;; the session at startup and passes that record as this mode's input (emit.cpp,
+;; session_stdin_port).  It is kept from the first read, before any form has run, so a form
+;; that installs another current input port does not move the prompt off standard input.
+;; Without the standard library the host passes text, and the compiler's own port serves.
+(define *repl-stdin* #f)
+;; The fold-case state the current form was read in, which mode 3 starts its re-read in.
 (define *repl-reader-fold?* #f)
-(define *repl-reader-next-fold?* #f)
 
-(define (fc-string s n i) ; scan "..." past the opening quote
-  (if (< i n)
-      (let ([k (char->integer (string-ref s i))])
-        (cond
-          [(= k 34) (+ i 1)] ; closing "
-          [(= k 92) (if (< (+ i 1) n) (fc-string s n (+ i 2)) fc-incomplete)]
-          [else (fc-string s n (+ i 1))]))
-      fc-incomplete))
-
-(define (fc-char s n i) ; scan #\<char|name>; force 1 char in
-  (if (< i n) (rd-token-end s n (+ i 1)) fc-incomplete))
-
-;; The shared `rd-skip-ws` reports an unterminated block comment with a NEGATIVE index
-;; carrying the position it opened at (change: reader-lexical-conformance, design D2).
-;; Here that means INCOMPLETE -- "keep typing" -- not malformed, which is what lets a
-;; block comment be typed across lines at the prompt.  Every place the probe skips
-;; whitespace goes through this so the mapping happens exactly once.
-(define (fc-skip-ws s n i)
-  (let ([j (rd-skip-ws s n i *fc-reader-state*)]) (if (< j 0) fc-incomplete j)))
-
-;; |bar quoted identifier| -- a datum EXTENT like a string, with the same two escapes,
-;; and unterminated the same way (design D7).
-(define (fc-bar s n i)
-  (if (< i n)
-      (let ([k (char->integer (string-ref s i))])
-        (cond
-          [(= k 124) (+ i 1)] ; closing |
-          [(= k 92) (if (< (+ i 1) n) (fc-bar s n (+ i 2)) fc-incomplete)]
-          [else (fc-bar s n (+ i 1))]))
-      fc-incomplete))
-
-;; #; -- the datum this position yields is the one AFTER the discarded datum, so the
-;; probe reads two and reports the second's extent.
-(define (fc-discard s n i)
-  (let ([j (fc-skip-ws s n i)])
-    (if (fc-bad? j)
-        j
-        (if
-          (< j n)
-          (let ([r (fc-datum s n j)])
-            (if (fc-bad? r)
-                r
-                (let ([j2 (fc-skip-ws s n r)])
-                  (if (fc-bad? j2) j2 (if (< j2 n) (fc-datum s n j2) fc-incomplete)))))
-          fc-incomplete))))
-
-;; #N= is a prefix whose following datum determines the extent; #N# is an
-;; atomic reference.  Semantic checks (scope, duplicates, direct self-reference)
-;; belong to the reader, while this probe answers only complete/incomplete.
-(define (fc-label s n i)
-  (let ([j (rd-label-scan s n i)])
-    (if (>= j n)
-        fc-incomplete
-        (let ([k (char->integer (string-ref s j))])
-          (cond
-            [(= k 61) (fc-prefix s n (+ j 1))] ; #N=datum
-            [(= k 35) (if (or (= (+ j 1) n) (rd-delim? (string-ref s (+ j 1))))
-                          (+ j 1)
-                          fc-malformed)]
-            [else fc-malformed])))))
-
-(define (fc-hash s n i) ; scan after '#'
-  (if (< i n)
-      (let ([k (char->integer (string-ref s i))])
-        (cond
-          [(= k 40) (fc-list s n (+ i 1))]                ; #( vector
-          [(= k 92) (fc-char s n (+ i 1))]                ; #\ char literal
-          [(rd-digit? (string-ref s i)) (fc-label s n i)] ; #N= / #N#
-          ;; Both comment forms must be mirrored HERE, not only in rd-skip-ws (design
-          ;; D5): the shared skipper covers a comment in LEADING position, but the probe
-          ;; walks the rest of the form itself.  Without this, `(list 1 #;2` would be
-          ;; reported malformed where the reader calls it incomplete -- the two
-          ;; disagreeing about the same text, which is the failure the sharing prevents.
-          [(= k 59) (fc-discard s n (+ i 1))] ; #; datum comment
-          [(= k 124)                          ; #| block comment
-            (let ([j (fc-skip-ws s n (- i 1))])
-              (if (fc-bad? j) j (if (< j n) (fc-datum s n j) fc-incomplete)))]
-          [else (rd-token-end s n i)])) ; #t #f #xNN ...
-      fc-incomplete))
-
-(define (fc-prefix s n i) ; scan after ' or ` : a datum follows
-  (let ([j (fc-skip-ws s n i)])
-    (if (fc-bad? j) j (if (< j n) (fc-datum s n j) fc-incomplete))))
-
-(define (fc-unquote s n i) ; scan after , or ,@ : a datum follows
-  (let ([i2 (if (and (< i n) (= (char->integer (string-ref s i)) 64)) (+ i 1) i)])
-    (let ([j (fc-skip-ws s n i2)])
-      (if (fc-bad? j) j (if (< j n) (fc-datum s n j) fc-incomplete)))))
-
-;; DELIBERATELY DIVERGENT from `rd-list` (src/prelude.scm), which REPORTS an unterminated
-;; list where this answers `fc-incomplete` (change: reader-input-termination, design D4).
-;; The two are not a duplication to be unified: a host reading a stream can supply another
-;; line, so "keep typing" is the useful answer; a source file cannot, so a diagnostic naming
-;; what was left open is.  Unify them and multi-line entry at the prompt stops working --
-;; test/repl-interactive-tests.sh `list-across-lines` is the case that catches it.
-(define (fc-list s n i) ; scan (...) past the open paren
-  (let ([j (fc-skip-ws s n i)])
-    (if
-      (fc-bad? j)
-      j
-      (if
-        (< j n)
-        (let ([k (char->integer (string-ref s j))])
-          (cond
-            [(or (= k 41) (= k 93)) (+ j 1)] ; ) or ] closes
-            ;; #; between elements, including right before the close, where there
-            ;; is no following element for fc-hash's arm to scan.
-            [(and (= k 35) (< (+ j 1) n) (= (char->integer (string-ref s (+ j 1))) 59))
-              (let ([j2 (fc-skip-ws s n (+ j 2))])
-                (if (fc-bad? j2)
-                    j2
-                    (if (< j2 n)
-                        (let ([r (fc-datum s n j2)]) (if (fc-bad? r) r (fc-list s n r)))
-                        fc-incomplete)))]
-            [else (let ([r (fc-datum s n j)]) (if (fc-bad? r) r (fc-list s n r)))]))
-        fc-incomplete))))
-
-(define (fc-datum s n i) ; scan one datum at i (i < n, past ws)
-  (let ([k (char->integer (string-ref s i))])
+;; Returns (form TEXT . FOLD), (eof), or (error . MESSAGE).  TEXT is the form's text, from
+;; its first character to its last.  Mode 3 reads it again, from a string, which costs time
+;; linear in its length and keeps the host's text-driven paths (imports, `library`
+;; requirements, the spliced-form queue) as they are.  FOLD is the fold-case state at the
+;; form's start, after any directive before it, which is the state that re-read must begin
+;; in; mode 3 takes it from *repl-reader-fold?*, set here.  MESSAGE is the reader's own
+;; diagnostic, located from the start of the form that failed.
+(define (repl-read-form)
+  (if (not *repl-stdin*)
+      (set! *repl-stdin* (if (string? (repl-input)) (current-input-port) (repl-input))))
+  (let ([r (repl-read-form-from *repl-stdin*)])
     (cond
-      [(or (= k 40) (= k 91)) (fc-list s n (+ i 1))]   ; ( or [
-      [(or (= k 41) (= k 93)) fc-malformed]            ; unbalanced ) or ]
-      [(= k 34) (fc-string s n (+ i 1))]               ; "
-      [(or (= k 39) (= k 96)) (fc-prefix s n (+ i 1))] ; ' or `
-      [(= k 44) (fc-unquote s n (+ i 1))]              ; ,
-      [(= k 35) (fc-hash s n (+ i 1))]                 ; #
-      [(= k 124) (fc-bar s n (+ i 1))]                 ; |bar quoted identifier|
-      [else (rd-token-end s n i)])))                   ; atom -> to delimiter
+      [(eq? (car r) (quote form)) (set! *repl-reader-fold?* (cddr r)) r]
+      [(eq? (car r) (quote error))
+        (cons (quote error) (repl-read-message (cadr r) (cddr r)))]
+      [else r])))
 
-;; Host-facing result is a plain integer the host decodes via rt_fixnum_value:
-;;   >= 0  complete -- that many leading bytes are the first datum
-;;   -1    incomplete (need more input)   -2  malformed
-;; (an integer, not the spike's (complete . n)|symbol shape, so the C++ host
-;; branches on one fixnum's sign with no pair/symbol destructuring.)
-(define (form-complete-code s)
-  (set! *fc-reader-state* (rd-state *repl-reader-fold?*))
+;; The reading itself, over port P.  Returns (form TEXT . FOLD), (eof), or (error TEXT .
+;; FOLD), where an error's TEXT runs from where the failed form starts to the end of the
+;; text read, for repl-read-message to read again.  Leaves P's cursor where design D6's two
+;; rules put it: past the rest of the form's line, or past the rest of the line the reader
+;; failed on.  Between forms it first lets the port drop the text already read.
+(define (repl-read-form-from p)
+  (%port-compact! p)
+  (rd-set-more! (%port-more p))
+  (let* ([st (rd-state-from-cell (%record-ref p 6))]
+         [from (%record-ref p 3)]
+         [fold0 (rd-fold? st)]
+         [s (%port-buf p)]
+         [i (rd-skip-ws s (string-length s) from st)])
+    (cond
+      ;; an unterminated block comment before the form: the reader read to the end
+      [(rd-fail? i) (rd-set-more! #f)
+                    (let ([s (%port-buf p)])
+                      (%record-set! p 3 (string-length s))
+                      (cons (quote error)
+                            (cons (substring s from (string-length s)) fold0)))]
+      [(< i (string-length (%port-buf p)))
+        (let* ([fold (rd-fold? st)]
+               [s (%port-buf p)]
+               [r (rd-finish st (rd-datum s (string-length s) i st))]
+               [s (%port-buf p)])
+          (rd-set-more! #f)
+          (if (rd-fail? (cdr r))
+              (begin
+                (%record-set! p 3 (repl-after-error s (car r) (rd-fail-pos (cdr r))))
+                (cons (quote error) (cons (substring s i (string-length s)) fold)))
+              (begin
+                (%record-set! p 3 (repl-after-form s (cdr r)))
+                (cons (quote form) (cons (substring s i (cdr r)) fold)))))]
+      [else (rd-set-more! #f) (%record-set! p 3 i) (list (quote eof))])))
+
+;; The rest of the form's line: when only whitespace or a `;` comment follows the form up
+;; to the next line feed, the cursor moves past that line feed, so code the form runs
+;; starts reading at the next line.  Anything else after the form stays, for that code or
+;; the next form.  Only text already read is examined: the port reads whole lines, so the
+;; form's line is all there and this never waits.
+(define (repl-after-form s end)
   (let ([n (string-length s)])
-    (let ([i (fc-skip-ws s n 0)])
-      (let ([result (if (fc-bad? i) i (if (< i n) (fc-datum s n i) fc-incomplete))])
-        (if (fc-bad? result)
-            result
-            (begin
-              (set! *repl-reader-next-fold?* (rd-fold? *fc-reader-state*))
-              result))))))
+    (let loop ([j end])
+      (cond
+        [(= j n) n]
+        [(char=? (string-ref s j) #\newline) (+ j 1)]
+        [(char=? (string-ref s j) #\;) (repl-past-line s j)]
+        [(rd-ws? (string-ref s j)) (loop (+ j 1))]
+        [else end]))))
+
+;; Recovery after a read error: the cursor moves past the first line feed at or after the
+;; position the reader failed at, so the session continues with the next line.  A failure
+;; that only end of input can cause -- an unfinished list, string, |identifier|, block
+;; comment, or datum -- consumed everything, so the cursor moves to the end and the next
+;; read reports end of input, which ends the session.
+(define (repl-after-error s why pos)
+  (if (memq
+        why
+        (quote
+          (rd-eof rd-unterminated-list rd-unterminated-string rd-bar rd-block-comment)))
+      (string-length s)
+      (repl-past-line s pos)))
+
+;; Just past the first line feed at or after J in S, or the end of S.
+(define (repl-past-line s j)
+  (cond
+    [(>= j (string-length s)) (string-length s)]
+    [(char=? (string-ref s j) #\newline) (+ j 1)]
+    [else (repl-past-line s (+ j 1))]))
+
+;; The reader's diagnostic for TEXT, which starts with a form the reader rejected: TEXT is
+;; read again, as a string in fold state FOLD, and the error that raises is rendered as
+;; every other prompt error is.  So the message is the one `read-from-string` gives for
+;; the same text, located from the start of the form.
+(define (repl-read-message text fold)
+  (guard (e (#t (repl-error->string e)))
+    (if fold (read-all-from-string-ci text) (read-all-from-string text))
+    "read: unrecognized syntax"))
 
 ;; --- the queue a spliced prompt form leaves (change: portable-library-surface) ---
 ;; The forms an `include` or `cond-expand` typed at the prompt stands for, still to be
@@ -2158,16 +2113,11 @@
 (define *repl-load-contexts* (quote ()))
 (define (repl-load-begin path)
   (set! *repl-load-contexts*
-    (cons (vector (source-home)
-                  (includes-read)
-                  *repl-reader-fold?*
-                  *repl-reader-next-fold?*
-                  *repl-pending*)
+    (cons (vector (source-home) (includes-read) *repl-reader-fold?* *repl-pending*)
           *repl-load-contexts*))
   (set-source-home! path)
   (set-includes-read! (quote ()))
   (set! *repl-reader-fold?* #f)
-  (set! *repl-reader-next-fold?* #f)
   (set! *repl-pending* (quote ()))
   (cons (quote syntax) ""))
 (define (repl-load-end)
@@ -2178,8 +2128,7 @@
         (set-source-home! (vector-ref s 0))
         (set-includes-read! (vector-ref s 1))
         (set! *repl-reader-fold?* (vector-ref s 2))
-        (set! *repl-reader-next-fold?* (vector-ref s 3))
-        (set! *repl-pending* (vector-ref s 4))
+        (set! *repl-pending* (vector-ref s 3))
         (cons (quote syntax) ""))))
 
 ;; --- cross-call state persistence -------------------------------------------
@@ -2214,10 +2163,11 @@
       ;; tracker exists to prevent, and invisible under Chez, whose globals persist.
       (set-includes-read! (vector-ref s 9))
       ;; Reader directives span the interactive source even though the host
-      ;; submits it one complete form at a time.  NEXT is the mode computed by
-      ;; the most recent completeness scan and committed when mode 3 reads it.
+      ;; submits it one form at a time: the fold-case state mode 31 read the
+      ;; current form in, for mode 3.  And the port the prompt reads from, which
+      ;; mode 31 takes once (change: reader-input-on-demand, design D6).
       (set! *repl-reader-fold?* (vector-ref s 10))
-      (set! *repl-reader-next-fold?* (vector-ref s 11))
+      (set! *repl-stdin* (vector-ref s 11))
       (set! *repl-registration-transaction* (vector-ref s 12))
       (set! *repl-pending* (vector-ref s 13))
       ;; (library NAME) answers and questions span host calls: mode 12 records what is
@@ -2250,7 +2200,7 @@
                            (source-home)
                            (includes-read)
                            *repl-reader-fold?*
-                           *repl-reader-next-fold?*
+                           *repl-stdin*
                            *repl-registration-transaction*
                            *repl-pending*
                            *library-answers*
@@ -2273,7 +2223,7 @@
 ;; `scheme_entry` (the assembled program's trailing expression).  One entry, four
 ;; operations, so the existing single-scheme_entry emission is reused unchanged:
 ;;   0 init-session no prelude   1 init-session with the baked-in *baked-library-source*
-;;   2 form-complete?            3 compile-one-form
+;;   2 retired: the input-completeness probe, replaced by 31   3 compile-one-form
 ;;   4 load-library (source text -> unit IR + __init)   5 manifest text -> source paths
 ;;   6 merge a library into the session: "" = (scheme base) at startup, else an import
 ;;     form's text, the commit half of a prompt's import (defer-manifest-library-init)
@@ -2292,6 +2242,9 @@
 ;;  25 validate explicit payloads and return non-baked dependency keys
 ;;  26 describe an emit lib publication   27 manifest artifact locations
 ;;  28 serialize one registered library's export table without compilation
+;;  29/30 enter or leave a `load`'s source context
+;;  31 read the prompt's next form from standard input: (form TEXT . FOLD), (eof), or
+;;     (error . MESSAGE) (change: reader-input-on-demand, design D6)
 ;; State is restored before and saved after each op (init modes seed it fresh).
 (define (repl-dispatch)
   (repl-restore-state!)
@@ -2300,7 +2253,6 @@
             (cond
               [(= mode 0) (init-session "")]
               [(= mode 1) (init-session *baked-library-source*)]
-              [(= mode 2) (form-complete-code (repl-input))]
               [(= mode 4) (repl-load-library-text (repl-input))] ; load a library unit
               ;; 5 is RETIRED (chez-free-unit-pipeline): every command uses mode 9.
               [(= mode 6) (repl-autoimport
@@ -2341,6 +2293,7 @@
               [(= mode 28) (repl-cached-export-text (repl-input))]
               [(= mode 29) (repl-load-begin (repl-input))]
               [(= mode 30) (repl-load-end)]
+              [(= mode 31) (repl-read-form)] ; the prompt's next form from stdin
               [else (compile-one-form-text (repl-input))])])
       (repl-save-state!)
       result)))

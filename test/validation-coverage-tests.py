@@ -31,7 +31,7 @@ class CoverageTests(unittest.TestCase):
         # retains fixture package contracts and installed SRFI 27 closure/provider
         # checks; docs/VALIDATION-COVERAGE.md maps the transferred Malt assertions.
         # Historical runner label ownership above remains unchanged.
-        self.assertEqual(len([s for s in suites if "full" in s["profiles"]]), 85)
+        self.assertEqual(len([s for s in suites if "full" in s["profiles"]]), 86)
         additions = {
             "source-load-interaction-host": {"dev", "full", "reference"},
             "stdlib-precompilation": {"full"},
@@ -42,6 +42,7 @@ class CoverageTests(unittest.TestCase):
             "bake-libraries-contracts": {"full", "reference"},
             "random-entropy": {"full"},
             "fixnum-tagging": {"full"},
+            "stdin-on-demand": {"full"},
             "user-library-root": {"full"},
             "user-library-root-chez": {"reference"},
             "process-execution": {"full"},
@@ -65,6 +66,7 @@ class CoverageTests(unittest.TestCase):
             "execution-tracing": {"full"},
             "static-error-context-units-chez": {"units"},
             "repl-session-index-chez": {"units"},
+            "reader-refill-chez": {"units"},
             "runtime-diagnostics": {"full"},
             "hot-path": {"full"},
             "string-port-retention-p22-native": {"full"},
@@ -77,7 +79,7 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(set(by_id["srfi-27-install"]["coverage"]),
                          {"srfi-27-installed", "package-installed-roots"})
         units = {s["id"] for s in suites if "units" in s["profiles"]}
-        self.assertEqual(len(units), 19)
+        self.assertEqual(len(units), 20)
         self.assertEqual(units, {s["id"] for s in suites if s["isolation"] == "readonly"})
         for suite in suites:
             self.assertTrue(suite["coverage"], suite["id"])

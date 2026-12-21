@@ -1859,6 +1859,29 @@
       "legacy": []
     },
     {
+      "id": "reader-refill-chez",
+      "label": "reader refill: piecewise input reads as whole",
+      "command": [
+        "chez",
+        "--libdirs",
+        "src",
+        "--script",
+        "test/reader-refill-tests.ss"
+      ],
+      "profiles": [
+        "units"
+      ],
+      "categories": [
+        "compiler"
+      ],
+      "isolation": "readonly",
+      "chez": true,
+      "coverage": [
+        "reader-refill-chez"
+      ],
+      "legacy": []
+    },
+    {
       "id": "mangle-symbol-naming-chez",
       "label": "mangle (symbol naming)",
       "command": [
@@ -2633,6 +2656,27 @@
       "chez": false,
       "coverage": [
         "random-entropy"
+      ],
+      "legacy": []
+    },
+    {
+      "id": "stdin-on-demand",
+      "label": "standard input reads on demand under run and build (#283)",
+      "command": [
+        "bash",
+        "test/stdin-on-demand-tests.sh"
+      ],
+      "profiles": [
+        "full"
+      ],
+      "categories": [
+        "runtime",
+        "library"
+      ],
+      "isolation": "workspace",
+      "chez": false,
+      "coverage": [
+        "stdin-on-demand"
       ],
       "legacy": []
     },
