@@ -84,16 +84,16 @@
 
 ## 4. The REPL reads its forms with the reader (design D5 host side, D6)
 
-- [ ] 4.1 Add mode 31 to `src/repl-core.ss`. It returns `(form TEXT . FOLD)`, `(eof)` or
+- [x] 4.1 Add mode 31 to `src/repl-core.ss`. It returns `(form TEXT . FOLD)`, `(eof)` or
   `(error . MESSAGE)`, and applies D6's rest-of-line and recovery rules. Give
   `compile-one-form-text` its fold state from the result. Delete `form-complete-code`, every
   `fc-*` function, mode 2 and `*repl-reader-next-fold?*`. Verify units pass, and a units case
   covers each D6 result and both rules
-- [ ] 4.2 In `src/emit.cpp`, install the prompting line hook, replace the `std::getline` loop with
+- [x] 4.2 In `src/emit.cpp`, install the prompting line hook, replace the `std::getline` loop with
   D6's loop, and delete `byte_offset_of_codepoint` and its uses. Verify `make` builds, and that
   `test/repl-interactive-tests.sh` and `test/repl-host-tests.sh` pass unchanged, including every
   probe case
-- [ ] 4.3 Add a case to `test/repl-interactive-tests.sh` for every `interactive-repl` scenario in
+- [x] 4.3 Add a case to `test/repl-interactive-tests.sh` for every `interactive-repl` scenario in
   this change, including the prompt count on standard error and the cascade after an error inside
   a form. Rewrite the probe-era comments there, which call the probe "deliberately divergent", to
   describe the reader. Verify the new cases fail on 0.23.3 where the behavior changes: #283's

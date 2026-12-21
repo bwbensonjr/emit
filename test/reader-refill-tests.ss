@@ -12,6 +12,10 @@
 ;;; a reader entry point, plus extracts of the compiler's own source.  The two test files are
 ;;; searched textually; see inputs-of.
 ;;;
+;;; The last section drives the prompt's form reader, mode 31 of src/repl-core.ss (design D6),
+;;; over a port fed a line at a time, as the standard input port is.  Its procedures are taken
+;;; from that file itself, so this checks the source the next regeneration compiles.
+;;;
 ;;; The stand-ins are the ones test/read-all-tests.ss defines; see its header for why each one
 ;;; exists.  The port record primitives are emulated with vectors so a string port can be read
 ;;; with `read` here too.
@@ -22,6 +26,8 @@
 (define host-raise raise)
 (define host-truncate truncate)
 (define host-string->number string->number)
+(define host-read read)
+(define host-eval eval)
 (define (%set-trap-raiser! thunk) #f)
 ;;; The prelude defines its own `guard` over Emit primitives, so the host's is captured
 ;;; here, before the load, as a procedure: (host-try THUNK HANDLER).
@@ -230,6 +236,97 @@
                      report-kind)
            'read-report)
     (check 'string-port-read-after-a-raise-does-not-refill calls before)))
+
+;;; --- the prompt's form reader (mode 31, design D6) -----------------------------------
+;;; repl-core.ss is compiler source, not loadable here whole; its port-level reading
+;;; procedures need only the reader and the port, so they are read out of it and defined.
+;;; The step that renders an error's message raises through the prelude's `guard`, which
+;;; cannot catch a host raise, so it is checked natively by test/repl-interactive-tests.sh.
+(define mode-31-procedures '(repl-read-form-from repl-after-form repl-after-error repl-past-line))
+(define (definitions-from path names)
+  (let ([p (host-open-input-file path)])
+    (let loop ([acc '()])
+      (let ([x (host-read p)])
+        (cond
+          [(host-eof-object? x) (host-close-port p) (reverse acc)]
+          [(and (pair? x) (eq? (car x) 'define) (pair? (cadr x)) (memq (caadr x) names))
+            (loop (cons x acc))]
+          [else (loop acc)])))))
+(let ([found (definitions-from "src/repl-core.ss" mode-31-procedures)])
+  (if (= (length found) (length mode-31-procedures))
+      (for-each host-eval found)
+      (begin (printf "  [FAIL] src/repl-core.ss defines ~a of the ~a mode-31 procedures\n"
+                     (length found) (length mode-31-procedures))
+             (set! fail (+ fail 1)))))
+
+;;; A port fed LINES one at a time as the reader asks, as %stdin-source feeds the standard
+;;; input port.  Answers the port and a thunk counting the lines not yet taken.
+(define (line-port lines)
+  (let ([p (%make-port #f #t "" 0 #f #f)] [left lines])
+    (%record-set! p 4
+      (lambda (n)
+        (let loop ()
+          (cond
+            [(> (string-length (%record-ref p 2)) n) (%record-ref p 2)]
+            [(null? left) #f]
+            [else (%record-set! p 2 (string-append (%record-ref p 2) (car left)))
+                  (set! left (cdr left))
+                  (loop)]))))
+    (cons p (lambda () (length left)))))
+
+;;; Each step is `form`, the next mode-31 result, or (read-line), what code run at the
+;;; prompt reads next; the session's results are listed in order.  A form's or error's
+;;; result also carries how many lines were still untaken once it was read, which is what
+;;; shows the prompt did not read past the form.
+(define (session lines steps)
+  (let* ([pl (line-port lines)] [p (car pl)] [left (cdr pl)])
+    (map (lambda (step)
+           (if (eq? step 'read-line)
+               (list 'read-line (read-line p))
+               (if (top-level-bound? 'repl-read-form-from)
+                   (let ([r (repl-read-form-from p)])
+                     (if (eq? (car r) 'eof) r (list (car r) (cadr r) (cddr r) (left))))
+                   'no-mode-31)))
+         steps)))
+(define-syntax expect
+  (syntax-rules ()
+    [(_ name lines steps want) (check (list 'mode-31 name) (session lines steps) want)]))
+
+(expect 'list-across-lines '("(display (list 1\n" "2))\n") '(form form)
+        '((form "(display (list 1\n2))" #f 0) (eof)))
+(expect 'string-across-lines '("(display \"a\n" "b\")\n") '(form form)
+        '((form "(display \"a\nb\")" #f 0) (eof)))
+(expect 'multibyte-before-form '("; an em dash \x2014; two bytes\n" "(+ 1\n" "2)\n") '(form form)
+        '((form "(+ 1\n2)" #f 0) (eof)))
+(expect 'two-forms-on-one-line '("(+ 1 2) (+ 3 4)\n" "(+ 5 6)\n") '(form form form form)
+        '((form "(+ 1 2)" #f 1) (form "(+ 3 4)" #f 1) (form "(+ 5 6)" #f 0) (eof)))
+(expect 'directive-applies-later '("#!fold-case\n" "(define ABC 1)\n" "abc\n") '(form form form)
+        '((form "(define ABC 1)" #t 1) (form "abc" #t 0) (eof)))
+(expect 'only-comments-is-eof '("  ; nothing\n" "#| still |#\n") '(form) '((eof)))
+(expect 'no-input-is-eof '() '(form) '((eof)))
+;;; The rest of the form's line: whitespace or a comment goes with the form, anything else
+;;; stays for the code.  Either way the next line is not taken until something asks for it.
+(expect 'rest-of-line-blank '("(read-line)   \n" "hello world\n" "(+ 1 2)\n")
+        '(form read-line form form)
+        '((form "(read-line)" #f 2) (read-line "hello world") (form "(+ 1 2)" #f 0) (eof)))
+(expect 'rest-of-line-text '("(read-line) tail\n" "(+ 1 2)\n") '(form read-line form)
+        '((form "(read-line)" #f 1) (read-line " tail") (form "(+ 1 2)" #f 0)))
+(expect 'rest-of-line-comment '("(read-line) ; ask for a name\n" "Ada\n") '(form read-line form)
+        '((form "(read-line)" #f 1) (read-line "Ada") (eof)))
+(expect 'last-line-without-a-line-feed '("(+ 1 2)") '(form form) '((form "(+ 1 2)" #f 0) (eof)))
+;;; Recovery: past the line the reader failed on, without taking the next line first.
+(expect 'error-then-next-line '("(list 1 #<bar>)\n" "(+ 1 2)\n") '(form form form)
+        '((error "(list 1 #<bar>)\n" #f 1) (form "(+ 1 2)" #f 0) (eof)))
+(expect 'stray-close '(")\n" "(+ 3 4)\n") '(form form)
+        '((error ")\n" #f 1) (form "(+ 3 4)" #f 0)))
+(expect 'error-inside-a-form '("(list 1 #<bar>\n" "  2)\n" "(+ 5 6)\n") '(form form form form form)
+        '((error "(list 1 #<bar>\n" #f 2) (form "2" #f 1) (error ")\n" #f 1)
+          (form "(+ 5 6)" #f 0) (eof)))
+;;; End of input inside a form consumes the rest, so the session ends after the report.
+(expect 'eof-inside-a-list '("(+ 1\n" "  2\n") '(form form) '((error "(+ 1\n  2\n" #f 0) (eof)))
+(expect 'eof-inside-a-string '("(display \"abc\n") '(form form) '((error "(display \"abc\n" #f 0) (eof)))
+(expect 'eof-inside-a-block-comment '("(+ 1 2)\n" "#| open\n" "(+ 3 4)\n") '(form form form)
+        '((form "(+ 1 2)" #f 2) (error "#| open\n(+ 3 4)\n" #f 0) (eof)))
 
 (printf "  ~a passed, ~a failed\n" pass fail)
 (exit (if (= fail 0) 0 1))

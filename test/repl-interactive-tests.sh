@@ -239,14 +239,12 @@ check unspec-suppression-is-narrow "" "$(printf '#f\n()\n#<unspecified>')" <<'EO
 (write (if #f #f))
 EOF
 
-# --- the input-completeness probe and the two comment forms -------------------
-# (change: reader-lexical-conformance, design D5.)  The probe shares `rd-skip-ws` with
-# the reader, so a comment in LEADING position comes free; what needs fc-hash/fc-list to
-# mirror the forms themselves is a comment INSIDE a form and a `#;` whose datum is on the
-# next line.  Get those wrong and the probe reports "malformed" where the reader would say
-# "incomplete" -- the two disagreeing about the same text, which is the failure the shared
-# helper exists to prevent.  Each of these is typed across lines, so it only produces a
-# value if every intermediate prefix was answered "keep typing".
+# --- comments typed across lines -------------------------------------------------
+# The prompt reads each form from standard input with the reader, which takes another
+# line only while the form is unfinished (change: reader-input-on-demand, design D6).
+# Each of these is typed across lines, so it produces a value only if the reader asked
+# for the next line at every point the text so far ends inside a comment or a form --
+# a comment inside a form, and a `#;` whose datum is on the next line, included.
 check block-comment-across-lines --no-prelude "3" <<'EOF'
 #| a block comment
    spanning several
@@ -283,13 +281,10 @@ check bar-quoted-identifier "" '"a b"' <<'EOF'
 (symbol->string (quote |a b|))
 EOF
 
-# --- a list and a string typed across lines (change: reader-input-termination) -------
-# The reader now REPORTS an unterminated list or string instead of closing it at end of
-# input (issue #66), while the probe still answers "incomplete" for that same text.  That
-# divergence is DIRECTIONAL and intended (design D4): a host reading a stream can supply
-# more input, a source file cannot.  These are the cases that break if the two
-# implementations are ever "unified" on the grounds that they look redundant -- each form
-# below only produces a value if every intermediate prefix was answered "keep typing".
+# --- a list and a string typed across lines ------------------------------------------
+# The reader reports an unterminated list or string only at the end of the input (change:
+# reader-input-termination, issue #66).  At the prompt that end is the end of standard
+# input, not the end of a line, so each form below is read across its lines.
 check list-across-lines --no-prelude "(1 2)" <<'EOF'
 (display (cons 1
                (cons 2 (quote ()))))
@@ -306,21 +301,17 @@ check string-across-lines --no-prelude "$(printf 'a\nb')" <<'EOF'
 b")
 EOF
 
-# ...and a truncated form at the prompt does not take the session down: end of input with a
-# list still open ends the session, and a COMPLETE form typed after an error still runs.
+# ...and forms after one typed across lines are read as usual.
 check error-then-more-forms --no-prelude "$(printf '3\n7')" <<'EOF'
 (+ 1 2)
 (+ 3 4)
 EOF
 
-# A MULTI-BYTE character before a form boundary must not shorten the form.  The probe
-# answers in CODEPOINTS and the host's accumulation buffer is BYTES, so slicing one by the
-# other truncated every form preceded by non-ASCII text -- by exactly (bytes - codepoints).
-# It was invisible while the reader closed an unterminated list at end of input: the dropped
-# trailing parens were silently supplied and the value came out right, leaving only a
-# stray-text "malformed input" on stderr.  demos/prelude.scm is the case in the tree (one
-# em-dash, two bytes, exactly the two closing parens below it), which is why
-# repl-equiv-tests.sh caught this and no prompt test did.
+# A MULTI-BYTE character before a form must not shorten the form.  The host once sliced
+# forms out of a byte buffer by a codepoint count, which truncated every form preceded by
+# non-ASCII text by exactly (bytes - codepoints); demos/prelude.scm, with one em-dash in a
+# comment, was the case in the tree.  The prompt now hands the host each form's text, so
+# there is no count to convert, and these cases keep it that way.
 check multibyte-comment-before-form --no-prelude "3" <<'EOF'
 ; an em dash — two bytes, one codepoint
 (+ 1
@@ -391,6 +382,109 @@ check group-value-forward-reference-unchanged "" "(0 1)" <<'EOF'
 (begin (define a b) (define b 1))
 (list a b)
 EOF
+
+# --- the prompt reads with the reader from standard input -------------------------
+# (change: reader-input-on-demand, design D5 and D6; issues #282 and #283.)  The REPL reads
+# each form from the standard input port and stops at its end, so the input after a form
+# is there for the code the form runs, and a reader error is reported with the reader's
+# own diagnostic.  Checks of standard error follow the check of a case's values, on the
+# stderr file it left.
+stderr_has () {  # name what fixed-string -- the case's stderr contains the string
+  if grep -qF -- "$3" "$TMP/$1.err"; then
+    echo "  [OK  ] $1: stderr $2"; pass=$((pass+1))
+  else
+    echo "  [FAIL] $1: stderr $2"; echo "         wanted: $3"
+    sed 's/^/         stderr: /' "$TMP/$1.err"; fail=$((fail+1))
+  fi
+}
+# The prompts on a case's stderr: each "> " not part of a narration arrow ("->").
+prompts_are () {  # name count
+  local got
+  got="$(perl -ne '$n += () = /(?<!-)> /g; END { print $n + 0 }' "$TMP/$1.err")"
+  if [ "$got" = "$2" ]; then
+    echo "  [OK  ] $1: $2 prompts"; pass=$((pass+1))
+  else
+    echo "  [FAIL] $1: $got prompts, wanted $2"
+    sed 's/^/         stderr: /' "$TMP/$1.err"; fail=$((fail+1))
+  fi
+}
+
+check several-forms-on-one-line --no-prelude "$(printf '3\n7')" <<'EOF'
+(+ 1 2) (+ 3 4)
+EOF
+
+check bar-identifier-across-lines "" "3" <<'EOF'
+(string-length (symbol->string (quote |a
+b|)))
+EOF
+
+check directive-applies-to-later-forms "" "1" <<'EOF'
+#!fold-case
+(define ABC 1)
+abc
+EOF
+
+# End of input inside a form: reported, not evaluated, and the session ends cleanly.
+check eof-inside-a-form --no-prelude "" <<'EOF'
+(+ 1
+EOF
+stderr_has eof-inside-a-form "reports the unterminated list" "unterminated list ("
+
+# Issue #283: a line typed after a form that reads it goes to that form, and the forms
+# after it are still read and evaluated.
+check read-line-reads-the-next-line "" "$(printf '"hello world"\n3\n7')" <<'EOF'
+(read-line)
+hello world
+(+ 1 2)
+(+ 3 4)
+EOF
+
+check read-line-reads-the-rest-of-the-line "" '" tail"' <<'EOF'
+(read-line) tail
+EOF
+
+check comment-after-the-form-is-consumed "" '"Ada"' <<'EOF'
+(read-line) ; ask for a name
+Ada
+EOF
+
+check read-takes-the-next-datum "" "$(printf '(a b)\n3')" <<'EOF'
+(import (scheme read))
+(read)
+(a b)
+(+ 1 2)
+EOF
+
+# The prompt is printed while the REPL waits for a form: before `(read-line)`, and at end of
+# input after `hello`.  Not for `hello`, which the running code reads.
+check waiting-code-prints-no-prompt "" '"hello"' <<'EOF'
+(read-line)
+hello
+EOF
+prompts_are waiting-code-prints-no-prompt 2
+
+# A read error reports the reader's diagnostic and the session continues on the next line.
+check read-error-then-next-line "" "3" <<'EOF'
+(list 1 #<bar>)
+(+ 1 2)
+EOF
+stderr_has read-error-then-next-line "names the token" "#<bar>"
+
+check stray-close-is-reported "" "7" <<'EOF'
+)
+(+ 3 4)
+EOF
+stderr_has stray-close-is-reported "reports the unexpected close" "error: read: no datum here"
+
+# The error is on the first line, so the second is read afresh: `2` is a form, and its `)`
+# is reported as unexpected.
+check error-inside-a-form-cascades "" "$(printf '2\n11')" <<'EOF'
+(list 1 #<bar>
+  2)
+(+ 5 6)
+EOF
+stderr_has error-inside-a-form-cascades "names the token" "#<bar>"
+stderr_has error-inside-a-form-cascades "reports the unexpected close" "error: read: no datum here"
 
 # spec: end-of-input ends the session cleanly (exit code 0)
 check eof-clean-exit --no-prelude 3 <<'EOF'
