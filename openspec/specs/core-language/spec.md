@@ -3640,8 +3640,8 @@ A bar-quoted identifier SHALL produce an ordinary interned symbol: there is no d
 `(eq? (quote |foo|) (quote foo))` is `#t` and `|foo bar|` is `eq?` to
 `(string->symbol "foo bar")`.
 
-An unterminated `|` SHALL be reported the way an unterminated block comment is — as an error at the
-reader's entry points, and as *incomplete* to the interactive completeness probe.
+An unterminated `|` SHALL be reported the way an unterminated block comment is: as an error at the
+reader's entry points once the input has ended.
 
 #### Scenario: A bar-quoted identifier reads as a symbol
 
@@ -3685,11 +3685,10 @@ end of input is not where the mistake is. A truncated source is therefore report
 the author left open.
 
 Because the reader's lexeme layer performs no raising, the unterminated condition SHALL be carried
-outward as a value and turned into an error by the entry point, so that a consumer which needs a
-different answer — notably the interactive input-completeness probe, which needs "incomplete" —
-can give one from the same signal. A consumer answering "incomplete" for text a batch read reports
-as an error is the intended arrangement, not a disagreement: see `compiler-embedding`, "The
-input-completeness probe agrees with the reader about comments and quoted identifiers".
+outward as a value and turned into an error by the entry point. End of input means that the
+source has nothing more to give. A port that reads on demand, such as the standard input port,
+SHALL first be asked for more input, so a construct still being typed at the prompt is waited for
+rather than reported (`io-ports`, "The standard input port reads on demand").
 
 #### Scenario: An unterminated block comment is an error
 
@@ -3743,6 +3742,12 @@ input-completeness probe agrees with the reader about comments and quoted identi
 
 - **WHEN** a program reads `"(display 1)\n#;"` and every top-level form is read
 - **THEN** an error is reported rather than returning only the first form
+
+#### Scenario: A construct on standard input is reported only at end of input
+
+- **WHEN** a program evaluates `(read)` with standard input `(a\n b` that then ends
+- **THEN** the read waits for the second line and then reports the unterminated list at the
+  position its `(` opened, rather than reporting it after the first line
 
 ### Requirement: A program's reported final value suppresses the unspecified value
 

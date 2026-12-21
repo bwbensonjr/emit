@@ -2378,7 +2378,7 @@ prepended copy of the prelude's procedures. Their source SHALL be compiled with 
 auto-imported (procedures resolving to `scheme.base:*` external globals, derived-form macros merged
 compile-time), and MAY additionally import the internal substrate explicitly where the compiler uses
 machinery that `(scheme base)` does not export — the compositional accessors its passes use, and the
-reader lexeme helpers the REPL's input-completeness probe reuses. Each binary SHALL link the
+reader and port internals the REPL reads its forms with. Each binary SHALL link the
 committed IR for every member of the baked set, initializing each once via its `__init` guard.
 
 This makes the baked set library zero for the compiler, the largest consumer of the module system,
