@@ -137,7 +137,7 @@
   `bash tools/test.sh units`, `bash tools/test.sh source`, and the classified reference suites.
   Verify that all are green, apart from the known #117 lli suites, and that
   `python3 tools/source-fingerprint.py --status` reports a match.
-- [ ] 6.2 Bump `VERSION` to 0.25.0 and add a `CHANGELOG.md` section with the four points in
+- [x] 6.2 Bump `VERSION` to 0.25.0 and add a `CHANGELOG.md` section with the four points in
   design "Migration Plan", including the **BREAKING** descriptor note. Verify that
   `tools/release-handoff.sh preflight` passes.
 - [x] 6.3 Run `openspec validate repl-memory-and-streaming-file-ports --strict`, and verify that

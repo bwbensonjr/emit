@@ -16,8 +16,9 @@
 - `emit repl` uses a fraction of the memory per form. Each definition took three whole pages of
   JIT memory, so a session grew about 55 KB per definition; segments from successive forms now
   share pages through a packing JIT memory manager. On macOS arm64, 8,000 definitions peak at
-  164 MB instead of 534 MB, 7.7 KB per definition, and 8,000 expressions at 117 MB instead of
-  240 MB. `EMIT_JIT_MEMORY=pages` restores the previous layout, and `EMIT_VERBOSITY=verbose`
+  157 MB instead of 534 MB, 6.8 KB per definition, and 8,000 expressions at 109 MB instead of
+  240 MB; Linux, which rounded less, goes from 17 to 19 KB per definition to 7 to 8 KB.
+  `EMIT_JIT_MEMORY=pages` restores the previous layout, and `EMIT_VERBOSITY=verbose`
   reports the JIT memory in use at exit. Fixes #288.
 - `open-input-file` and `open-binary-input-file` read on demand, so a large file no longer has to
   fit in memory and a named pipe delivers each line or block as its writer sends it. Counting the
