@@ -2132,8 +2132,9 @@ val rt_dump_level(void) {
  * source text in through this C-side channel (mirroring how rt_read_all_stdin
  * feeds the batch embed): the host calls rt_repl_set(mode, bytes, len) and then
  * scheme_entry, whose dispatcher reads them back via the (repl-mode)/(repl-input)
- * primitives.  Modes: 0 init-no-prelude, 1 init-with-prelude, 2 form-complete?,
- * 3 compile-one-form.
+ * primitives.  Modes: 0 init-no-prelude, 1 init-with-prelude, 3 compile-one-form,
+ * 31 read the prompt's next form from standard input, and the rest listed at
+ * repl-dispatch in src/repl-core.ss.
  *
  * The embedded compiler's whole program is folded into one @scheme_entry, so its
  * top-level bindings are LOCALS re-created on every call -- they cannot hold
@@ -2159,10 +2160,16 @@ void rt_repl_set(intptr_t mode, const char *bytes, intptr_t len) {
   rt_repl_mode_v = mode;
   rt_repl_cell(&rt_repl_input_cell, NIL_V)[0] = rt_make_string(bytes, len);
 }
+/* The same, with a Scheme value as the input rather than text: how `emit repl` hands mode
+ * 31 the session's standard input port (change: reader-input-on-demand, design D6). */
+void rt_repl_set_value(intptr_t mode, val v) {
+  rt_repl_mode_v = mode;
+  rt_repl_cell(&rt_repl_input_cell, NIL_V)[0] = v;
+}
 val rt_repl_mode(void)  { return FIX(rt_repl_mode_v); }
 val rt_repl_input(void) { return rt_repl_cell(&rt_repl_input_cell, NIL_V)[0]; }
-/* decode a scheme fixnum to a C integer, so the host can read form-complete?'s
- * consumed-count / incomplete(-1) / malformed(-2) result without knowing the tag. */
+/* decode a scheme fixnum to a C integer, so the host can read a fixnum the compiler
+ * answers -- the request mode, a library name's numeric part -- without knowing the tag. */
 intptr_t rt_fixnum_value(val v) { return UNFIX(v); }
 
 /* Host-only value predicates for structured compiler protocol results.  Keep the
