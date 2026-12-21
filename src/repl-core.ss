@@ -1974,10 +1974,15 @@
 ;; reading it costs time linear in its length, and the input after it stays in the port for
 ;; the code it runs: `(read-line)` at the prompt reads the next line.
 ;;
-;; The port is the session's own: the compiler and the session share one (scheme base), so
-;; one port record holds the cursor that both the prompt and the code advance.  It is taken
-;; at the first read, before any form has run, so a form that installs another current
-;; input port does not move the prompt off standard input.
+;; The port is the session's own, so one port record holds the cursor that both the prompt
+;; and the code at the prompt advance.  The process holds two instances of the standard
+;; library, the compiler's and the session's, and each makes its own stdin port over the
+;; runtime's one buffer; reading the prompt's forms through the compiler's would leave the
+;; session's port at the start of the input.  So the host evaluates (current-input-port) in
+;; the session at startup and passes that record as this mode's input (emit.cpp,
+;; session_stdin_port).  It is kept from the first read, before any form has run, so a form
+;; that installs another current input port does not move the prompt off standard input.
+;; Without the standard library the host passes text, and the compiler's own port serves.
 (define *repl-stdin* #f)
 ;; The fold-case state the current form was read in, which mode 3 starts its re-read in.
 (define *repl-reader-fold?* #f)
@@ -1990,7 +1995,8 @@
 ;; in; mode 3 takes it from *repl-reader-fold?*, set here.  MESSAGE is the reader's own
 ;; diagnostic, located from the start of the form that failed.
 (define (repl-read-form)
-  (if (not *repl-stdin*) (set! *repl-stdin* (current-input-port)))
+  (if (not *repl-stdin*)
+      (set! *repl-stdin* (if (string? (repl-input)) (current-input-port) (repl-input))))
   (let ([r (repl-read-form-from *repl-stdin*)])
     (cond
       [(eq? (car r) (quote form)) (set! *repl-reader-fold?* (cddr r)) r]
