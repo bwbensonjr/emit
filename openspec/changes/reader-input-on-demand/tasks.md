@@ -108,13 +108,13 @@
   write `docs/PERFORMANCE.md` P39: the #282 table before and after, the non-ASCII form, the
   reading time and the executable size. Verify the 4,000-line piped form takes roughly twice the
   2,000-line one, not four times, and no more than about its `load` time
-- [ ] 5.2 Bump `VERSION` to 0.24.0 and add its `CHANGELOG.md` section. It states three things:
+- [x] 5.2 Bump `VERSION` to 0.24.0 and add its `CHANGELOG.md` section. It states three things:
   - programs read stdin a line at a time (#283);
   - multi-line entry at the prompt is linear, with the numbers (#282);
   - the **BREAKING** removal of mode 2 and the partial-stdin behavior.
 
   Verify `tools/release-tag.sh check HEAD` passes once committed
-- [ ] 5.3 Draft the closing comments for #282 (with the before and after table) and #283. Verify
+- [x] 5.3 Draft the closing comments for #282 (with the before and after table) and #283. Verify
   the pull request body is set to use `Fixes #282` and `Fixes #283`
 
 ## Workflow follow-up
