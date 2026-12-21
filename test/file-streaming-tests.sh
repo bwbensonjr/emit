@@ -259,9 +259,15 @@ with open(sys.argv[1], "w") as f:
         f.write('(define v%d "%s")\n' % (i, "x" * 20))
     f.write("(define ok 1)\n  (list 1 #<bar> 2)\n")
 PY
+# The program prints the error itself: an uncaught error is rendered into the runtime's
+# 128-byte trap message, which a long temporary path (as on CI) would cut short.
 cat > "$TMP/load-large.scm" <<EOF
-(import (scheme base) (scheme load))
-(load "$TMP/big-load.scm")
+(import (scheme base) (scheme load) (scheme write))
+(guard (e ((error-object? e)
+           (display (error-object-message e))
+           (for-each (lambda (x) (display " ") (display x)) (error-object-irritants e))
+           (newline)))
+  (load "$TMP/big-load.scm"))
 EOF
 
 prepare() { # MODE NAME -> the command that runs program NAME under MODE (run | build)
