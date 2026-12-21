@@ -9,9 +9,9 @@
 ;;;   * the compositional accessors caddr / cadddr / cdddr, which R7RS places in
 ;;;     (scheme cxr).  The passes call them at 48 sites across nine of the flat core
 ;;;     files.
-;;;   * rd-state, rd-label-scan, rd-skip-ws and rd-token-end, the reader helpers which
-;;;     the REPL's input-completeness probe (src/repl-core.ss) deliberately reuses so
-;;;     directives, datum labels, and token extent cannot drift from the real reader.
+;;;   * the reader's procedures, which the REPL's form reader (mode 31, src/repl-core.ss)
+;;;     calls to read each form at the prompt from standard input, with the same
+;;;     directives, datum labels, and token extent as `read`.
 ;;;
 ;;; Both groups live in the internal substrate, so ONE import resolves them -- instead of
 ;;; 48 edits under the self-hosting fixed point, and instead of keeping names on a public

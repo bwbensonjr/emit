@@ -83,9 +83,10 @@
 ;;;
 ;;; It held exactly two names, `rd-skip-ws` and `rd-token-end`, exported from
 ;;; (scheme base) "ONLY because something outside the library must resolve the name".
-;;; That something was never a macro template -- it is src/repl-core.ss, the REPL's
-;;; input-completeness probe, which reuses the reader's own lexeme helpers so the two
-;;; cannot drift, and which is COMPILER source compiled as a program.  So the two were
+;;; That something was never a macro template -- it was src/repl-core.ss, whose
+;;; input-completeness probe reused the reader's own lexeme helpers so the two could not
+;;; drift, and which is COMPILER source compiled as a program.  (The prompt now reads
+;;; with the reader itself, mode 31; change: reader-input-on-demand.)  So the two were
 ;;; the same category as the compiler's `caddr` calls: names on a public export list
 ;;; only because the compiler had no other way to reach them.
 ;;;
@@ -145,8 +146,8 @@
     %ht-grow! %ht-fold-buckets
     ;; the in-language reader (issue #25 will change these; they are not API).
     ;; ALL of them now, including rd-skip-ws / rd-token-end, which used to be the two
-    ;; `unstable` exceptions and are ordinary internals again -- their one outside
-    ;; consumer, the REPL's input-completeness probe, imports (emit internal) instead.
+    ;; `unstable` exceptions and are ordinary internals again -- their outside
+    ;; consumer, the REPL's form reader (mode 31), imports (emit internal) instead.
     ;; Note what this list means once the reader is re-homed by *prelude-assignments*
     ;; below: it says "(scheme base) does not export these", which is still exactly
     ;; right, and is what keeps them out of test/scheme-base-surface-check.sh's expected
