@@ -2440,17 +2440,20 @@
 ;;;               INPUT:  #f -- so a port-directed WRITE to an input port finds no
 ;;;                       fixnum in slot 0 and reports an error instead of writing
 ;;;   1 input?    #t input, #f output
-;;;   2 buf       INPUT: the text the port holds -- the whole source for a file or
-;;;               string port (D2), the latest view of the runtime's stdin buffer for
-;;;               the stdin port (see %port-buf).  OUTPUT STRING port: the
+;;;   2 buf       INPUT: the text the port holds -- the whole source for a string port
+;;;               or a file read whole, the latest view of the runtime's input buffer
+;;;               for a port with a source (see %port-buf).  OUTPUT STRING port: the
 ;;;               runtime's storage reference (%port-output-storage), kept here only
 ;;;               so the collector sees it -- the port's buffer then lives exactly as
 ;;;               long as this record (change: load-fidelity-and-port-reclamation,
 ;;;               design D6; issue #262).  Never interpreted in Scheme.  Other
 ;;;               OUTPUT ports: #f
 ;;;   3 pos       INPUT: cursor, a character index into buf; OUTPUT: unused
-;;;   4 string?   #t for a string port (get-output-string is legal on it).  The stdin
-;;;               port holds its source of more input here (see %port-more).
+;;;   4 string?   #t for a string port (get-output-string is legal on it).  An input
+;;;               port with a source of more input holds the pair (refill . buffer-ref)
+;;;               here: the procedure %port-more answers, and the runtime buffer it
+;;;               reads, which is #f for the standard input port's static buffer
+;;;               (change: repl-memory-and-streaming-file-ports, design D7).
 ;;;   5 closed?   #t once closed
 ;;;   6 fold-cell INPUT: mutable one-element vector holding the persistent
 ;;;                       #!fold-case mode; OUTPUT: unused
@@ -2459,7 +2462,9 @@
 ;;;               port-directed write to one is refused by the runtime; slot 2 is a
 ;;;               bytevector (input: the bytes; output: a buffer that doubles), slot 3
 ;;;               the input cursor or the output fill count, and slot 4 is #t for an
-;;;               in-memory bytevector port or the path of a binary output file.
+;;;               in-memory bytevector port, the path of a binary output file, or the
+;;;               (refill . buffer-ref) pair of a binary input port with a source
+;;;               (design D12).  A binary port's buffer and cursor count bytes.
 ;;; The port type descriptor is made ON FIRST USE, not at load time.  Two reasons,
 ;;; both load-bearing: this file is also `load`ed into the Chez bootstrap host by
 ;;; the reader unit tests, where a `%`-primitive is unbound until Emit compiles it
@@ -2520,18 +2525,19 @@
       (error who "not an output port" p)
       (if (%record-ref p 5) (error who "port is closed" p) p)))
 
-;;; The text an input port holds so far.  A file or string port holds all of its input
-;;; from the start (open-input-file reads the file at open, open-input-string is handed
-;;; it).  The standard input port starts with none and holds what its source has
-;;; delivered: the latest view of the runtime's stdin buffer (change:
-;;; reader-input-on-demand, design D3, D4).
+;;; The text an input port holds so far.  A string port, or a file port whose file was
+;;; read whole at open, holds all of its input from the start.  A port with a source starts
+;;; with none and holds what its source has delivered: the latest view of its runtime
+;;; buffer (change: reader-input-on-demand, design D3, D4; change:
+;;; repl-memory-and-streaming-file-ports, design D7).
 (define (%port-buf p) (%record-ref p 2))
 
 ;;; The port's source of more input, for the reader (rd-more), or #f when the port holds
-;;; all of its input already -- every port except standard input (change:
-;;; reader-input-on-demand, design D4).  Slot 4 holds it: an input port's slot 4 is
-;;; otherwise only #t for a string port, which no input operation reads.
-(define (%port-more p) (let ((m (%record-ref p 4))) (if (procedure? m) m #f)))
+;;; all of its input already (change: reader-input-on-demand, design D4).  Slot 4 holds
+;;; it, as the car of the pair (refill . buffer-ref): an input port's slot 4 is otherwise
+;;; only #t for a string port, which no input operation reads (change:
+;;; repl-memory-and-streaming-file-ports, design D7).
+(define (%port-more p) (let ((m (%record-ref p 4))) (if (pair? m) (car m) #f)))
 
 ;;; The standard input port's source.  Given the caller's N, it answers the port's text
 ;;; once that is longer than N, asking the runtime for a line at a time, or #f at end of
@@ -2545,27 +2551,56 @@
             (let ((v (%stdin-refill p)))
               (if v (begin (%record-set! p 2 v) (loop)) #f)))))))
 
-;;; Forget the text a port with a source has consumed, so a long session does not keep all
-;;; of its input.  Only BETWEEN operations: positions shift, so no read may be in progress.
-;;; It runs when at least 4096 characters are consumed and they are at least half the text.
+;;; A file's source, for a port reading the runtime buffer REF (change:
+;;; repl-memory-and-streaming-file-ports, design D5, D12).  Like %stdin-source, given the
+;;; caller's N it answers the port's buffer once that is longer than N, or #f at end of
+;;; input, but it asks the runtime for a chunk at a time.  N and the length count
+;;; characters for a textual port and bytes for a binary one.
+(define (%file-source p ref)
+  (lambda (n)
+    (let loop ()
+      (let* ((v (%record-ref p 2))
+             (len (if (%record-ref p 7) (bytevector-length v) (string-length v))))
+        (if (< n len)
+            v
+            (let ((w (%input-refill ref)))
+              (if w (begin (%record-set! p 2 w) (loop)) #f)))))))
+
+;;; Forget the text a port with a source has consumed, so a long session or a long file
+;;; does not keep all of its input.  Only BETWEEN operations: positions shift, so no read
+;;; may be in progress.  It runs when at least 4096 characters are consumed and the unread
+;;; rest, which the drop copies, is at most an eighth of the text.  Operations start ever
+;;; nearer the end of the text until one starts that near, so the text stays within about
+;;; eight times the longest operation and a refill, and the copying within an eighth of
+;;; what is read (change: repl-memory-and-streaming-file-ports, design D7).  The runtime
+;;; buffer is the cdr of slot 4's pair.
 (define (%port-compact! p)
-  (let ((i (%record-ref p 3)))
-    (if (and (%port-more p) (<= 4096 i) (<= (string-length (%record-ref p 2)) (* 2 i)))
-        (begin (%record-set! p 2 (%stdin-drop i)) (%record-set! p 3 0)))))
+  (let ((i (%record-ref p 3)) (m (%record-ref p 4)))
+    (if (and (pair? m) (<= 4096 i))
+        (let ((n (string-length (%record-ref p 2))))
+          (if
+            (<= (* 8 (- n i)) n)
+            (begin (%record-set! p 2 (%input-drop (cdr m) i)) (%record-set! p 3 0)))))))
 
 ;;; --- input ports ----------------------------------------------------------
-;;; open-input-file SLURPS (design D2), which is precisely what makes a file port
-;;; and a string port the same object: both are a string plus a cursor, so every
-;;; input operation below is pure Scheme over data already in hand and `read` is
-;;; the reader this file already defines. The cost -- a source larger than memory
-;;; cannot be read, and input written after the open is not seen -- is documented
-;;; in the spec and docs/PRIMITIVES.md, not just here.
+;;; A file port and a string port are the same object: a string plus a cursor, so every
+;;; input operation below is pure Scheme over text in hand and `read` is the reader this
+;;; file already defines.  open-input-file reads a small regular file whole, and its port
+;;; holds no descriptor once the call returns.  Any other file -- a larger one, a pipe, a
+;;; device -- keeps its descriptor in a runtime buffer, and the port's source asks for a
+;;; chunk at a time as operations need it, as the standard input port asks for a line
+;;; (change: repl-memory-and-streaming-file-ports, design D5, D7).  The descriptor closes
+;;; at end of input, at close-port, or when the collector finds the port unreachable
+;;; (design D8).
 (define (open-input-string s) (%make-port #f #t s 0 #t #f))
 (define (open-input-file path)
-  (let ((s (%read-file path)))
-    (if s
-        (%make-port #f #t s 0 #f #f)
-        (%file-error 'open-input-file "cannot open file for input" path))))
+  (let ((s (%file-source-open path #f)))
+    (cond
+      ((string? s) (%make-port #f #t s 0 #f #f))
+      (s (let ((p (%make-port #f #t "" 0 #f #f)))
+           (%record-set! p 4 (cons (%file-source p s) s))
+           p))
+      (else (%file-error 'open-input-file "cannot open file for input" path)))))
 
 ;;; Whether the port's text reaches index I, asking its source for more if it has one.
 (define (%port-has? p i)
@@ -2573,11 +2608,15 @@
       (let ((m (%port-more p))) (if m (if (m i) #t #f) #f))))
 ;;; At end of input: the cursor is at the end of the text and the source, if any, has no
 ;;; more.  Every input operation asks this first, before it holds a position, so this is
-;;; where the standard input port drops what it has consumed.
+;;; where a port with a source drops what it has consumed -- wherever the cursor is, not
+;;; only at the end of the text: a file's chunks seldom end where an operation does, so a
+;;; port that waited for that would keep most of its file (change:
+;;; repl-memory-and-streaming-file-ports, design D7).
 (define (%port-at-eof? p)
+  (%port-compact! p)
   (if (< (%record-ref p 3) (string-length (%port-buf p)))
       #f
-      (begin (%port-compact! p) (not (%port-has? p (%record-ref p 3))))))
+      (not (%port-has? p (%record-ref p 3)))))
 
 ;;; read-char, peek-char, read-line, read-string and read each take an OPTIONAL
 ;;; trailing port, defaulting to (current-input-port); see %input-port-arg1.
@@ -2655,8 +2694,11 @@
 ;;; reader-input-on-demand, design D2): only the standard input port has one.  A refill
 ;;; leaves the port's latest text in slot 2, so the end test, the report and the cursor all
 ;;; go through %port-buf after the read rather than the text the read started from.  The
-;;; source is cleared before the report raises, so it cannot outlive this read.
+;;; source is cleared before the report raises, so it cannot outlive this read.  Like
+;;; every other input operation, it first lets the port drop what it has consumed (see
+;;; %port-at-eof?); `load` reads a port with no source, so its positions never shift.
 (define (%read-port p file)
+  (%port-compact! p)
   (rd-set-more! (%port-more p))
   (let* ((st (rd-state-from-cell (%record-ref p 6)))
          (s (%port-buf p))
@@ -2710,7 +2752,9 @@
 ;;; close-port: flush, then close, for either direction.  Closing an
 ;;; already-closed port is permitted and does nothing (R7RS).  The runtime refuses
 ;;; to close the reserved stdout/stderr handles, so closing (current-output-port)
-;;; cannot take the process's stdout with it.
+;;; cannot take the process's stdout with it.  An input port with a source closes its
+;;; runtime buffer's descriptor at once; for the standard input port that does nothing,
+;;; so descriptor 0 stays open (change: repl-memory-and-streaming-file-ports, design D8).
 (define (close-port p)
   (if (not (port? p))
       (error 'close-port "not a port" p)
@@ -2720,7 +2764,8 @@
             (if (not (%record-ref p 1))
                 (if (%record-ref p 7)
                     (%flush-binary-file p)
-                    (%port-close (%record-ref p 0))))
+                    (%port-close (%record-ref p 0)))
+                (let ((m (%record-ref p 4))) (if (pair? m) (%input-close (cdr m)))))
             (%record-set! p 5 #t)
             (if #f #f)))))
 (define (close-input-port p)
@@ -2731,19 +2776,26 @@
       (error 'close-output-port "not an output port" p)))
 
 ;;; --- readiness (change: r7rs-small-alignment, design D7) --------------------
-;;; A file or string port holds its whole input, so the next read never blocks and #t is
-;;; exact.  The standard input port is ready when it holds an unread character, or when
-;;; the runtime says a line would arrive without waiting: end of input was seen, stdio
-;;; holds buffered bytes, or a zero-timeout poll(2) finds the descriptor readable
-;;; (change: reader-input-on-demand, design D4).
+;;; A string port, or a file port whose file was read whole, holds its whole input, so the
+;;; next read never blocks and #t is exact.  A port with a source is ready when it holds an
+;;; unread character, or when the runtime says more would arrive without waiting: end of
+;;; input was seen, the file is a regular file, or a zero-timeout poll(2) finds the
+;;; descriptor readable -- for standard input, also when stdio holds buffered bytes
+;;; (change: reader-input-on-demand, design D4; change:
+;;; repl-memory-and-streaming-file-ports, design D7).
 (define (char-ready? . port)
   (let ((p (if (null? port)
                (%check-input-port (current-input-port) 'char-ready?)
                (%input-port-arg1 (car port) (cdr port) 'char-ready?))))
     (or (< (%record-ref p 3) (string-length (%port-buf p)))
         (not (%port-more p))
-        (%stdin-ready?))))
-(define (u8-ready? . port) (%binary-input-arg port 'u8-ready?) #t)
+        (%input-ready? (cdr (%record-ref p 4))))))
+;;; u8-ready? is char-ready?'s rule over bytes (design D12).
+(define (u8-ready? . port)
+  (let ((p (%binary-input-arg port 'u8-ready?)))
+    (or (< (%record-ref p 3) (bytevector-length (%record-ref p 2)))
+        (not (pair? (%record-ref p 4)))
+        (%input-ready? (cdr (%record-ref p 4))))))
 
 ;;; --- binary ports (R7RS 6.13; change: r7rs-small-alignment, design D7) ------
 ;;; The textual guard's mirror image: the right direction, open, and BINARY.
@@ -2782,7 +2834,29 @@
       (bytevector-copy (%record-ref p 2) 0 (%record-ref p 3))
       (error 'get-output-bytevector "not an output bytevector port" p)))
 
-(define (%byte-at-eof? p) (>= (%record-ref p 3) (bytevector-length (%record-ref p 2))))
+;;; A binary input port with a source reads its file on demand, as a textual one does
+;;; (change: repl-memory-and-streaming-file-ports, design D12).  These three are
+;;; %port-compact!, %port-has? and %port-at-eof? over bytes: slot 2 is a bytevector view of
+;;; the runtime buffer, slot 3 a byte index into it, and slot 4 the (refill . buffer-ref)
+;;; pair.  A bytevector port, or a file read whole, has no pair and never refills.
+(define (%byte-compact! p)
+  (let ((i (%record-ref p 3)) (m (%record-ref p 4)))
+    (if (and (pair? m) (<= 4096 i))
+        (let ((n (bytevector-length (%record-ref p 2))))
+          (if
+            (<= (* 8 (- n i)) n)
+            (begin (%record-set! p 2 (%input-drop (cdr m) i)) (%record-set! p 3 0)))))))
+(define (%byte-has? p i)
+  (or (< i (bytevector-length (%record-ref p 2)))
+      (let ((m (%record-ref p 4))) (if (pair? m) (if ((car m) i) #t #f) #f))))
+;;; Every binary input operation asks this first, before it holds a position, so this is
+;;; where a port with a source drops the bytes it has consumed, wherever the cursor is (see
+;;; %port-at-eof?).  read-u8 and peek-u8 then read slot 2 afresh: the view may have changed.
+(define (%byte-at-eof? p)
+  (%byte-compact! p)
+  (if (< (%record-ref p 3) (bytevector-length (%record-ref p 2)))
+      #f
+      (not (%byte-has? p (%record-ref p 3)))))
 (define (read-u8 . port)
   (let ((p (%binary-input-arg port 'read-u8)))
     (if (%byte-at-eof? p)
@@ -2795,30 +2869,34 @@
     (if (%byte-at-eof? p)
         (eof-object)
         (bytevector-u8-ref (%record-ref p 2) (%record-ref p 3)))))
-;;; read-bytevector: up to k bytes, short ONLY at end of input.
+;;; read-bytevector: up to k bytes, short ONLY at end of input.  A port with a source
+;;; refills until it holds the k bytes or has none left.  The result is a copy, so the
+;;; port's view never escapes: the next refill writes past its end (design D12).
 (define (read-bytevector k . port)
   (let ((p (%binary-input-arg port 'read-bytevector)))
-    (if (%byte-at-eof? p)
-        (eof-object)
-        (let* ((buf (%record-ref p 2))
-               (start (%record-ref p 3))
-               (end (min (+ start k) (bytevector-length buf))))
+    (if
+      (%byte-at-eof? p)
+      (eof-object)
+      (let ((start (%record-ref p 3)))
+        (%byte-has? p (- (+ start k) 1))
+        (let* ((buf (%record-ref p 2)) (end (min (+ start k) (bytevector-length buf))))
           (%record-set! p 3 end)
-          (bytevector-copy buf start end)))))
-;;; read-bytevector!: fill bv[start, end) from the port; the count read, or eof.
+          (bytevector-copy buf start end))))))
+;;; read-bytevector!: fill bv[start, end) from the port; the count read, or eof.  Like
+;;; read-bytevector, the count is short only at end of input.
 (define (read-bytevector! bv . rest)
   (let* ((p (%binary-input-arg (if (pair? rest) (list (car rest)) '())
                                'read-bytevector!))
          (range (%byte-range 'read-bytevector! bv rest)))
-    (if
-      (and (%byte-at-eof? p) (< (car range) (cdr range)))
-      (eof-object)
-      (let* ((buf (%record-ref p 2))
-             (pos (%record-ref p 3))
-             (count (min (- (cdr range) (car range)) (- (bytevector-length buf) pos))))
-        (bytevector-copy! bv (car range) buf pos (+ pos count))
-        (%record-set! p 3 (+ pos count))
-        count))))
+    (if (and (%byte-at-eof? p) (< (car range) (cdr range)))
+        (eof-object)
+        (let* ((pos (%record-ref p 3))
+               (want (- (cdr range) (car range)))
+               (buf (begin (%byte-has? p (- (+ pos want) 1)) (%record-ref p 2)))
+               (count (min want (- (bytevector-length buf) pos))))
+          (bytevector-copy! bv (car range) buf pos (+ pos count))
+          (%record-set! p 3 (+ pos count))
+          count))))
 
 ;;; Make room for N more bytes in an output port's buffer, doubling it.
 (define (%byte-reserve! p n)
@@ -2861,11 +2939,17 @@
   (%utf8->string (if (null? range) bv (apply bytevector-copy bv range))))
 
 ;;; --- binary file ports, homed in (scheme file) --------------------------------
+;;; open-binary-input-file is open-input-file over bytes: a small regular file comes back
+;;; whole, as a bytevector, and any other file gets a port whose source reads it on demand
+;;; (change: repl-memory-and-streaming-file-ports, design D12).
 (define (open-binary-input-file path)
-  (let ((bv (%read-file-bytes path)))
-    (if bv
-        (%make-binary-port #t bv 0 #f)
-        (%file-error 'open-binary-input-file "cannot open file for input" path))))
+  (let ((bv (%file-source-open path #t)))
+    (cond
+      ((bytevector? bv) (%make-binary-port #t bv 0 #f))
+      (bv (let ((p (%make-binary-port #t (make-bytevector 0 0) 0 #f)))
+            (%record-set! p 4 (cons (%file-source p bv) bv))
+            p))
+      (else (%file-error 'open-binary-input-file "cannot open file for input" path)))))
 ;;; The file is created (truncated) at open, so an unwritable path fails HERE as a file
 ;;; error rather than at the first flush.
 (define (open-binary-output-file path)
@@ -2924,13 +3008,15 @@
 
 ;;; The stdin port starts with no text and reads a line at a time as operations need it
 ;;; (see %stdin-source), so a program that never reads stdin never waits on it, and one
-;;; that reads part of it leaves the rest unread (change: reader-input-on-demand).
+;;; that reads part of it leaves the rest unread (change: reader-input-on-demand).  Its
+;;; buffer is the runtime's static one, named by #f in slot 4's pair (design D7 of
+;;; repl-memory-and-streaming-file-ports).
 (define (current-input-port . args)
   (if (null? args)
       (begin
         (if (not %stdin-port)
             (let ((p (%make-port #f #t "" 0 #f #f)))
-              (%record-set! p 4 (%stdin-source p))
+              (%record-set! p 4 (cons (%stdin-source p) #f))
               (set! %stdin-port p)))
         %stdin-port)
       (begin (set! %stdin-port (car args)) (if #f #f))))
@@ -3122,6 +3208,14 @@
       (guard (e (#t (%load-flush-run run path) (%form-location "" 0) (raise e)))
         (%read-port port path))))
 
+;;; load opens its file whole, not through open-input-file, which reads a large file on
+;;; demand: the line counting and the locations of read errors below work on the file's
+;;; whole text (change: repl-memory-and-streaming-file-ports, design D9).  A file that
+;;; cannot be read goes to open-input-file, so its error is the one that names the file.
+(define (%open-input-file-whole path)
+  (let ((s (%read-file path)))
+    (if s (%make-port #f #t s 0 #f #f) (open-input-file path))))
+
 (define (load . args)
   (if (not (= (length args) 1))
       (error 'load "expected one filename; environment argument unsupported")
@@ -3135,7 +3229,7 @@
                 (%load-check (%load-request 0 "" path) path)
                 (set! %load-path path))
               (lambda ()
-                (set! port (open-input-file path))
+                (set! port (%open-input-file-whole path))
                 ;; AT/LINE: how far the newline count has got, so each form's line
                 ;; costs only the text since the previous one.  RUN: the definitions
                 ;; read ahead and not yet compiled, newest first, each led by its

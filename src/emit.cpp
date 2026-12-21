@@ -27,6 +27,7 @@
 #include "llvm/ExecutionEngine/Orc/LLJIT.h"
 #include "llvm/ExecutionEngine/Orc/ExecutionUtils.h"
 #include "llvm/ExecutionEngine/Orc/CompileUtils.h"
+#include "llvm/ExecutionEngine/Orc/SelfExecutorProcessControl.h"
 #include "llvm/ExecutionEngine/ObjectCache.h"
 #include "llvm/Object/ObjectFile.h"
 #include "llvm/Config/llvm-config.h"
@@ -72,6 +73,7 @@
 #include "native-cache.h"
 #include "explicit-artifact.h"
 #include "jit-riscv64.h"         // riscv64 only: t1 call stubs (#246)
+#include "jit-memory.h"          // packed JIT memory: shared pages across modules (#288)
 
 using namespace llvm;
 using namespace llvm::orc;
@@ -2493,6 +2495,30 @@ static bool add_native_baked_set(const std::vector<std::string> &modules,
   return true;
 }
 
+// --- JIT memory policy (change repl-memory-and-streaming-file-ports, D2) --------------
+// g_jit_memory is the packing manager of the current JIT, owned by it; null under
+// EMIT_JIT_MEMORY=pages.
+static emit_jit_memory::PackingMemoryManager *g_jit_memory = nullptr;
+static bool g_jit_memory_packed = true;
+
+static Error select_jit_memory_policy() {
+  const char *v = std::getenv("EMIT_JIT_MEMORY");
+  std::string policy = v ? v : "";
+  if (policy.empty() || policy == "packed") g_jit_memory_packed = true;
+  else if (policy == "pages") g_jit_memory_packed = false;
+  else
+    return make_error<StringError>("EMIT_JIT_MEMORY must be 'packed' or 'pages', not '" +
+                                       policy + "'",
+                                   inconvertibleErrorCode());
+  return Error::success();
+}
+
+// Verbose exit narration: bytes in use and pages mapped for each arena.
+static void report_jit_memory() {
+  if (!g_jit_memory) return;
+  for (const std::string &line : g_jit_memory->report()) vsay("jit memory " + line);
+}
+
 static Expected<std::unique_ptr<LLJIT>> create_emit_jit(JitOptLevel level) {
   auto target = JITTargetMachineBuilder::detectHost();
   if (!target) return target.takeError();
@@ -2513,6 +2539,57 @@ static Expected<std::unique_ptr<LLJIT>> create_emit_jit(JitOptLevel level) {
   g_native_adapter = std::make_unique<NativeObjectAdapter>();
   LLJITBuilder builder;
   builder.setJITTargetMachineBuilder(std::move(*target));
+  // JIT memory policy (change repl-memory-and-streaming-file-ports, design D2).  The
+  // packing manager is installed for every JIT path, so `emit run`, `emit repl`, `load`
+  // and cached native objects share one policy; LLJIT keeps its own object layer, its
+  // unwind-registration plugins and its PIC/small-code-model setup, because only the
+  // memory manager is replaced.  EMIT_JIT_MEMORY=pages selects LLVM's stock manager.
+  g_jit_memory = nullptr;
+  if (Error policy_error = select_jit_memory_policy()) return std::move(policy_error);
+  // No concurrent compilation, stated rather than defaulted: LLJIT turns it on whenever
+  // the builder is given an executor process control, as the LLVM 22 path below is, and
+  // then clones every emitted module into a new context through bitcode (about 20% of
+  // each REPL form with LLVM 22).  Packed memory also requires it (the check below).
+  builder.setSupportConcurrentCompilation(false);
+  if (g_jit_memory_packed) {
+#if LLVM_VERSION_MAJOR >= 23
+    builder.setMemoryManagerCreator(
+        [](ExecutionSession &) -> Expected<std::unique_ptr<jitlink::JITLinkMemoryManager>> {
+          auto manager = emit_jit_memory::PackingMemoryManager::Create();
+          if (!manager) return manager.takeError();
+          g_jit_memory = manager->get();
+          return std::unique_ptr<jitlink::JITLinkMemoryManager>(std::move(*manager));
+        });
+#else
+    // LLVM 22 has no memory manager creator: the executor process control owns the
+    // manager, and LLJIT's default ObjectLinkingLayer(ES) links through it.  This is the
+    // process control LLJIT would create itself (Create's default dispatcher is the
+    // in-place one), apart from the manager.
+    auto manager = emit_jit_memory::PackingMemoryManager::Create();
+    if (!manager) return manager.takeError();
+    g_jit_memory = manager->get();
+    auto control = SelfExecutorProcessControl::Create(
+        nullptr, nullptr, std::unique_ptr<jitlink::JITLinkMemoryManager>(std::move(*manager)));
+    if (!control) {
+      g_jit_memory = nullptr;
+      return control.takeError();
+    }
+    builder.setExecutorProcessControl(std::move(*control));
+#endif
+  }
+  // Reprotecting a page that holds earlier code is safe only while no other thread can
+  // run JIT code during a link (src/jit-memory.h); LLJIT links on the calling thread
+  // when it has no compile threads.
+  if (builder.NumCompileThreads != 0 || builder.SupportConcurrentCompilation.value_or(false))
+    return make_error<StringError>("packed JIT memory requires a JIT without compile threads",
+                                   inconvertibleErrorCode());
+  vsay(std::string("jit memory ") + (g_jit_memory_packed
+           ? "packed  [one arena per protection, " +
+                 std::to_string(emit_jit_memory::PackingMemoryManager::kChunkBytes >> 10) +
+                 " KiB chunks, " +
+                 std::to_string(emit_jit_memory::PackingMemoryManager::kReservationBytes >> 20) +
+                 " MiB reserved]"
+           : std::string("pages  [LLVM InProcessMemoryManager, EMIT_JIT_MEMORY=pages]")));
   builder.setCompileFunctionCreator(
       [](JITTargetMachineBuilder machine)
           -> Expected<std::unique_ptr<IRCompileLayer::IRCompiler>> {
@@ -3084,6 +3161,7 @@ static int emit_run(int argc, char **argv) {
        std::to_string(g_jit_metrics.native_generated) + " generated, load " +
        ms_text(nanos_ms(g_jit_metrics.native_load_ns)) +
        "]");
+  report_jit_memory();
   return 0;
 }
 
@@ -4047,6 +4125,7 @@ static int emit_repl(int argc, char **argv) {
        std::to_string(g_jit_metrics.native_hits) + " reused/" +
        std::to_string(g_jit_metrics.native_generated) + " generated, load " +
        ms_text(nanos_ms(g_jit_metrics.native_load_ns)) + "]");
+  report_jit_memory();
   return 0;
 }
 

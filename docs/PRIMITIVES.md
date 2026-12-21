@@ -407,6 +407,9 @@ record in front at all — a path string in, a boolean out — because the prelu
 becomes an error object and only the prelude knows the kind it should carry.
 `%stdin-refill`, `%stdin-drop`, and `%stdin-ready?` (change: `reader-input-on-demand`) are the
 standard input port's buffer; see [Standard input reads on demand](#standard-input-reads-on-demand).
+`%file-source-open`, `%input-refill`, `%input-drop`, `%input-ready?`, and `%input-close` (change:
+`repl-memory-and-streaming-file-ports`) are a file port's buffer; see
+[File input reads on demand](#file-input-reads-on-demand).
 
 Three things are worth knowing about how these behave:
 
@@ -440,16 +443,45 @@ Port errors use the same handler chain as other catchable runtime errors:
   procedure's name when it has one (`f: arity error: ...`). Allocation
   failure and exhaustion of the escape/guard frame stack remain fatal.
 
-### Documented limitation — file ports read the whole file at open
+### File input reads on demand
 
-`open-input-file` reads the **whole file** at open time, which is what makes a file input port
-and a string input port the same object and every input operation pure Scheme over the reader
-that already exists (design D2). Two consequences you can actually hit:
+A file input port (change: `repl-memory-and-streaming-file-ports`, issue #289) reads its file only
+as far as its operations need, so the memory it holds depends on how far ahead the program reads,
+not on the file's size: counting the lines of a 256 MB file peaks under 10 MB. Any sequence of
+input operations gives the results it gives on a string port holding the file's text.
 
-- a file **larger than memory** cannot be read;
-- input written to the file **after** the port is opened is never observed.
+- **A small regular file is read whole.** `open-input-file` on a regular file of at most 64 KiB
+  reads it at open into a string of exactly its size and closes the descriptor before returning,
+  so `(read (open-input-file "settings.scm"))` with no `close-port` holds no descriptor
+  afterwards, as before. Every other file, larger or not regular (a named pipe, a device), keeps
+  its descriptor and is read 64 KiB at a time with `read(2)`; a named pipe's line is delivered as
+  soon as its writer sends it.
+- **When the descriptor closes.** At end of input, at `close-port`, or, for a port dropped
+  without either, when the collector finds the port unreachable. An open that fails because
+  descriptors are exhausted collects and retries once, so a loop that abandons ports does not run
+  out of them.
+- **Appends are unspecified.** Whether text written to the file after the open is seen depends
+  on whether it was read already; a small file read whole never sees it.
+- **`load` reads its file whole**, as before, because its line counting and the locations of its
+  read errors work on the file's whole text. `include` reads through the compiler and is
+  unaffected.
 
-Standard input is the exception, below.
+A refill appends whole characters only: up to three bytes of a UTF-8 sequence that a chunk cuts
+are carried to the next refill, so the port's text is always well formed. The buffer is the one
+standard input uses (below), so the views, the shared codepoint index, and the dropping of
+consumed text work the same way.
+
+| op | does |
+|---|---|
+| `%file-source-open` | opens a file: a small regular file's whole contents as a string (a bytevector in binary mode), a buffer reference for any other file, or `#f` if it cannot be opened |
+| `%input-refill` | reads one chunk into the buffer and returns the new view, or `#f` at end of input, where it closes the descriptor |
+| `%input-drop` | forgets the first *k* characters (bytes in binary mode) and returns a view of the rest |
+| `%input-ready?` | `#t` when the next refill would not wait: end of input seen, a regular file, or a zero-timeout `poll(2)` finding the descriptor readable |
+| `%input-close` | closes the descriptor and marks end of input |
+
+A buffer reference is the buffer's address, which Scheme never interprets; the port keeps it, with
+its refill procedure, in the record's source slot, so the collector keeps the buffer alive exactly
+as long as the port. `#f` names standard input's buffer.
 
 ### Standard input reads on demand
 
@@ -466,8 +498,10 @@ hands the port a *view*: a new string header over the buffer's bytes with the le
 now stand. Appending never changes a character an existing view covers, so the reader, which
 holds views of the input while it scans, stays correct when the input grows under it; when the
 buffer outgrows its array it moves to a new one and older views keep the old. The views share
-one codepoint index the same way. The port drops what it has consumed once at least 4096
-characters are behind its cursor and they are half its text, between operations only.
+one codepoint index the same way. A buffer that has held only ASCII keeps no index, as an ASCII
+string keeps none. The port drops what it has consumed between operations only, at the start of
+each, once at least 4096 characters are behind its cursor and what it has not read is at most an
+eighth of its text.
 
 | op | does |
 |---|---|
@@ -530,13 +564,20 @@ one is refused by the runtime. Four `%`-ops supply what Scheme cannot:
 | `%string->utf8` | a copy of a string's bytes (Emit strings are UTF-8) | the wrong-type trap |
 | `%utf8->string` | a string from well-formed UTF-8 | a catchable error naming the first malformed byte |
 
-`open-binary-input-file` reads the whole file at open, as `open-input-file` does. A binary output
-file port accumulates in memory and writes the whole buffer to the file on every
+`open-binary-input-file` reads on demand by the rules of
+[File input reads on demand](#file-input-reads-on-demand), over bytes: a regular file of at most
+64 KiB comes back whole as a bytevector and holds no descriptor, and any other file is read 64 KiB
+at a time, with no decoding, and its descriptor closes at end of input, at `close-port`, or by the
+collector. `read-bytevector` and `read-bytevector!` refill until they hold the bytes asked for, so
+a result is short only at end of input, and each returns a copy, never the buffer itself. A binary
+output file port accumulates in memory and writes the whole buffer to the file on every
 `flush-output-port` and on close; the file is created at open, so an unwritable path fails there.
-`u8-ready?` answers `#t`, and so does `char-ready?` on a file or string port: those hold their
-whole input, so no read blocks. On the standard input port `char-ready?` is `#t` when the port
-holds an unread character or `%stdin-ready?` says a line would arrive without waiting, and `#f`
-otherwise, without waiting.
+
+`char-ready?` and `u8-ready?` answer `#t` on a string or bytevector port and on a file read whole:
+those hold their whole input, so no read blocks. On a port that reads on demand they are `#t` when
+the port holds an unread character or byte, or when the next refill would not wait — for standard
+input, `%stdin-ready?`; for a file, `%input-ready?`, which is always `#t` for a regular file — and
+`#f` otherwise, without waiting.
 
 ### Deliberate R7RS gaps
 

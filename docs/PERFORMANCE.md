@@ -3362,7 +3362,7 @@ late form after N definitions loaded as one group:
 | | 0.23.3 | | 1.4 ms | 1.5 ms | 1.3 ms |
 
 Peak RSS is within 3%. What remains per form is the JIT and the form's own compile, not the
-session.
+session. The JIT's memory per form, which this change left out of scope, is [P40](#p40--each-repl-form-held-whole-pages-of-jit-memory).
 
 ## P39 — A multi-line form at the prompt was re-scanned on every line
 
@@ -3403,6 +3403,115 @@ wall-clock runs including startup:
 The 4,000-line form with a non-ASCII comment on its first line: 23.56 s -> 2.35 s. Reading the
 compiler's own 677 KB source with the reader is unchanged (15.3 ms -> 15.2 ms), and a hello-world
 executable grows by 96 bytes, 38,248 -> 38,344, for the runtime's line hook and buffer.
+
+## P40 — Each REPL form held whole pages of JIT memory
+
+**Related performance issue** [#288](https://github.com/bwbensonjr/emit/issues/288). P38 left
+the JIT's per-form memory out of scope; this is that cost.
+
+**Status:** ☑ done · **Kind:** memory · **OpenSpec change:** `repl-memory-and-streaming-file-ports`
+(evidence: its [`measurements.md`](../openspec/changes/repl-memory-and-streaming-file-ports/measurements.md)).
+
+**Symptom.** An `emit repl` session grew by about 55 KB of peak resident memory per definition
+and 17 KB per expression on 0.24.0: 157 MB after 1,000 definitions, 534 MB after 8,000. A live
+session of 4,000 definitions held about 12,000 separate JIT memory regions.
+
+**Cause.** Each form is one JIT module, and LLVM's stock in-process memory manager gives each
+linked graph its own mapping per memory protection, rounded up to whole pages. A definition has
+code, read-only data and writable data, so it took three 16 KB pages on macOS arm64 whatever its
+size; an expression, one. A finalized graph's pages are never shared with the next one, so the
+waste is per form and permanent for the session.
+
+**Fix.** `src/jit-memory.h` adds a packing JITLink memory manager, installed through
+`LLJITBuilder::setMemoryManagerCreator` on every JIT path (through the executor process control
+on LLVM 22, which has no such creator). It keeps one arena per protection,
+grown in 256 KiB chunks, and places each segment at its own alignment inside the arena, so
+consecutive forms share pages. A page is made writable while a graph in flight is being written
+to it and gets the arena's protection back when no graph needs it. All chunks come from one
+reservation of four ordered slots, read-only below code, because compact unwind on macOS measures
+a graph's functions forward from its Mach-O header in the read-only segment as a 32-bit offset; a
+read-only chunk mapped above the code broke every form after about 2,255 definitions in the first
+version. Deallocation returns ranges to a coalescing free list; alignment padding under 64
+bytes is not recorded, because no later request fits it and a first-fit walk over one such entry
+per form made a long session quadratic. `EMIT_JIT_MEMORY=pages` restores the stock manager for
+comparison, and `EMIT_VERBOSITY=verbose` reports the arenas at exit. The JIT states
+`setSupportConcurrentCompilation(false)`: on LLVM 22, LLJIT turns concurrent compilation on
+whenever it is given a process control, and then clones every module through bitcode on emit,
+which cost about 20% of each form with LLVM 22 until it was found.
+
+**Measured.** macOS arm64 (Apple M3), LLVM 23.1.4, the change's `bench/repl-rss.py`, one session
+per process, peak RSS:
+
+| session | 0.24.0 | 0.25.0 |
+|---|---:|---:|
+| 1,000 definitions | 156.8 MB | 110.4 MB |
+| 8,000 definitions | 534.4 MB | 157.0 MB |
+| growth per definition | 55.2 KB | 6.8 KB |
+| 8,000 expressions | 240.1 MB | 109.4 MB |
+| growth per expression | 17.2 KB | 0.6 KB |
+
+After 8,000 definitions the arenas hold 3.6 MB in 256 pages, where 0.24.0 used about 24,000
+pages. Most of what remains is the collector's heap, not the JIT. With 4 KB pages, Linux lost
+less to rounding (0.24.0: 19 KB per definition on x86_64, 17 KB on arm64) and gains less:
+
+| per form, 1,000 to 8,000 | macOS arm64 | Linux x86_64 (Rosetta 2) | Linux arm64 |
+|---|---:|---:|---:|
+| definition, 0.24.0 to 0.25.0 | 55.2 to 6.8 KB | 19.0 to 7.7 KB | 17.3 to 6.9 KB |
+| expression, 0.24.0 to 0.25.0 | 17.2 to 0.6 KB | 5.9 to 1.7 KB | 5.4 to 1.3 KB |
+
+The gates were 8 KB per definition and 4 KB per expression; both pass everywhere, with the least
+margin on x86_64 (3 to 5%), which ran emulated on Apple silicon. Time per form is within 2.5% of
+`EMIT_JIT_MEMORY=pages` over ten alternating pairs in each of two sessions on all three, and
+`emit run` is within 2.1% of 0.24.0. On riscv64 (QEMU) the call stubs of #246 install on the
+packed layer and a 1,000-definition session passes. The per-form IR is byte-identical for the
+85-transcript REPL corpus.
+
+## P41 — A file input port read and copied its whole file at open
+
+**Related performance issue** [#289](https://github.com/bwbensonjr/emit/issues/289). The
+on-demand reader it builds on is [P39](#p39--a-multi-line-form-at-the-prompt-was-re-scanned-on-every-line).
+
+**Status:** ☑ done · **Kind:** memory · **OpenSpec change:** `repl-memory-and-streaming-file-ports`
+(evidence: its [`measurements.md`](../openspec/changes/repl-memory-and-streaming-file-ports/measurements.md)).
+
+**Symptom.** `open-input-file` and `open-binary-input-file` read the whole file before returning
+the port. Reading the first line of a 256 MB file peaked at 578 MB on 0.24.0, counting its lines
+at 994 MB, and summing a 256 MB binary file in blocks at 977 MB. A file larger than about half of
+memory could not be opened, and a named pipe returned nothing until its writer closed.
+
+**Cause.** The port was a string, or a bytevector, plus a cursor, made from the whole file at
+open: `rt_read_file` grew a buffer by doubling and then copied it into the string, about 2.3
+times the file at the peak.
+
+**Fix.** A file port reads on demand through the per-port runtime buffer that standard input
+already used (P39), generalized to a buffer per port in text or byte mode. A regular file of at
+most 64 KiB is still read whole, into a string or bytevector of exactly its size, and holds no
+descriptor afterwards. Any other file keeps its descriptor and is read 64 KiB at a time with
+`read(2)`; a text refill appends whole characters only, carrying the bytes of a split UTF-8
+sequence. The descriptor closes at end of input, at `close-port`, or by a collector finalizer, and
+an open that finds descriptors exhausted collects and retries once. Every input operation starts
+by letting the port drop what it has consumed once the unread rest is at most an eighth of its
+text, so the buffer stays near the longest operation rather than the file. `load` still reads its
+file whole, for its line counting and error locations. The 64 KiB threshold was timed against
+reading whole from 4 KiB to 8 MiB: below it a stream's per-open costs make it up to 1.85 times
+slower; above it streaming is within 2 to 6% of reading whole for text and 8 to 13% for bytes,
+which reading whole would buy with memory proportional to the file.
+
+**Measured.** macOS arm64 (Apple M3), LLVM 23.1.4, `emit build` executables, peak RSS:
+
+| program on a 256 MB file | 0.24.0 | 0.25.0 |
+|---|---:|---:|
+| first line by `read-line` | 578 MB | 2.8 MB |
+| every line by `read-line` | 994 MB | 9.7 MB |
+| first 100 bytes by `read-bytevector` | 771 MB | 2.7 MB |
+| every byte by `(read-bytevector 4096)` | 977 MB | 3.6 MB |
+
+Reading a whole file is no slower than 0.24.0 from 64 KiB to 256 MiB over ten alternating runs,
+and 3% faster at 256 MiB (1.489 s -> 1.447 s by `read-line`, 1.247 s -> 1.206 s by blocks). A
+hello-world executable grows by 160 bytes, 38,344 -> 38,504. Two defects in the shared buffer
+surfaced while timing, and both were fixed: a port compacted only when an operation began at the
+exact end of its text, which a file's chunks seldom give, and the buffer stepped and indexed every
+codepoint eagerly where an ASCII string keeps no index.
 
 ---
 

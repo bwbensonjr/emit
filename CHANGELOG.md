@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.25.0
+
+### BREAKING
+
+- A file input port, textual or binary, now holds an open descriptor while it reads a file larger
+  than 64 KiB, or any file that is not a regular file. The descriptor is released when the port
+  is closed with `close-port`, when it is read to the end of input, or when the collector finds
+  the port unreachable. A program that opens many large files and keeps every port reachable
+  without closing it can run out of descriptors; a regular file of at most 64 KiB is still read
+  whole at open and holds none, as before.
+
+### Changes
+
+- `emit repl` uses a fraction of the memory per form. Each definition took three whole pages of
+  JIT memory, so a session grew about 55 KB per definition; segments from successive forms now
+  share pages through a packing JIT memory manager. On macOS arm64, 8,000 definitions peak at
+  164 MB instead of 534 MB, 7.7 KB per definition, and 8,000 expressions at 117 MB instead of
+  240 MB. `EMIT_JIT_MEMORY=pages` restores the previous layout, and `EMIT_VERBOSITY=verbose`
+  reports the JIT memory in use at exit. Fixes #288.
+- `open-input-file` and `open-binary-input-file` read on demand, so a large file no longer has to
+  fit in memory and a named pipe delivers each line or block as its writer sends it. Counting the
+  lines of a 256 MB file peaks at 9.7 MB instead of 994 MB, summing its bytes in blocks at 3.6 MB
+  instead of 977 MB, and reading a whole file is no slower. `read-bytevector` and
+  `read-bytevector!` are still short only at end of input. `load` still reads its file whole.
+  Fixes #289.
+- `read` lets a port drop the text it has consumed, as the other input operations do, so a
+  program that reads standard input with `read` no longer keeps all of it.
+
 ## 0.24.0
 
 ### BREAKING

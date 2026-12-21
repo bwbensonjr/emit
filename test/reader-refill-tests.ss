@@ -12,6 +12,13 @@
 ;;; a reader entry point, plus extracts of the compiler's own source.  The two test files are
 ;;; searched textually; see inputs-of.
 ;;;
+;;; A file source (change: repl-memory-and-streaming-file-ports, design D6) is checked the
+;;; same way, in bytes: the input's UTF-8 is delivered in chunks, and each refill appends only
+;;; whole characters, carrying an incomplete sequence's bytes to the next, as the runtime's
+;;; %input-refill does.  Chunks of 64 KiB, the runtime's size, run over files larger than one
+;;; chunk; two-chunk splits fall at every byte of every corpus input, so inside every 2-, 3-
+;;; and 4-byte character it holds.
+;;;
 ;;; The last section drives the prompt's form reader, mode 31 of src/repl-core.ss (design D6),
 ;;; over a port fed a line at a time, as the standard input port is.  Its procedures are taken
 ;;; from that file itself, so this checks the source the next regeneration compiles.
@@ -32,6 +39,13 @@
 ;;; The prelude defines its own `guard` over Emit primitives, so the host's is captured
 ;;; here, before the load, as a procedure: (host-try THUNK HANDLER).
 (define (host-try thunk handler) (guard (e (#t (handler e))) (thunk)))
+;;; The prelude redefines these over Emit primitives; the file source needs the host's.
+(define host-string->utf8 string->utf8)
+(define host-utf8->string utf8->string)
+(define host-bytevector-copy! bytevector-copy!)
+(define host-make-bytevector make-bytevector)
+(define host-bytevector-length bytevector-length)
+(define host-bytevector-u8-ref bytevector-u8-ref)
 
 (load "src/prelude.scm")
 
@@ -136,10 +150,17 @@
     "(a . b c)" "#t #true #f #false #tx" "#x1F #e1.0 #i3 1/2" "+inf.0 -nan.0" ")"
     "(a\r\nb)" "; only a comment" "(a" "\"abc" "#|" "|ab" "abc\n" ""))
 
+;;; Inputs holding a character of each UTF-8 width, in each lexical context the reader
+;;; decodes: a string, a character literal, a |symbol|, a bare symbol, and a comment.
+(define multibyte-inputs
+  '("\"\x3bb;\x20ac;\x1d11e;\"" "(\x3bb; x)" "#\\\x3bb; #\\\x20ac; #\\\x1d11e;" "|a\x1d11e;b|"
+    "\x3bb;\x20ac;\x1d11e;" "; \x2014; a dash\n(a)" "#| \x20ac; |# \x1d11e;"))
+
 (define corpus
   (append (inputs-of "test/read-all-tests.ss")
           (inputs-of "test/r7rs/r7rs-tests.scm")
           boundary-inputs
+          multibyte-inputs
           source-extracts))
 
 ;;; --- reading through a source ---------------------------------------------------------
@@ -215,6 +236,126 @@
            (whole text)))
   boundary-inputs)
 
+;;; --- a file source (change: repl-memory-and-streaming-file-ports, design D6) ------------
+;;; The length of the longest prefix of BV[0, N) that is whole UTF-8 sequences, stepping by
+;;; each lead byte's length as the runtime's utf8_whole_prefix does.
+(define (utf8-whole-prefix bv n)
+  (let loop ([i 0])
+    (if (>= i n)
+        i
+        (let* ([b (host-bytevector-u8-ref bv i)]
+               [len (cond [(< b #x80) 1] [(< b #xE0) 2] [(< b #xF0) 3] [else 4])])
+          (if (<= (+ i len) n) (loop (+ i len)) i)))))
+;;; BV[START, END) as a new bytevector.
+(define (bytes-slice bv start end)
+  (let ([out (host-make-bytevector (- end start))])
+    (host-bytevector-copy! bv start out 0 (- end start))
+    out))
+;;; A source over TEXT's UTF-8, read in chunks: the Kth refill reads (CHUNK K) bytes.  Each
+;;; refill appends the whole characters of the carried bytes and the chunk, and carries the
+;;; rest; at end of input the carried bytes are appended as they are.  The third procedure
+;;; answers how many refills read bytes.
+(define (make-file-source text chunk)
+  (let* ([bv (host-string->utf8 text)]
+         [n (host-bytevector-length bv)]
+         [pos 0]
+         [carry (host-make-bytevector 0)]
+         [latest ""]
+         [reads 0]
+         [eof #f])
+    (define (refill)
+      (cond
+        [eof #f]
+        [(= pos n) (set! eof #t)
+                   (and (> (host-bytevector-length carry) 0)
+                        (begin (set! latest (string-append latest (host-utf8->string carry)))
+                               #t))]
+        [else
+          (let* ([take (min (chunk reads) (- n pos))]
+                 [have (host-make-bytevector (+ (host-bytevector-length carry) take))])
+            (host-bytevector-copy! carry 0 have 0 (host-bytevector-length carry))
+            (host-bytevector-copy! bv pos have (host-bytevector-length carry) take)
+            (set! pos (+ pos take))
+            (set! reads (+ reads 1))
+            (let ([w (utf8-whole-prefix have (host-bytevector-length have))])
+              (set! latest
+                (string-append latest (host-utf8->string (bytes-slice have 0 w))))
+              (set! carry (bytes-slice have w (host-bytevector-length have))))
+            #t)]))
+    (define (more n)
+      (cond
+        [(> (string-length latest) n) latest]
+        [(refill) (more n)]
+        [else #f]))
+    (list (lambda () latest) more (lambda () reads))))
+(define (file-source-reads src) ((caddr src)))
+(define file-chunk 65536)
+
+;;; Two chunks, split at every byte of every corpus input.
+(let ([splits 0])
+  (for-each
+    (lambda (text)
+      (let ([want (whole text)] [n (host-bytevector-length (host-string->utf8 text))])
+        (let loop ([k 0])
+          (when (<= k n)
+            (set! splits (+ splits 1))
+            (check (list 'file-split-at-byte k text)
+                   (read-through (make-file-source text (lambda (i) (if (= i 0) k n))))
+                   want)
+            (loop (+ k 1))))))
+    corpus)
+  (printf "  ~a two-chunk byte splits compared\n" splits))
+
+;;; A 64 KiB chunk boundary inside a character of each width, after each of its leading
+;;; bytes, in each context of multibyte-inputs: a filler comment line puts the character's
+;;; first byte K bytes before the boundary.
+(define (filler bytes)
+  (string-append ";" (make-string (- bytes 2) #\a) "\n"))
+(define (utf8-length s) (host-bytevector-length (host-string->utf8 s)))
+(let ([cases 0])
+  (for-each
+    (lambda (c)
+      (let ([w (utf8-length (string c))])
+        (let loop ([k 1])
+          (when (< k w)
+            (for-each
+              (lambda (context)
+                (let* ([before (car context)]
+                       [text (string-append (filler (- file-chunk k (utf8-length before)))
+                                            before (string c) (cdr context))]
+                       [want (whole text)]
+                       [src (make-file-source text (lambda (i) file-chunk))])
+                  (set! cases (+ cases 1))
+                  (check (list 'chunk-boundary-inside c k before) (read-through src) want)
+                  (check (list 'chunk-boundary-inside-reads-ok c k before) (car want) 'ok)
+                  (check (list 'chunk-boundary-inside-two-reads c k before)
+                         (file-source-reads src)
+                         2)))
+              '(("\"" . "y\"") ("#\\" . " z") ("|" . "y|") ("x" . " z") ("; " . "\n(z)")))
+            (loop (+ k 1))))))
+    (list #\x3bb #\x20ac #\x1d11e))
+  (printf "  ~a chunk boundaries inside a multi-byte character compared\n" cases))
+
+;;; Whole files larger than one chunk, in 64 KiB chunks: the prelude, and a multi-byte text
+;;; whose lines put characters of every width across three chunk boundaries.
+(let* ([line "(define |\x3bb;\x20ac;\x1d11e;| \"\x3b1;\x3b2; \x2014; \x20ac;uro \x1d11e;\") ; \xfc;ber\n"]
+       [multibyte (let loop ([acc '()] [bytes 0])
+                    (if (> bytes (* 3 file-chunk))
+                        (apply string-append acc)
+                        (loop (cons line acc) (+ bytes (utf8-length line)))))])
+  (for-each
+    (lambda (named)
+      (let* ([text (cdr named)]
+             [want (whole text)]
+             [src (make-file-source text (lambda (i) file-chunk))])
+        (check (list 'file-in-chunks (car named)) (read-through src) want)
+        (check (list 'file-in-chunks-reads-ok (car named)) (car want) 'ok)
+        (check (list 'file-in-chunks-refilled (car named))
+               (> (file-source-reads src) 2)
+               #t)))
+    (list (cons "src/prelude.scm" (file->string "src/prelude.scm"))
+          (cons "multibyte" multibyte))))
+
 ;;; --- the source does not outlive its read (design D2) ---------------------------------
 (define (report-kind e) (and (pair? e) (eq? (car e) 'read-report) (car e)))
 ;;; A read through a source that raises leaves the source installed, because nothing ran
@@ -260,18 +401,21 @@
              (set! fail (+ fail 1)))))
 
 ;;; A port fed LINES one at a time as the reader asks, as %stdin-source feeds the standard
-;;; input port.  Answers the port and a thunk counting the lines not yet taken.
+;;; input port.  Answers the port and a thunk counting the lines not yet taken.  Slot 4
+;;; holds the pair (refill . buffer-ref) a port with a source has; the buffer reference is
+;;; never used here, because no session consumes the 4096 characters compaction needs.
 (define (line-port lines)
   (let ([p (%make-port #f #t "" 0 #f #f)] [left lines])
     (%record-set! p 4
-      (lambda (n)
-        (let loop ()
-          (cond
-            [(> (string-length (%record-ref p 2)) n) (%record-ref p 2)]
-            [(null? left) #f]
-            [else (%record-set! p 2 (string-append (%record-ref p 2) (car left)))
-                  (set! left (cdr left))
-                  (loop)]))))
+      (cons (lambda (n)
+              (let loop ()
+                (cond
+                  [(> (string-length (%record-ref p 2)) n) (%record-ref p 2)]
+                  [(null? left) #f]
+                  [else (%record-set! p 2 (string-append (%record-ref p 2) (car left)))
+                        (set! left (cdr left))
+                        (loop)])))
+            #f))
     (cons p (lambda () (length left)))))
 
 ;;; Each step is `form`, the next mode-31 result, or (read-line), what code run at the

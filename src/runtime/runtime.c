@@ -1651,7 +1651,14 @@ val rt_string_copy_from(val s, val start) {
 #include <poll.h>
 typedef const char *(*rt_stdin_line_fn)(intptr_t *len);
 static intptr_t rec_len(val r);                 /* fwd (defined with the records) */
-static struct {
+/* The buffer is an `inbuf` (change: repl-memory-and-streaming-file-ports, design D4).
+ * Standard input is one static instance; each streaming file port has its own, made by
+ * %file-source-open.  A buffer in BINARY mode holds raw bytes: it keeps no codepoint index
+ * and its views are bytevector headers.  FD is the descriptor a file source reads; the
+ * standard input instance reads through the line hook instead and never closes anything.
+ * CARRY holds up to three trailing bytes of a UTF-8 sequence a text-mode refill split,
+ * until the next refill completes it (design D6). */
+typedef struct inbuf {
   char *bytes;           /* GC_MALLOC_ATOMIC, cap + 1 bytes: room for the trailing NUL */
   intptr_t cap, fill;    /* in bytes */
   intptr_t next;         /* byte offset where the next codepoint starts (>= fill) */
@@ -1659,7 +1666,16 @@ static struct {
   intptr_t *idx;         /* breadcrumbs, GC_MALLOC_ATOMIC */
   intptr_t idxcap;       /* entries */
   int eof;               /* sticky: the stream has ended */
-} stdin_buf;
+  int fd;                /* a file source's descriptor, or -1 */
+  int binary;            /* 1: bytes, no decoding */
+  int regular;           /* 1: a regular file, so readiness is never in doubt */
+  int carry_len;
+  unsigned char carry[4];
+} inbuf;
+static inbuf stdin_buf = { .fd = -1 };
+/* A file source reads this many bytes per refill (design D6), and %file-source-open reads a
+ * regular file of at most this size whole (D5). */
+#define INBUF_CHUNK ((intptr_t)65536)
 /* The port record whose cursor indexes the buffer, recorded by the first refill so that
  * rt_read_all_stdin can begin at its cursor.  A static, so the collector sees it. */
 static val stdin_port = 0;
@@ -1682,50 +1698,104 @@ void rt_set_stdin_line_hook(rt_stdin_line_fn hook) {
 }
 const char *rt_stdin_default_line(intptr_t *len) { return stdin_getline(len); }
 
-static void stdin_idx_put(intptr_t j, intptr_t off) {
-  if (j >= stdin_buf.idxcap) {
-    intptr_t cap = stdin_buf.idxcap ? 2 * stdin_buf.idxcap : 64;
+static void inbuf_idx_put(inbuf *b, intptr_t j, intptr_t off) {
+  if (j >= b->idxcap) {
+    intptr_t cap = b->idxcap ? 2 * b->idxcap : 64;
     while (cap <= j) cap *= 2;
     intptr_t *nidx = (intptr_t *)GC_MALLOC_ATOMIC((size_t)cap * sizeof(intptr_t));
-    if (stdin_buf.idx) memcpy(nidx, stdin_buf.idx, (size_t)stdin_buf.idxcap * sizeof(intptr_t));
-    stdin_buf.idx = nidx;
-    stdin_buf.idxcap = cap;
+    if (b->idx) memcpy(nidx, b->idx, (size_t)b->idxcap * sizeof(intptr_t));
+    b->idx = nidx;
+    b->idxcap = cap;
   }
-  stdin_buf.idx[j] = off;
+  b->idx[j] = off;
 }
 
-static void stdin_append(const char *b, intptr_t len) {
-  if (!stdin_buf.bytes || stdin_buf.fill + len > stdin_buf.cap) {   /* a drop of everything leaves none */
-    intptr_t cap = stdin_buf.cap ? 2 * stdin_buf.cap : 4096;
-    while (cap < stdin_buf.fill + len) cap *= 2;
+/* Make room for EXTRA more bytes past the fill.  A buffer that outgrows its capacity
+ * moves to a new byte array, and older views keep the old one. */
+static void inbuf_reserve(inbuf *b, intptr_t extra) {
+  if (!b->bytes || b->fill + extra > b->cap) {   /* a drop of everything leaves none */
+    intptr_t cap = b->cap ? 2 * b->cap : 4096;
+    while (cap < b->fill + extra) cap *= 2;
     char *nb = (char *)GC_MALLOC_ATOMIC((size_t)cap + 1);
-    if (stdin_buf.fill) memcpy(nb, stdin_buf.bytes, (size_t)stdin_buf.fill);
-    stdin_buf.bytes = nb;
-    stdin_buf.cap = cap;
+    if (b->fill) memcpy(nb, b->bytes, (size_t)b->fill);
+    b->bytes = nb;
+    b->cap = cap;
   }
-  memcpy(stdin_buf.bytes + stdin_buf.fill, b, (size_t)len);
-  stdin_buf.fill += len;
-  stdin_buf.bytes[stdin_buf.fill] = '\0';
-  const unsigned char *u = (const unsigned char *)stdin_buf.bytes;
-  intptr_t i = stdin_buf.next, k = stdin_buf.cplen;
-  while (i < stdin_buf.fill) {
-    if (k % CP_STRIDE == 0) stdin_idx_put(k / CP_STRIDE, i);
+}
+
+/* The length of the ASCII prefix of U[0, N), eight bytes at a time. */
+static intptr_t ascii_prefix(const unsigned char *u, intptr_t n) {
+  intptr_t i = 0;
+  while (i + 8 <= n) {
+    uint64_t w;
+    memcpy(&w, u + i, 8);
+    if (w & 0x8080808080808080ULL) break;
+    i += 8;
+  }
+  while (i < n && u[i] < 0x80) i++;
+  return i;
+}
+
+/* Take LEN bytes already written past the fill into the text, stepping the codepoints
+ * and extending the index in text mode.  A buffer that has held only ASCII keeps no
+ * index, as an ASCII string keeps none: its views are indexed by byte, since their byte
+ * and codepoint lengths agree.  The first multi-byte character builds the index of the
+ * ASCII before it, whose breadcrumbs are its own offsets, and from then on an ASCII run
+ * is taken whole, its breadcrumbs computed rather than stepped to (change:
+ * repl-memory-and-streaming-file-ports, task 5.5). */
+static void inbuf_commit(inbuf *b, intptr_t len) {
+  b->fill += len;
+  b->bytes[b->fill] = '\0';
+  if (b->binary) {
+    b->next = b->cplen = b->fill;
+    return;
+  }
+  const unsigned char *u = (const unsigned char *)b->bytes;
+  intptr_t i = b->next, k = b->cplen;
+  if (!b->idx && i == k) {
+    if (ascii_prefix(u + i, b->fill - i) == b->fill - i) {
+      b->next = b->cplen = b->fill;
+      return;
+    }
+    for (intptr_t j = 0; j * CP_STRIDE <= k; j++) inbuf_idx_put(b, j, j * CP_STRIDE);
+  }
+  while (i < b->fill) {
+    intptr_t run = ascii_prefix(u + i, b->fill - i);
+    if (run > 0) {
+      for (intptr_t m = (k + CP_STRIDE - 1) / CP_STRIDE * CP_STRIDE; m < k + run; m += CP_STRIDE)
+        inbuf_idx_put(b, m / CP_STRIDE, i + (m - k));
+      i += run;
+      k += run;
+      continue;
+    }
+    if (k % CP_STRIDE == 0) inbuf_idx_put(b, k / CP_STRIDE, i);
     i += utf8_seq_len(u[i]);
     k++;
   }
-  if (k % CP_STRIDE == 0) stdin_idx_put(k / CP_STRIDE, i);   /* as cpidx_build's tail */
-  stdin_buf.next = i;
-  stdin_buf.cplen = k;
+  if (k % CP_STRIDE == 0) inbuf_idx_put(b, k / CP_STRIDE, i);   /* as cpidx_build's tail */
+  b->next = i;
+  b->cplen = k;
 }
 
-static val stdin_view(void) {
-  if (!stdin_buf.bytes) stdin_append("", 0);
+static void inbuf_append(inbuf *b, const char *src, intptr_t len) {
+  inbuf_reserve(b, len);
+  memcpy(b->bytes + b->fill, src, (size_t)len);
+  inbuf_commit(b, len);
+}
+
+static val inbuf_view(inbuf *b) {
+  if (!b->bytes) inbuf_append(b, "", 0);
+  if (b->binary) {
+    val *p = (val *)GC_MALLOC(3 * sizeof(val));
+    p[0] = (val)HDR_BYTEVECTOR; p[1] = (val)b->fill; p[2] = (val)b->bytes;
+    return tag_ptr(p, TAG_EXT);
+  }
   val *p = (val *)GC_MALLOC(5 * sizeof(val));
   p[0] = HDR_STRING | HDR_IMMUTABLE;
-  p[1] = stdin_buf.fill;
-  p[2] = stdin_buf.cplen;
-  p[3] = (val)stdin_buf.bytes;
-  p[4] = (val)stdin_buf.idx;
+  p[1] = b->fill;
+  p[2] = b->cplen;
+  p[3] = (val)b->bytes;
+  p[4] = (val)b->idx;
   return tag_ptr(p, TAG_EXT);
 }
 
@@ -1738,32 +1808,44 @@ val rt_stdin_refill(val port) {
   const char *line = stdin_line_hook(&len);
   while (line && len == 0) line = stdin_line_hook(&len);
   if (!line) { stdin_buf.eof = 1; return FALSE_V; }
-  stdin_append(line, len);
-  return stdin_view();
+  inbuf_append(&stdin_buf, line, len);
+  return inbuf_view(&stdin_buf);
 }
 
-/* Byte offset of codepoint CP of the buffer. */
-static intptr_t stdin_offset(intptr_t cp) {
-  if (cp >= stdin_buf.cplen) return stdin_buf.fill;
-  if (stdin_buf.fill == stdin_buf.cplen) return cp;
+/* Byte offset of codepoint CP of the buffer (of byte CP in binary mode). */
+static intptr_t inbuf_offset(inbuf *b, intptr_t cp) {
+  if (cp >= b->cplen) return b->fill;
+  if (b->fill == b->cplen) return cp;
   intptr_t j = cp / CP_STRIDE;
-  return utf8_offset_from((const unsigned char *)stdin_buf.bytes, stdin_buf.fill,
-                          stdin_buf.idx[j], j * CP_STRIDE, cp);
+  return utf8_offset_from((const unsigned char *)b->bytes, b->fill, b->idx[j],
+                          j * CP_STRIDE, cp);
 }
 
-/* %stdin-drop: forget the first K codepoints, which the port has consumed, and answer a
- * view of the rest.  The rest moves to new arrays, so every older view is untouched.  The
- * port calls this only between operations, so no read in progress sees positions move. */
-val rt_stdin_drop(val k) {
-  intptr_t off = stdin_offset(UNFIX(k));
-  intptr_t rest = stdin_buf.fill - off;
-  const char *old = stdin_buf.bytes ? stdin_buf.bytes + off : "";
-  int eof = stdin_buf.eof;
-  memset(&stdin_buf, 0, sizeof stdin_buf);
-  stdin_buf.eof = eof;
-  stdin_append(old, rest);
-  return stdin_view();
+/* Forget the first K codepoints (bytes in binary mode), which the port has consumed, and
+ * answer a view of the rest.  The rest moves to new arrays, so every older view is
+ * untouched.  The port calls this only between operations, so no read in progress sees
+ * positions move.  The source's state -- descriptor, mode, end of input, carried bytes --
+ * stays with the buffer. */
+static val inbuf_drop(inbuf *b, intptr_t k) {
+  intptr_t off = inbuf_offset(b, k);
+  intptr_t rest = b->fill - off;
+  const char *old = b->bytes ? b->bytes + off : "";
+  b->bytes = NULL;
+  b->cap = b->fill = b->next = b->cplen = 0;
+  b->idx = NULL;
+  b->idxcap = 0;
+  /* A file source that will refill gets exactly the room for its next chunk now, so the
+   * rest is not copied a second time when the refill outgrows a smaller array. */
+  if (b->fd >= 0) {
+    b->cap = rest + b->carry_len + INBUF_CHUNK;
+    b->bytes = (char *)GC_MALLOC_ATOMIC((size_t)b->cap + 1);
+  }
+  inbuf_append(b, old, rest);
+  return inbuf_view(b);
 }
+
+/* %stdin-drop: inbuf_drop on the standard input buffer. */
+val rt_stdin_drop(val k) { return inbuf_drop(&stdin_buf, UNFIX(k)); }
 
 /* Whether C stdin's own buffer holds bytes getline would return without reading.  The
  * stdio buffer is private to the C library, so this looks inside it where the layout is
@@ -1792,6 +1874,192 @@ val rt_stdin_ready(void) {
   return truthy(r != 0);   /* readable, hung up, or an error a read would report at once */
 }
 
+/* --- file sources: streaming file input ports (change: repl-memory-and-streaming-file-ports,
+ * design D4 to D8, D12) ---
+ * A file input port reads its file on demand through the same buffer standard input uses.
+ * %file-source-open answers a BUFFER REFERENCE for a streaming file: the inbuf's address,
+ * a GC_MALLOC result whose low three bits are zero, so as a `val` it carries the fixnum tag
+ * (the device rt_port_output_storage uses).  Scheme never interprets it, and the port
+ * record that holds it keeps the inbuf alive for the conservative collector.  The other
+ * primitives take that reference, or #f for the standard input buffer, so a port's
+ * compaction, readiness and close go through one path for every source.
+ *
+ * A regular file of at most one chunk is read whole at open and its descriptor closed
+ * before the call returns (D5): the answer is then a string (a bytevector in binary mode)
+ * of exactly its size, and the port holds no descriptor, as before 0.25.0.
+ *
+ * A streaming buffer closes its descriptor at end of input, at %input-close, or, when the
+ * port is dropped first, in a collector finalizer (D8). */
+static void inbuf_close_fd(inbuf *b) {
+  if (b->fd >= 0) {
+    close(b->fd);
+    b->fd = -1;
+  }
+}
+static void inbuf_finalize(void *obj, void *data) {
+  (void)data;
+  inbuf_close_fd((inbuf *)obj);
+}
+
+static inbuf *inbuf_ref(val ref) {
+  return ref == FALSE_V ? &stdin_buf : (inbuf *)(uintptr_t)ref;
+}
+
+/* open(2), and when the process is out of descriptors, collect -- running the finalizers
+ * of abandoned streaming ports -- and try once more (D8). */
+static int file_source_open_fd(const char *path) {
+  int fd;
+  do { fd = open(path, O_RDONLY | O_CLOEXEC); } while (fd < 0 && errno == EINTR);
+  if (fd < 0 && (errno == EMFILE || errno == ENFILE)) {
+    GC_gcollect();
+    GC_invoke_finalizers();
+    do { fd = open(path, O_RDONLY | O_CLOEXEC); } while (fd < 0 && errno == EINTR);
+  }
+  return fd;
+}
+
+/* read(2) up to N bytes, retrying on EINTR: the count, 0 at end of input, -1 on error. */
+static ssize_t read_retry(int fd, char *at, intptr_t n) {
+  ssize_t r;
+  do { r = read(fd, at, (size_t)n); } while (r < 0 && errno == EINTR);
+  return r;
+}
+
+/* A whole small regular file, read into a buffer of exactly its size (D5).  A file that
+ * grew since fstat is read to its end anyway, so nothing it holds at the read is lost. */
+static val file_read_whole(int fd, intptr_t size, int binary) {
+  intptr_t cap = size, len = 0;
+  char *buf = (char *)GC_MALLOC_ATOMIC((size_t)cap + 1);
+  for (;;) {
+    if (len == cap) {
+      char probe[4096];
+      ssize_t more = read_retry(fd, probe, (intptr_t)sizeof probe);
+      if (more <= 0) break;
+      intptr_t ncap = 2 * cap + (intptr_t)more;
+      char *nb = (char *)GC_MALLOC_ATOMIC((size_t)ncap + 1);
+      memcpy(nb, buf, (size_t)len);
+      memcpy(nb + len, probe, (size_t)more);
+      buf = nb;
+      cap = ncap;
+      len += (intptr_t)more;
+      continue;
+    }
+    ssize_t r = read_retry(fd, buf + len, cap - len);
+    if (r <= 0) break;
+    len += (intptr_t)r;
+  }
+  close(fd);
+  if (binary) {
+    val *p = (val *)GC_MALLOC(3 * sizeof(val));
+    p[0] = (val)HDR_BYTEVECTOR; p[1] = (val)len; p[2] = (val)buf;
+    return tag_ptr(p, TAG_EXT);
+  }
+  buf[len] = '\0';
+  val *p = (val *)GC_MALLOC(5 * sizeof(val));
+  p[0] = HDR_STRING;
+  p[1] = len;
+  p[2] = (val)utf8_count((const unsigned char *)buf, len);
+  p[3] = (val)buf;
+  p[4] = (val)NULL;
+  return tag_ptr(p, TAG_EXT);
+}
+
+/* %file-source-open PATH BINARY?: a buffer reference for a streaming file, the whole
+ * contents of a small regular file, or #f when the file cannot be opened. */
+val rt_file_source_open(val path, val binary) {
+  if (tag_of(path) != TAG_EXT || ext_hdr(path) != HDR_STRING) return FALSE_V;
+  int fd = file_source_open_fd(str_bytes(path));
+  if (fd < 0) return FALSE_V;
+  struct stat st;
+  if (fstat(fd, &st) != 0) {
+    close(fd);
+    return FALSE_V;
+  }
+  int bin = binary != FALSE_V;
+  int regular = S_ISREG(st.st_mode);
+  if (regular && st.st_size <= INBUF_CHUNK) return file_read_whole(fd, (intptr_t)st.st_size, bin);
+  inbuf *b = (inbuf *)GC_MALLOC(sizeof(inbuf));
+  memset(b, 0, sizeof *b);
+  b->fd = fd;
+  b->binary = bin;
+  b->regular = regular;
+  GC_register_finalizer_no_order(b, inbuf_finalize, NULL, NULL, NULL);
+  return (val)(uintptr_t)b;
+}
+
+/* How many of the N bytes at U, read after the codepoint that starts at U[0] (NEXT bytes
+ * before them were stepped already), end on a whole character: the stepping matches
+ * utf8_count's, so the text is what open-input-string would hold for the same bytes. */
+static intptr_t utf8_whole_prefix(const unsigned char *u, intptr_t start, intptr_t n) {
+  intptr_t i = start, last = start;
+  while (i < n) {
+    last = i;
+    i += utf8_seq_len(u[i]);
+  }
+  return i > n ? last : n;
+}
+
+/* %input-refill REF: read one chunk and answer the new view, or #f at end of input.  In
+ * text mode a character the chunk splits waits for the next refill; at end of input the
+ * waiting bytes are appended as they are.  End of input is sticky and closes the
+ * descriptor at once (D6). */
+val rt_input_refill(val ref) {
+  inbuf *b = inbuf_ref(ref);
+  if (b == &stdin_buf) return rt_stdin_refill(stdin_port);
+  if (b->eof) return FALSE_V;
+  inbuf_reserve(b, b->carry_len + INBUF_CHUNK);
+  char *at = b->bytes + b->fill;
+  memcpy(at, b->carry, (size_t)b->carry_len);
+  ssize_t r = b->fd >= 0 ? read_retry(b->fd, at + b->carry_len, INBUF_CHUNK) : 0;
+  if (r <= 0) {
+    b->eof = 1;
+    inbuf_close_fd(b);
+    if (b->carry_len == 0) return FALSE_V;
+    intptr_t n = b->carry_len;
+    b->carry_len = 0;
+    inbuf_commit(b, n);
+    return inbuf_view(b);
+  }
+  intptr_t n = b->carry_len + (intptr_t)r, keep = n;
+  if (!b->binary)
+    keep = utf8_whole_prefix((const unsigned char *)at, b->next - b->fill, n);
+  b->carry_len = (int)(n - keep);
+  memcpy(b->carry, at + keep, (size_t)b->carry_len);
+  inbuf_commit(b, keep);
+  return inbuf_view(b);
+}
+
+/* %input-drop REF K: inbuf_drop on the referenced buffer. */
+val rt_input_drop(val ref, val k) { return inbuf_drop(inbuf_ref(ref), UNFIX(k)); }
+
+/* %input-ready? REF: would a refill return without waiting?  Always for a regular file
+ * or at end of input; otherwise a zero-timeout poll of the descriptor, as standard input
+ * does without the stdio buffer test, since file sources do not use stdio (D7). */
+val rt_input_ready(val ref) {
+  inbuf *b = inbuf_ref(ref);
+  if (b == &stdin_buf) return rt_stdin_ready();
+  if (b->eof || b->regular || b->fd < 0) return TRUE_V;
+  struct pollfd pfd;
+  pfd.fd = b->fd;
+  pfd.events = POLLIN;
+  pfd.revents = 0;
+  int r;
+  do { r = poll(&pfd, 1, 0); } while (r < 0 && errno == EINTR);
+  return truthy(r != 0);
+}
+
+/* %input-close REF: close the descriptor and mark end of input.  The standard input
+ * buffer is left alone: closing the standard input port never closes descriptor 0. */
+val rt_input_close(val ref) {
+  inbuf *b = inbuf_ref(ref);
+  if (b != &stdin_buf) {
+    inbuf_close_fd(b);
+    b->eof = 1;
+    b->carry_len = 0;
+  }
+  return UNSPEC_V;
+}
+
 /* read all of stdin to EOF into a fresh scheme string.  When the standard input port has
  * been reading on demand, the text it holds and has not consumed comes first, so a partial
  * read followed by this loses nothing; the port is then at end of input. */
@@ -1801,7 +2069,7 @@ val rt_read_all_stdin(void) {
   if (stdin_port && is_record(stdin_port) && rec_len(stdin_port) > 3) {
     val cursor = as_ptr(stdin_port)[3 + 3];
     val view = as_ptr(stdin_port)[3 + 2];
-    if (tag_of(cursor) == TAG_FIXNUM) off = stdin_offset(UNFIX(cursor));
+    if (tag_of(cursor) == TAG_FIXNUM) off = inbuf_offset(&stdin_buf, UNFIX(cursor));
     if (is_string(view)) as_ptr(stdin_port)[3 + 3] = FIX(str_cplen(view));
   }
   intptr_t held = stdin_buf.fill - off;

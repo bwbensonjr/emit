@@ -189,7 +189,7 @@ build/runtime-host.o: src/runtime/runtime.c Makefile $(NATIVE_CONFIG) | build
 # produced an answer, which is the keg-only-LLVM case: nothing on PATH to find.  They
 # describe the BUILD MACHINE's toolchain, so they follow $(CC)/$(GC_*) and not
 # PREFIX/DESTDIR -- staging into a temporary root must not change them.
-build/emit.o: src/emit.cpp src/native-cache.h src/explicit-artifact.h src/jit-riscv64.h Makefile $(NATIVE_CONFIG) | build
+build/emit.o: src/emit.cpp src/native-cache.h src/explicit-artifact.h src/jit-riscv64.h src/jit-memory.h Makefile $(NATIVE_CONFIG) | build
 	$(CXX) $(CXXFLAGS) -DEMIT_VERSION='"$(VERSION)"' \
 	  -DEMIT_SHIPPED_FILES='"$(SLDS) $(LIBDATA) $(SUPPORT) emit-libs.scm"' \
 	  -DEMIT_PREFIX='"$(PREFIX)"' \

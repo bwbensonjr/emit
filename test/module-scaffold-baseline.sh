@@ -970,6 +970,22 @@
 #     byte-identical (`RUNNER=emit-run demos/run-tests.sh` passes 84/84 on both trees, and
 #     the two transcripts are byte-identical).  Aggregate capture 132,555,523 ->
 #     136,270,546 bytes (+2.8%).  No new entries.
+#   repl-memory-and-streaming-file-ports -- all 84 hashes change; no demo is added or
+#     removed.  Verified against an 84-demo capture from 0.24.0's build/emit (a detached
+#     worktree at 11765bc) vs the regenerated tree, classified by function name after
+#     normalizing numeric suffixes:
+#       (1) the five new runtime entries (`rt_file_source_open`, `rt_input_refill`,
+#           `rt_input_drop`, `rt_input_ready`, `rt_input_close`) add their declares to every
+#           module header: 340 of each.
+#       (2) prelude additions, one function and one `__init_N` thunk per definition:
+#           `%file-source` in emit.internal, with the two anonymous lambdas of its closure
+#           and loop; `%byte-compact!` and `%byte-has?` in scheme.base.
+#       (3) the port procedures whose bodies changed (design D5, D7, D9, D12), anonymous
+#           bodies renumbered in balance; no function is removed.
+#     Defined functions 77,663 -> 78,335 (+672 = 84 x 8, -0).  All 84 demos' stdout is
+#     byte-identical (`RUNNER=emit-run demos/run-tests.sh` passes 84/84 on both trees, and
+#     the two transcripts are byte-identical).  Aggregate capture 136,270,546 ->
+#     138,279,829 bytes (+1.5%).  No new entries.
 #
 # Needs an LLVM discoverable via llvm-config + libgc (to link build/emit); no Chez.  Run from anywhere.
 set -u
