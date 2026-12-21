@@ -1625,10 +1625,190 @@ val rt_string_copy_from(val s, val start) {
  * string, and write a string's bytes to stdout raw.  Distinct from rt_write
  * (the final-value printer, which quotes strings and adds a newline). */
 
-/* read all of stdin to EOF into a growable buffer; return a fresh scheme string. */
+/* --- standard input, delivered on demand (change: reader-input-on-demand, design D3) ---
+ * The standard input port does not read all of stdin on its first use.  It asks for one
+ * line at a time, and the runtime keeps every line it has delivered in ONE buffer that
+ * grows in place.  Each refill answers a VIEW: a fresh 5-word string header over the
+ * buffer's bytes, with the lengths as they stand after the refill.  The port keeps the
+ * latest view and reads it like any other string.
+ *
+ * A view's characters never change.  Appending writes only past the old fill, and a
+ * buffer that outgrows its capacity moves to a new byte array while older views keep the
+ * old one.  The one byte an append does overwrite is an older view's trailing NUL, so a
+ * view must never reach C as a C string; views are immutable and only the port holds
+ * them, and every port operation returns a fresh substring.
+ *
+ * The codepoint index is shared the same way.  Breadcrumb j is the byte offset of
+ * codepoint j * CP_STRIDE, which depends only on the bytes before it, so the index of a
+ * prefix is a prefix of the index.  The buffer extends one index as it appends, and each
+ * view points at the array current when it was made, so a long non-ASCII form does not
+ * rebuild an index per line (measurements.md, 1.3).  The codepoints are stepped through
+ * continuously across appends, exactly as utf8_count and cpidx_build step through one
+ * string, so a view's lengths and lookups agree with rt_make_string over the same bytes.
+ *
+ * Lines come from a hook, which `emit repl` replaces to print its prompt.  The default is
+ * getline on C stdin, so the REPL host's reads and these share one stdio buffer. */
+#include <poll.h>
+typedef const char *(*rt_stdin_line_fn)(intptr_t *len);
+static intptr_t rec_len(val r);                 /* fwd (defined with the records) */
+static struct {
+  char *bytes;           /* GC_MALLOC_ATOMIC, cap + 1 bytes: room for the trailing NUL */
+  intptr_t cap, fill;    /* in bytes */
+  intptr_t next;         /* byte offset where the next codepoint starts (>= fill) */
+  intptr_t cplen;        /* codepoints started in bytes[0, fill) */
+  intptr_t *idx;         /* breadcrumbs, GC_MALLOC_ATOMIC */
+  intptr_t idxcap;       /* entries */
+  int eof;               /* sticky: the stream has ended */
+} stdin_buf;
+/* The port record whose cursor indexes the buffer, recorded by the first refill so that
+ * rt_read_all_stdin can begin at its cursor.  A static, so the collector sees it. */
+static val stdin_port = 0;
+
+static const char *stdin_getline(intptr_t *len) {
+  static char *line = NULL;
+  static size_t linecap = 0;
+  ssize_t n = getline(&line, &linecap, stdin);
+  if (n <= 0) return NULL;
+  *len = (intptr_t)n;
+  return line;
+}
+static rt_stdin_line_fn stdin_line_hook = stdin_getline;
+/* Install HOOK as the source of stdin lines, or restore the default with NULL.  A hook
+ * returns one line, its line feed included, or the final text without one; it answers
+ * NULL at end of input and never an empty line.  The bytes need stay valid only until the
+ * next call. */
+void rt_set_stdin_line_hook(rt_stdin_line_fn hook) {
+  stdin_line_hook = hook ? hook : stdin_getline;
+}
+const char *rt_stdin_default_line(intptr_t *len) { return stdin_getline(len); }
+
+static void stdin_idx_put(intptr_t j, intptr_t off) {
+  if (j >= stdin_buf.idxcap) {
+    intptr_t cap = stdin_buf.idxcap ? 2 * stdin_buf.idxcap : 64;
+    while (cap <= j) cap *= 2;
+    intptr_t *nidx = (intptr_t *)GC_MALLOC_ATOMIC((size_t)cap * sizeof(intptr_t));
+    if (stdin_buf.idx) memcpy(nidx, stdin_buf.idx, (size_t)stdin_buf.idxcap * sizeof(intptr_t));
+    stdin_buf.idx = nidx;
+    stdin_buf.idxcap = cap;
+  }
+  stdin_buf.idx[j] = off;
+}
+
+static void stdin_append(const char *b, intptr_t len) {
+  if (stdin_buf.fill + len > stdin_buf.cap) {
+    intptr_t cap = stdin_buf.cap ? 2 * stdin_buf.cap : 4096;
+    while (cap < stdin_buf.fill + len) cap *= 2;
+    char *nb = (char *)GC_MALLOC_ATOMIC((size_t)cap + 1);
+    if (stdin_buf.fill) memcpy(nb, stdin_buf.bytes, (size_t)stdin_buf.fill);
+    stdin_buf.bytes = nb;
+    stdin_buf.cap = cap;
+  }
+  memcpy(stdin_buf.bytes + stdin_buf.fill, b, (size_t)len);
+  stdin_buf.fill += len;
+  stdin_buf.bytes[stdin_buf.fill] = '\0';
+  const unsigned char *u = (const unsigned char *)stdin_buf.bytes;
+  intptr_t i = stdin_buf.next, k = stdin_buf.cplen;
+  while (i < stdin_buf.fill) {
+    if (k % CP_STRIDE == 0) stdin_idx_put(k / CP_STRIDE, i);
+    i += utf8_seq_len(u[i]);
+    k++;
+  }
+  if (k % CP_STRIDE == 0) stdin_idx_put(k / CP_STRIDE, i);   /* as cpidx_build's tail */
+  stdin_buf.next = i;
+  stdin_buf.cplen = k;
+}
+
+static val stdin_view(void) {
+  if (!stdin_buf.bytes) stdin_append("", 0);
+  val *p = (val *)GC_MALLOC(5 * sizeof(val));
+  p[0] = HDR_STRING | HDR_IMMUTABLE;
+  p[1] = stdin_buf.fill;
+  p[2] = stdin_buf.cplen;
+  p[3] = (val)stdin_buf.bytes;
+  p[4] = (val)stdin_buf.idx;
+  return tag_ptr(p, TAG_EXT);
+}
+
+/* %stdin-refill: append one line and answer the new view, or #f at end of input.  PORT is
+ * the standard input port, recorded for rt_read_all_stdin. */
+val rt_stdin_refill(val port) {
+  stdin_port = port;
+  if (stdin_buf.eof) return FALSE_V;
+  intptr_t len = 0;
+  const char *line = stdin_line_hook(&len);
+  while (line && len == 0) line = stdin_line_hook(&len);
+  if (!line) { stdin_buf.eof = 1; return FALSE_V; }
+  stdin_append(line, len);
+  return stdin_view();
+}
+
+/* Byte offset of codepoint CP of the buffer. */
+static intptr_t stdin_offset(intptr_t cp) {
+  if (cp >= stdin_buf.cplen) return stdin_buf.fill;
+  if (stdin_buf.fill == stdin_buf.cplen) return cp;
+  intptr_t j = cp / CP_STRIDE;
+  return utf8_offset_from((const unsigned char *)stdin_buf.bytes, stdin_buf.fill,
+                          stdin_buf.idx[j], j * CP_STRIDE, cp);
+}
+
+/* %stdin-drop: forget the first K codepoints, which the port has consumed, and answer a
+ * view of the rest.  The rest moves to new arrays, so every older view is untouched.  The
+ * port calls this only between operations, so no read in progress sees positions move. */
+val rt_stdin_drop(val k) {
+  intptr_t off = stdin_offset(UNFIX(k));
+  intptr_t rest = stdin_buf.fill - off;
+  const char *old = stdin_buf.bytes ? stdin_buf.bytes + off : "";
+  int eof = stdin_buf.eof;
+  memset(&stdin_buf, 0, sizeof stdin_buf);
+  stdin_buf.eof = eof;
+  stdin_append(old, rest);
+  return stdin_view();
+}
+
+/* Whether C stdin's own buffer holds bytes getline would return without reading.  The
+ * stdio buffer is private to the C library, so this looks inside it where the layout is
+ * known and otherwise answers 0, leaving poll to decide. */
+static int stdin_stdio_buffered(void) {
+#if defined(__GLIBC__)
+  return stdin->_IO_read_ptr < stdin->_IO_read_end;
+#elif defined(__APPLE__) || defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__)
+  return stdin->_r > 0;
+#else
+  return 0;
+#endif
+}
+
+/* %stdin-ready?: would the next refill return without waiting?  True at end of input, when
+ * stdio holds buffered bytes, or when the descriptor is readable or closed.  The port
+ * answers for the characters it already holds. */
+val rt_stdin_ready(void) {
+  if (stdin_buf.eof || feof(stdin) || stdin_stdio_buffered()) return TRUE_V;
+  struct pollfd pfd;
+  pfd.fd = fileno(stdin);
+  pfd.events = POLLIN;
+  pfd.revents = 0;
+  int r;
+  do { r = poll(&pfd, 1, 0); } while (r < 0 && errno == EINTR);
+  return truthy(r != 0);   /* readable, hung up, or an error a read would report at once */
+}
+
+/* read all of stdin to EOF into a fresh scheme string.  When the standard input port has
+ * been reading on demand, the text it holds and has not consumed comes first, so a partial
+ * read followed by this loses nothing; the port is then at end of input. */
 val rt_read_all_stdin(void) {
   size_t cap = 4096, len = 0;
+  intptr_t off = stdin_buf.fill;
+  if (stdin_port && is_record(stdin_port) && rec_len(stdin_port) > 3) {
+    val cursor = as_ptr(stdin_port)[3 + 3];
+    val view = as_ptr(stdin_port)[3 + 2];
+    if (tag_of(cursor) == TAG_FIXNUM) off = stdin_offset(UNFIX(cursor));
+    if (is_string(view)) as_ptr(stdin_port)[3 + 3] = FIX(str_cplen(view));
+  }
+  intptr_t held = stdin_buf.fill - off;
+  while (cap < (size_t)held + 1) cap *= 2;
   char *buf = (char *)GC_MALLOC_ATOMIC(cap);
+  if (held > 0) memcpy(buf, stdin_buf.bytes + off, (size_t)held);
+  len = (size_t)held;
   size_t n;
   while ((n = fread(buf + len, 1, cap - len, stdin)) > 0) {
     len += n;
@@ -1639,6 +1819,7 @@ val rt_read_all_stdin(void) {
       buf = nb;
     }
   }
+  stdin_buf.eof = 1;
   return rt_make_string(buf, (intptr_t)len);
 }
 
