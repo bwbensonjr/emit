@@ -16,9 +16,67 @@ ROOT="$PWD"
 EMIT="$ROOT/build/emit"
 DIR="$ROOT/test/performance/hot-paths"
 TMP="$(mktemp -d)"
+
+# A watchdog.  This suite twice stopped making progress on a macOS CI runner and held the
+# job for hours (pull request #292), and never did locally.  Past HOT_PATH_LIMIT seconds
+# it records every process the suite is running, with a stack sample of each on macOS,
+# then kills them, so the suite fails at once and its log says where it was.
+LIMIT="${HOT_PATH_LIMIT:-600}"
+descendants() {  # PID -> every descendant PID, one per line
+  ps -A -o pid= -o ppid= | awk -v root="$1" '
+    { parent[$1] = $2 }
+    END { for (p in parent) { q = p
+            while ((q in parent) && q != root && q > 1) q = parent[q]
+            if (q == root && p != root) print p } }'
+}
+watchdog() {
+  set +e +o pipefail  # a diagnosis that fails partway must still report and kill
+  local self skip pid stuck=""
+  self="$(exec sh -c 'echo $PPID')"
+  sleep "$LIMIT"
+  skip=" $(echo $(descendants "$self")) $self "
+  for pid in $(descendants "$$"); do
+    case "$skip" in *" $pid "*) continue ;; esac
+    case "$(ps -o comm= -p "$pid" 2>/dev/null)" in *bash|*sh|sleep|*timeout|"") continue ;; esac
+    stuck="$stuck $pid"
+  done
+  {
+    echo "hot-path: still running after ${LIMIT}s; the suite's processes:"
+    for pid in $stuck; do
+      ps -o pid= -o etime= -o command= -p "$pid"
+      if command -v sample > /dev/null 2>&1; then
+        # Every thread but the collector's markers, 40 lines each.
+        sample "$pid" 1 2>/dev/null | awk '
+          /^Call graph:/ { on = 1; next }
+          /^Total number in stack/ { on = 0 }
+          !on { next }
+          /^    [0-9]+ Thread_/ { show = ($0 !~ /GC-marker/); n = 0 }
+          show && n++ < 40'
+      elif [ -r "/proc/$pid/wchan" ]; then
+        echo "  state $(awk '{print $3}' "/proc/$pid/stat") wchan $(cat "/proc/$pid/wchan")"
+      fi
+    done
+  } > "$TMP/watchdog.txt" 2>&1
+  for pid in $stuck; do kill -9 "$pid" 2>/dev/null; done
+}
+watchdog &
+WATCHDOG=$!
+
 cleanup() {
+  local status=$?
+  set +e
+  # The watchdog first, so it cannot report its sleep's death; then the sleep.
+  local nap; nap="$(pgrep -P "$WATCHDOG" 2>/dev/null)"
+  kill "$WATCHDOG" 2>/dev/null; wait "$WATCHDOG" 2>/dev/null
+  [ -n "$nap" ] && kill $nap 2>/dev/null
+  if [ -s "$TMP/watchdog.txt" ]; then
+    say "hot-path: FAILED -- the watchdog stopped the suite after ${LIMIT}s"
+    cat "$TMP/watchdog.txt" >&2
+    status=1
+  fi
   if [ "${EMIT_TEST_KEEP:-0}" = 1 ]; then say "retain hot-path diagnostics -> $TMP"
   else rm -rf "$TMP"; fi
+  exit "$status"
 }
 trap cleanup EXIT
 export EMIT_CACHE="$TMP/cache"
