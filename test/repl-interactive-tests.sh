@@ -486,6 +486,13 @@ EOF
 stderr_has error-inside-a-form-cascades "names the token" "#<bar>"
 stderr_has error-inside-a-form-cascades "reports the unexpected close" "error: read: no datum here"
 
+# Between forms the port drops the text it has read once that passes 4,096 characters.  A
+# form longer than that, ending its line, leaves nothing to keep: the next form is read into
+# an emptied buffer.
+{ echo '(+'; for i in $(seq 1500); do echo '   1'; done; echo '   0)'; echo '(+ 1 2)'; } \
+  > "$TMP/long-form.scm"
+check long-form-then-more --no-prelude "$(printf '1500\n3')" < "$TMP/long-form.scm"
+
 # spec: end-of-input ends the session cleanly (exit code 0)
 check eof-clean-exit --no-prelude 3 <<'EOF'
 (+ 1 2)

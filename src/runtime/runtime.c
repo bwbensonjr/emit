@@ -1695,7 +1695,7 @@ static void stdin_idx_put(intptr_t j, intptr_t off) {
 }
 
 static void stdin_append(const char *b, intptr_t len) {
-  if (stdin_buf.fill + len > stdin_buf.cap) {
+  if (!stdin_buf.bytes || stdin_buf.fill + len > stdin_buf.cap) {   /* a drop of everything leaves none */
     intptr_t cap = stdin_buf.cap ? 2 * stdin_buf.cap : 4096;
     while (cap < stdin_buf.fill + len) cap *= 2;
     char *nb = (char *)GC_MALLOC_ATOMIC((size_t)cap + 1);

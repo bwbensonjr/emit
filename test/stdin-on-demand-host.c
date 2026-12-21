@@ -96,5 +96,12 @@ int main(void) {
   assert(UNFIX(as_ptr(port)[3 + 3]) == str_cplen(rest));   /* the port is at its end */
   printf("stdin buffer: read-all-stdin returns the %ld unread codepoints\n",
          (long)str_cplen(all));
+
+  /* Dropping everything leaves an empty buffer, as the REPL does after a form that ends its
+   * input's last line: the empty view is a valid string. */
+  val none = rt_stdin_drop(FIX(str_cplen(rest)));
+  assert(str_cplen(none) == 0 && str_len(none) == 0);
+  assert(str_bytes(none)[0] == '\0');
+  printf("stdin buffer: dropping all of it leaves an empty view\n");
   return 0;
 }
