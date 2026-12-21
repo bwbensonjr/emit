@@ -191,6 +191,18 @@ for (;;) {
 }
 ```
 
+Mode 31 must read through the session's stdin port, not the compiler's. The `emit repl` process
+holds two instances of the standard library: the one linked into the binary, which the compiler
+runs on, and the one the session JITs for the code it compiles. Each instance makes its own stdin
+port record, with its own cursor, over the runtime's one buffer (D3), and each has its own port
+record type, so neither can adopt the other's port. Found during implementation: reading forms
+through the compiler's port left the session's at the start of the input, so `(read-line)` at the
+prompt read its own line. So at startup the host evaluates `(current-input-port)` in the session
+and passes that record as mode 31's input (`rt_repl_set_value`). Mode 31 keeps it in the session
+state. It touches the record only through `%record-ref`, `%port-more` and `%port-compact!`, none
+of which checks the record type. Without the standard library the host passes text, and mode 31
+uses the compiler's own port.
+
 Mode 3 still compiles the text, so the form is read twice. The second read is of an in-memory
 string and costs time linear in the form's length. It keeps the host's text-driven paths (imports,
 `library` requirements, `resolve`) and the spliced-form queue exactly as they are.

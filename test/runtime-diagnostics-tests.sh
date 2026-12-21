@@ -426,10 +426,12 @@ expect "a program's own file port reports like a string port, by index" ownport.
 ("read: no datum here, at index" (1))
 '
 
+# The prompt reports the reader's own diagnostic, located from the start of the form rather
+# than by file and line (change: reader-input-on-demand, design D6), and goes on.
 printf ')\n(+ 1 2)\n' | repl promptread
-if [ "$(cat promptread.out)" = 3 ] && grep -q 'error: malformed input' promptread.err \
+if [ "$(cat promptread.out)" = 3 ] && grep -q 'error: read: no datum here' promptread.err \
     && ! grep -q ':[0-9]*:[0-9]*: read:' promptread.err; then
-  ok "a prompt read error is unchanged and the session continues"
+  ok "a prompt read error is the reader's diagnostic and the session continues"
 else bad "prompt read error"; cat promptread.out promptread.err >&2; fi
 
 cat > fromsource.scm <<'EOF'
