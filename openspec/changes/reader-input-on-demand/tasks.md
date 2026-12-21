@@ -2,7 +2,7 @@
 
 ## 1. Baselines and inventory (no edits)
 
-- [ ] 1.1 On the unmodified tree (0.23.3), write `measurements.md` with the revision, machine and
+- [x] 1.1 On the unmodified tree (0.23.3), write `measurements.md` with the revision, machine and
   toolchain. Record the medians of 3 for each of the following:
   - #282's reproduction: a `begin` of 1,000, 2,000 and 4,000 one-line definitions piped to
     `emit repl`, and the same groups through `(load ...)`;
@@ -12,7 +12,7 @@
 
   Record #283's reproduction too: `printf '(read-line)\nhello world\n(+ 1 2)\n(+ 3 4)\n' | emit repl`
   prints only `"hello world"`. Verify the piped figures reproduce #282's table within noise
-- [ ] 1.2 Inventory the reader (`src/prelude.scm` `rd-*`, and `%read-port` with its copies in
+- [x] 1.2 Inventory the reader (`src/prelude.scm` `rd-*`, and `%read-port` with its copies in
   `lib/scheme/read.sld` and `lib/scheme/load.sld`). Record in `measurements.md`:
   - every end-of-input test;
   - every site that extracts text after a scan (design D1);
@@ -20,7 +20,7 @@
 
   Verify the count of end tests matches a mechanical search, and that every extraction site is
   named
-- [ ] 1.3 Inventory the runtime for design D3. Record in `measurements.md`:
+- [x] 1.3 Inventory the runtime for design D3. Record in `measurements.md`:
   - every `str_bytes` caller that relies on the trailing NUL;
   - whether the codepoint index behind `cpidx_offset` can be shared by views of one buffer;
   - every reader of stdin (`rt_read_all_stdin` and its callers, `std::cin` in `src/emit.cpp`).
@@ -29,7 +29,7 @@
 
 ## 2. The reader asks for more input at the end of its buffer (design D1, D2)
 
-- [ ] 2.1 Add the units suite `reader-refill-chez` (design D8). It reads each corpus input whole,
+- [x] 2.1 Add the units suite `reader-refill-chez` (design D8). It reads each corpus input whole,
   and again through a source that delivers it in pieces: split at every position into two pieces,
   and split before every line feed. It compares the datum, or the failure code and position.
   - The corpus is the reader tests' inputs, the vendored R7RS reader cases, and extracts of
@@ -39,18 +39,18 @@
   - Register it in `tools/test-registry.json` and `test/validation-coverage-tests.py`.
 
   Verify it fails on the unmodified tree only because the reader has no refill hook
-- [ ] 2.2 Add the `rd-more` global and set it at every entry point found in 1.2. Convert every end
+- [x] 2.2 Add the `rd-more` global and set it at every entry point found in 1.2. Convert every end
   test to ask for more input before taking its end-of-input branch, and make every extraction site
   read from the latest view. Verify `reader-refill-chez` passes and all units suites pass, the
   self-compile reading time under Chez is unchanged within noise, and `make format-check` is clean
-- [ ] 2.3 Update the reader's comments where they describe end of input as the end of the string,
+- [x] 2.3 Update the reader's comments where they describe end of input as the end of the string,
   starting with the "DELIBERATELY DIVERGENT" note in `src/repl-core.ss`, which this change
   removes in group 4. Verify a search for "end of input" in `src/prelude.scm` finds no comment that
   contradicts D1
 
 ## 3. The standard input port reads on demand (design D3, D4, D5's default hook)
 
-- [ ] 3.1 In `src/runtime/runtime.c`, add the stdin buffer:
+- [x] 3.1 In `src/runtime/runtime.c`, add the stdin buffer:
   - bytes with capacity, fill, a sticky end-of-input flag, and its codepoint count;
   - the refill primitive, which appends one line through the hook (default `getline` on C
     `stdin`) and returns an immutable view;
@@ -61,12 +61,12 @@
   Register the new primitives in `src/emit.ss` and `src/parse.ss` like `%read-all-stdin`. Verify a
   C-level test drives the buffer through views that outgrow the capacity, and checks that every
   earlier view still reads its own characters
-- [ ] 3.2 Make the stdin port refill on demand in `src/prelude.scm`, covering `%port-buf`, the
+- [x] 3.2 Make the stdin port refill on demand in `src/prelude.scm`, covering `%port-buf`, the
   end-of-input test, `read-char`, `peek-char`, `read-line`, `read-string`, `char-ready?`, and the
   `read` source of D2. Make the same change in the `%read-port` copies in `lib/scheme/read.sld` and
   `lib/scheme/load.sld`. Regenerate `lib/scheme/base.sld` with `tools/gen-scheme-base.ss`. Verify
   `test/scheme-base-gen-check.sh` passes and all units suites pass
-- [ ] 3.3 Add `test/stdin-on-demand-tests.sh` for every `io-ports` and `binary-io` scenario in this
+- [x] 3.3 Add `test/stdin-on-demand-tests.sh` for every `io-ports` and `binary-io` scenario in this
   change, under `emit run` and an `emit build` executable. Use a named pipe with a handshake for
   the delayed-line and readiness cases, never a sleep. Register it, and update the port model in
   `docs/PRIMITIVES.md`. Verify the suite fails on the unmodified tree for the delayed-line,

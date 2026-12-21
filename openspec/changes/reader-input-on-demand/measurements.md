@@ -1,0 +1,188 @@
+# Measurements
+
+## Environment
+
+- Base revision: `8f6113b` on `feat/reader-input-on-demand`, which adds only the planning
+  artifacts to `f84b924` (main, 0.23.3).
+- Machine: Apple M3, 8 cores, macOS 26.6.2.
+- Toolchain: LLVM 23.1.4 (Homebrew), Apple clang 21, Chez Scheme 10.4.1.
+- Baseline binary: `build/rio/emit-0.23.3`, a copy of `build/emit` built by `make` at the base
+  revision (`emit --version` prints 0.23.3). It is run from the repository root, so the standard
+  library resolves.
+
+## 1.1 Baseline
+
+`bench/measure.sh build/rio/emit-0.23.3 3`. Each figure is the median of 3 wall-clock runs,
+including startup of about 0.3 s. The form is `bench/gen-group.py N`: one `begin` of N one-line
+definitions.
+
+| lines in the form | piped to `emit repl` (s) | through `load` (s) |
+|---:|---:|---:|
+| 1,000 | 1.36 | 0.57 |
+| 2,000 | 4.06 | 1.02 |
+| 4,000 | 14.35 | 2.34 |
+
+The piped column reproduces #282's table (1.26, 4.57 and 15.85 s, single runs on 0.23.2) within
+noise: the 4,000/2,000 ratio is 3.5, against 3.5 in the issue. The `load` column is lower than
+the issue's 2.04 and 2.84 s because 0.23.3 removed the per-form compile cost that grew with the
+session (#270).
+
+| case | figure |
+|---|---|
+| 4,000 definitions, a non-ASCII comment on the form's first line, piped | **23.56 s** |
+| `rd-all` over `build/embed.scm` (672,428 characters, 676 forms), native, `bench/read-time.scm` | 14.5 ms (median of 5) |
+| the same, under Chez, `bench/read-time-chez.ss` | 5.0 ms (median of 7 samples of 10 reads, three runs agreeing within 0.1 ms) |
+| hello-world `emit build` executable | 38,248 bytes (three builds, identical) |
+
+The non-ASCII form costs 64% more than the ASCII one. The probe receives the whole buffer as a
+string whose codepoint index is rebuilt on every line, and the host converts each cut point back
+to bytes with `byte_offset_of_codepoint`, both per line.
+
+#283's reproduction, unchanged on 0.23.3:
+
+```
+$ printf '(read-line)\nhello world\n(+ 1 2)\n(+ 3 4)\n' | build/rio/emit-0.23.3 repl 2>/dev/null
+"hello world"
+```
+
+The first read slurps all of stdin into the stdin port, so `(+ 1 2)` and `(+ 3 4)` are never
+evaluated and nothing reports their loss.
+
+## 1.2 Reader inventory
+
+Region: `src/prelude.scm` lines 1372 to 2543 at the base revision. "Line" is the line of the test.
+
+### End-of-input tests
+
+A mechanical search for comparisons against `n` in lines 1372 to 2543 finds 32 sites:
+
+```
+awk 'NR>=1372 && NR<=2543 { if ($0 ~ /\((<|<=|>=|=|>) [^()]*[ (]n\)|\((<|<=|>=|=|>) \([^()]*\) n\)|\((<|<=|>=|=|>) n /) print NR }' src/prelude.scm
+```
+
+Six are not end-of-input tests of a scan: the comment at 1401; `rd-token-at` 1778 and
+`rd-report` 2250, which run only on the failure path after the read has ended; `rd-all` 2337,
+an entry point with no source; and `read-line` 2491 and `read-string` 2511, port operations that
+group 3 converts separately. That leaves the 26 tests in 21 functions below, plus 4 unguarded
+reads that rely on a caller's test.
+
+| function | line | test | what it guards |
+|---|---:|---|---|
+| `rd-match-at?` | 1432 | `(<= (+ i m) n)` | the whole directive text fits |
+| `rd-directive-end` | 1441 | `(= j n)` | end right after a directive |
+| `rd-skip-line` | 1444 | `(< i n)` | `;` comment body |
+| `rd-block-open?` | 1452 | `(< (+ i 1) n)` | the `\|` after `#` |
+| `rd-skip-block` | 1455 | `(< (+ i 1) n)` | two-character lookahead in `#\| ... \|#` |
+| `rd-skip-ws` | 1470 | `(< i n)` | whitespace and comments |
+| `rd-token-end` | 1487 | `(< i n)` | token scan |
+| `rd-hex` | 1799 | `(< i n)` | `\xHH;` digits |
+| `rd-intraline` | 1817 | `(< i n)` | spaces and tabs |
+| `rd-line-continuation` | 1831, 1839 | `(< w n)`, `(< (+ w 1) n)` | line ending, and the LF of a CRLF |
+| `rd-string` | 1850, 1860 | `(< i n)`, `(<= n (+ i 1))` | string body, and the character after `\` |
+| `rd-label-scan` | 1897 | `(< i n)` | label digits |
+| `rd-label` | 1930, 1953 | `(>= j n)`, `(< (+ j 1) n)` | the `=` or `#`, and the delimiter after `#N#` |
+| `rd-hash` | 1965, 2001 | `(<= n i)`, `(< (+ i 2) n)` | the character after `#`, and `#u8(` |
+| `rd-bar` | 2083, 2088 | `(< i n)`, `(< (+ i 1) n)` | identifier body, and the character after `\` |
+| `rd-unquote` | 2107 | `(< i n)` | the `@` of `,@` |
+| `rd-datum-comment?` | 2120 | `(< (+ i 1) n)` | the `;` after `#` |
+| `rd-list` | 2138 | `(< j n)` | the next element or the close |
+| `rd-list-close` | 2178 | `(<= n j)` | the close after a dotted tail |
+| `rd-datum` | 2189 | `(< i n)` | the datum's first character |
+| `%read-port` | 2539 | `(>= i n)` | end of input before a datum |
+
+Unguarded reads that rely on a caller having tested the index, and which a refill must cover
+because the caller's test may have passed on an older view:
+
+- `rd-char` 2061-2063: `(rd-token-end s n (+ cs 1))` and `(string-ref s cs)` with `cs = i + 1`.
+  `#\` at the end of the input reads past it today (`cs = n`). With a source, the character after
+  `#\` has to be asked for.
+- `rd-dot?` 2114, `rd-block-open?` 1451 and `rd-datum-comment?` 2119 read `(string-ref s j)`,
+  which is safe only because every caller has tested `j < n` on the same view.
+
+### Extraction sites (design D1)
+
+Every site that reads `s` at an index a callee's scan returned, which may lie in a later view:
+
+| function | line | site |
+|---|---:|---|
+| `rd-atom` | 1768 | `(substring s i j)` after `rd-token-end` |
+| `rd-hash` | 1976 | `(substring s i (rd-token-end s n i))` for `#t`/`#true`/`#f`/`#false` |
+| `rd-hash` | 2017 | `(substring s (- i 1) j)` for a prefixed number |
+| `rd-char` | 2063 | `(substring s cs end)` |
+| `rd-label` | 1932, 1933 | `(rd-digits s i j 0)` and `(string-ref s j)` after `rd-label-scan` |
+| `rd-directive-end` | 1441 | `(string-ref s j)` after `rd-match-at?` |
+| `rd-token-at` | 1778 | `(substring s p (rd-token-end ...))`, failure path |
+| `rd-report` | 2246-2251, 2282-2292 | the delimiter at `p` and the line count, failure path |
+| `%read-port` | 2539-2543 | reports and the stored cursor, with the entry point's `s` and `n` |
+
+`rd-string`, `rd-bar` and `rd-hex` gather characters one at a time and need no extraction change,
+but their loops carry `s` and `n`, so a refill must rebind them. The failure-path sites read
+positions at or before the failure, and the failure is decided only once the source is exhausted,
+so they need the latest view, not a new refill.
+
+### Entry points (design D2)
+
+| entry point | file | source |
+|---|---|---|
+| `read-from-string` | `src/prelude.scm:2299` | none |
+| `rd-all` (`read-all-from-string`, `-ci`, `read-all-from-source`, `-ci`) | `src/prelude.scm:2330` | none |
+| `%read-port` | `src/prelude.scm:2532`, private copies in `lib/scheme/read.sld:24` and `lib/scheme/load.sld:23` | the port's |
+| `%load-form-start` | `src/prelude.scm:2901` (`lib/scheme/load.sld:30`) | none (a file port) |
+| `form-complete-code` (the probe, deleted in group 4) | `src/repl-core.ss:2120` | none |
+
+Direct callers of lexeme functions outside the reader: `src/repl-core.ss` (the `fc-*` probe:
+`rd-skip-ws`, `rd-token-end`, `rd-label-scan`, `rd-state`, `rd-fold?`, `rd-ws?`, `rd-delim?`),
+`src/import-substrate.scm` (the names the compiler imports for the probe), and the generated
+`lib/scheme/load.sld` (`rd-skip-ws`, `rd-state`). Tests call them under Chez through `load`ing
+the prelude. No other library under `lib/` calls a lexeme function.
+
+## 1.3 Runtime inventory (design D3)
+
+### `str_bytes` callers that rely on the trailing NUL
+
+From `grep -n str_bytes src/runtime/runtime.c`: every caller that passes the bytes to a C
+function taking a C string.
+
+| line | caller | use |
+|---:|---|---|
+| 1206 | environment lookup | `getenv` |
+| 1274 | `%string->flonum` | `strtod` |
+| 1458 | `rt_string_to_symbol` | `rt_intern` |
+| 1655, 1681, 1691, 1705, 1733, 1753, 1762, 1814-1816, 2512, 2775, 2800 | file and directory primitives | `fopen`, `remove`, `opendir`, `stat`, `rename`, `mkdir`, `rmdir` |
+| 1840, 1842 | process spawn | `argv` |
+
+The other callers (`string=?`, `string-append`, `substring`, output, hashing, `equal?`, error
+text) pass an explicit byte length. The reader reaches `strtod` and `rt_intern` only through
+fresh strings: `substring` for a token, `list->string` for a string or bar-quoted identifier. So
+a view reaches no NUL-reliant caller as long as it stays inside the port, which the design
+requires.
+
+### Can views share the codepoint index?
+
+Yes. The breadcrumb index (`cpidx_build`, `runtime.c:1367`) holds `index[j]` = the byte offset
+of codepoint `j * 32`. That value depends only on the bytes before it, so the index of a prefix
+is a prefix of the index of the whole. `cpidx_offset` (`runtime.c:1387`) reads `index[cp / 32]`
+for `cp` up to the view's own codepoint length, inclusive. So:
+
+- **D3's first option applies: one shared index.** The buffer extends its index as it appends,
+  and each view's word 4 points at the index array current when it was made. When the array is
+  reallocated, older views keep the old array, which still covers their prefix. An entry is
+  recorded for every multiple of 32 up to and including the codepoint count, which is what
+  `cpidx_build` records for a whole string.
+- Views are heap objects (not JIT-allocated literals), so the index can be an ordinary
+  `GC_MALLOC_ATOMIC` block reachable from the view's header.
+- An all-ASCII view takes the fast path (`str_len == str_cplen`) and never reads the index.
+
+### Readers of stdin
+
+| reader | where | what it does |
+|---|---|---|
+| `rt_read_all_stdin` | `runtime.c:1629` | `fread` to EOF into a fresh string |
+| `%read-all-stdin`, `read-all-stdin` | `src/emit.ss:728`, `src/parse.ss:39,172` | the primitive; `read-all-stdin` is its library name |
+| `%port-buf` | `src/prelude.scm:2443` (`lib/emit/internal.sld:240`) | fills the stdin port's slot 2 on first use |
+| `src/entry-embed.scm:17,19`, `src/entry-schemec.scm:5` | the batch compilers | read their whole input |
+| `std::cin.rdbuf()` | `src/emit.cpp:2953` | `emit run` with no FILE reads the program from stdin |
+| `std::getline(std::cin, ...)` | `src/emit.cpp:4005` | the `emit repl` loop |
+
+`emit run` with no FILE consumes stdin before the program starts, so the program sees an empty
+stdin. That is unchanged. The REPL loop is the reader group 4 replaces.

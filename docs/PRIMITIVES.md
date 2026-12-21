@@ -405,6 +405,8 @@ reclaimed; Scheme code never interprets the value.
 `%file-exists?` and `%delete-file` (change: `catchable-errors-with-kinds`) join them with no port
 record in front at all — a path string in, a boolean out — because the prelude is where a failure
 becomes an error object and only the prelude knows the kind it should carry.
+`%stdin-refill`, `%stdin-drop`, and `%stdin-ready?` (change: `reader-input-on-demand`) are the
+standard input port's buffer; see [Standard input reads on demand](#standard-input-reads-on-demand).
 
 Three things are worth knowing about how these behave:
 
@@ -438,20 +440,47 @@ Port errors use the same handler chain as other catchable runtime errors:
   procedure's name when it has one (`f: arity error: ...`). Allocation
   failure and exhaustion of the escape/guard frame stack remain fatal.
 
-### Documented limitation — input ports slurp at open
+### Documented limitation — file ports read the whole file at open
 
 `open-input-file` reads the **whole file** at open time, which is what makes a file input port
 and a string input port the same object and every input operation pure Scheme over the reader
 that already exists (design D2). Two consequences you can actually hit:
 
-- a source **larger than memory** cannot be read;
-- input written to the source **after** the port is opened is never observed — so a port on an
-  interactive stream sees only what was already there.
+- a file **larger than memory** cannot be read;
+- input written to the file **after** the port is opened is never observed.
 
-`(current-input-port)` softens the second case slightly: its text is pulled in on the *first
-read*, not when the parameter is created, so a program that never reads stdin never blocks on
-it. The port record is the seam to fix this behind if it ever bites — `read-char` and friends
-all go through it, so refilling a buffer would be one accessor's business.
+Standard input is the exception, below.
+
+### Standard input reads on demand
+
+The standard input port (change: `reader-input-on-demand`) holds only what its operations have
+asked for. When one reaches the end of the text the port holds, it asks the runtime for **one
+more line** and continues; it reports end of input only when the stream has ended. So
+`read-line`, `read-char`, `peek-char`, `read-string`, and `read` return as soon as the input they
+need has arrived, under `emit run`, in an `emit build` executable, and at the `emit repl` prompt,
+and whatever they did not consume stays unread for the next operation. Any sequence of input
+operations gives the results it gives on a string port holding the same text.
+
+The runtime keeps every line it has delivered in one buffer that grows in place. Each refill
+hands the port a *view*: a new string header over the buffer's bytes with the lengths as they
+now stand. Appending never changes a character an existing view covers, so the reader, which
+holds views of the input while it scans, stays correct when the input grows under it; when the
+buffer outgrows its array it moves to a new one and older views keep the old. The views share
+one codepoint index the same way. The port drops what it has consumed once at least 4096
+characters are behind its cursor and they are half its text, between operations only.
+
+| op | does |
+|---|---|
+| `%stdin-refill` | appends one line to the buffer and returns the new view, or `#f` at end of input |
+| `%stdin-drop` | forgets the first *k* characters, which the port has consumed, and returns a view of the rest |
+| `%stdin-ready?` | `#t` when the next refill would not wait: end of input seen, bytes buffered by stdio, or a zero-timeout `poll(2)` finding the descriptor readable |
+
+Lines are read with `getline` on C `stdin` by default. A host can install its own line source
+with `rt_set_stdin_line_hook`; `emit repl` installs one that prints the prompt first.
+
+`read-all-stdin` returns the text the port holds but has not consumed, followed by the rest of
+the stream, and leaves the port at end of input, so a partial read followed by `read-all-stdin`
+loses nothing.
 
 ### The input port is optional
 
@@ -478,9 +507,8 @@ $ printf 'ab\ncde\n' | emit run count.scm
 3
 ```
 
-Because the stdin port slurps (above), the first `(read-line)` reads **all** of standard input
-before returning. That's right for a filter, but `(read-line)` can't drive an interactive prompt:
-it doesn't return until the writer closes the stream.
+Because the stdin port reads on demand (above), each `(read-line)` returns as soon as its line
+has arrived, so the same loop drives an interactive prompt.
 
 The default costs a call. Each procedure is a prelude definition with a rest parameter, so an
 explicit-port call allocates a one-pair rest list. That's about 16 ns per call, measured in
@@ -502,11 +530,13 @@ one is refused by the runtime. Four `%`-ops supply what Scheme cannot:
 | `%string->utf8` | a copy of a string's bytes (Emit strings are UTF-8) | the wrong-type trap |
 | `%utf8->string` | a string from well-formed UTF-8 | a catchable error naming the first malformed byte |
 
-`open-binary-input-file` slurps at open, as `open-input-file` does. A binary output file port
-accumulates in memory and writes the whole buffer to the file on every `flush-output-port` and on
-close; the file is created at open, so an unwritable path fails there. `char-ready?` and
-`u8-ready?` answer `#t`: every input port holds its whole input in memory, so no read blocks. A
-streaming port would make them need `poll(2)`.
+`open-binary-input-file` reads the whole file at open, as `open-input-file` does. A binary output
+file port accumulates in memory and writes the whole buffer to the file on every
+`flush-output-port` and on close; the file is created at open, so an unwritable path fails there.
+`u8-ready?` answers `#t`, and so does `char-ready?` on a file or string port: those hold their
+whole input, so no read blocks. On the standard input port `char-ready?` is `#t` when the port
+holds an unread character or `%stdin-ready?` says a line would arrive without waiting, and `#f`
+otherwise, without waiting.
 
 ### Deliberate R7RS gaps
 
