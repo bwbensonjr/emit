@@ -3410,7 +3410,7 @@ executable grows by 96 bytes, 38,248 -> 38,344, for the runtime's line hook and 
 the JIT's per-form memory out of scope; this is that cost.
 
 **Status:** ☑ done · **Kind:** memory · **OpenSpec change:** `repl-memory-and-streaming-file-ports`
-(evidence: its [`measurements.md`](../openspec/changes/repl-memory-and-streaming-file-ports/measurements.md)).
+(evidence: its [`measurements.md`](../openspec/changes/archive/2026-12-21-repl-memory-and-streaming-file-ports/measurements.md)).
 
 **Symptom.** An `emit repl` session grew by about 55 KB of peak resident memory per definition
 and 17 KB per expression on 0.24.0: 157 MB after 1,000 definitions, 534 MB after 8,000. A live
@@ -3472,7 +3472,7 @@ packed layer and a 1,000-definition session passes. The per-form IR is byte-iden
 on-demand reader it builds on is [P39](#p39--a-multi-line-form-at-the-prompt-was-re-scanned-on-every-line).
 
 **Status:** ☑ done · **Kind:** memory · **OpenSpec change:** `repl-memory-and-streaming-file-ports`
-(evidence: its [`measurements.md`](../openspec/changes/repl-memory-and-streaming-file-ports/measurements.md)).
+(evidence: its [`measurements.md`](../openspec/changes/archive/2026-12-21-repl-memory-and-streaming-file-ports/measurements.md)).
 
 **Symptom.** `open-input-file` and `open-binary-input-file` read the whole file before returning
 the port. Reading the first line of a 256 MB file peaked at 578 MB on 0.24.0, counting its lines
