@@ -171,6 +171,30 @@ entries, so the `portable N reused/M generated` shape is unchanged. `emit build 
 names its destination with `(shared)` and ends with one `replace shared library cache -> DIR`
 line once the new cache is in place.
 
+## JIT memory
+
+Every JIT path (`emit run`, `emit repl`, `load`, and cached native objects) places linked code
+and data with a packing memory manager. It keeps one arena per memory protection, so many small
+modules share pages, and a REPL definition costs a few kilobytes rather than three whole pages
+(issue #288, `docs/PERFORMANCE.md` P40). Verbose narration names the policy when the JIT is
+created and, when a run or session ends, reports each arena's bytes in use and pages mapped:
+
+```text
+jit memory packed  [one arena per protection, 256 KiB chunks, 1024 MiB reserved]
+jit memory r-- 873472 bytes, 64 pages mapped
+jit memory rw- 1231152 bytes, 80 pages mapped
+jit memory r-x 1574212 bytes, 112 pages mapped
+```
+
+`EMIT_JIT_MEMORY=pages` selects LLVM's stock manager, which gives every segment of every module
+whole pages, as before 0.25.0. Use it to compare the two policies in one binary, or on a platform
+that refuses to make an executable page writable again, where linking reports a `packed JIT
+memory` error that names the variable. Any value other than `packed` or `pages` is an error.
+
+```text
+jit memory pages  [LLVM InProcessMemoryManager, EMIT_JIT_MEMORY=pages]
+```
+
 ## Stage dumps (`--dump`)
 
 Per-pass intermediate-language inspection is a fourth, *orthogonal* level of detail: it

@@ -140,7 +140,10 @@ for mode in run build; do
   # Readiness: nothing written yet, a line waiting, and the writer closed.
   start_piped "$mode" readiness
   expect "$mode: char-ready? on an empty open pipe" "$(next_output)" "#f"
-  printf 'go\nabc\n' >&3
+  # One write(2), so both lines are waiting when the program answers.  A printf sends each
+  # line as a write of its own wherever its output is line-buffered: bash's builtin on
+  # Linux, and the Rust coreutils printf.
+  python3 -c 'import os; os.write(1, b"go\nabc\n")' >&3
   expect "$mode: char-ready? with input waiting" "$(next_output)" "#t"
   expect "$mode: the waiting line is read" "$(next_output)" '"abc"'
   exec 3>&-

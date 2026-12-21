@@ -2681,6 +2681,46 @@
       "legacy": []
     },
     {
+      "id": "repl-memory",
+      "label": "packed JIT memory: many REPL forms, native admits and the policy switch (#288)",
+      "command": [
+        "bash",
+        "test/repl-memory-tests.sh"
+      ],
+      "profiles": [
+        "full"
+      ],
+      "categories": [
+        "host"
+      ],
+      "isolation": "workspace",
+      "chez": false,
+      "coverage": [
+        "repl-memory"
+      ],
+      "legacy": []
+    },
+    {
+      "id": "file-streaming",
+      "label": "file input ports read on demand: 256 MB files, named pipes, descriptors, load (#289)",
+      "command": [
+        "bash",
+        "test/file-streaming-tests.sh"
+      ],
+      "profiles": [
+        "full"
+      ],
+      "categories": [
+        "runtime"
+      ],
+      "isolation": "workspace",
+      "chez": false,
+      "coverage": [
+        "file-streaming"
+      ],
+      "legacy": []
+    },
+    {
       "id": "fixnum-tagging",
       "label": "negative and boundary fixnums in C runtime arithmetic, undefined behavior trapped (#188)",
       "command": [

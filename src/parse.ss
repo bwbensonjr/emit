@@ -38,6 +38,8 @@
     %finite? %nan? %flo-floor %flo-ceiling %flo-truncate %flo-round %sqrt %exp %log %sin
     %cos %tan %asin %acos %atan %atan2 %pow %read-all-stdin %stdin-refill %stdin-drop
     %stdin-ready? %display %write %write-simple %write-shared %write-char %newline
+    ;; change: repl-memory-and-streaming-file-ports -- file sources, read on demand.
+    %file-source-open %input-refill %input-drop %input-ready? %input-close
     ;; change: scheme-io-library -- the eof object, the file/handle
     ;; edge primitives the prelude's ports are built over, and the
     ;; port-directed (2-argument) forms of the output procedures.

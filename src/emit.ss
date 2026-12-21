@@ -728,7 +728,11 @@
     (%exact? "rt_exact_p") (%read-all-stdin "rt_read_all_stdin") (%display "rt_display")
     ;; change: reader-input-on-demand -- the standard input port's on-demand buffer
     (%stdin-refill "rt_stdin_refill") (%stdin-drop "rt_stdin_drop")
-    (%stdin-ready? "rt_stdin_ready") (%write "rt_write_val") (%newline "rt_newline")
+    (%stdin-ready? "rt_stdin_ready")
+    ;; change: repl-memory-and-streaming-file-ports -- file sources over the same buffer
+    (%file-source-open "rt_file_source_open") (%input-refill "rt_input_refill")
+    (%input-drop "rt_input_drop") (%input-ready? "rt_input_ready")
+    (%input-close "rt_input_close") (%write "rt_write_val") (%newline "rt_newline")
     (%write-simple "rt_write_simple_val") (%write-shared "rt_write_shared_val")
     ;; change: scheme-io-library -- eof object, file/handle edge prims, and the
     ;; port-directed forms of the output procedures (the same printer, with `out`
@@ -1850,6 +1854,11 @@
     "declare i64 @rt_stdin_refill(i64)\n"
     "declare i64 @rt_stdin_drop(i64)\n"
     "declare i64 @rt_stdin_ready()\n"
+    "declare i64 @rt_file_source_open(i64, i64)\n"
+    "declare i64 @rt_input_refill(i64)\n"
+    "declare i64 @rt_input_drop(i64, i64)\n"
+    "declare i64 @rt_input_ready(i64)\n"
+    "declare i64 @rt_input_close(i64)\n"
     "declare i64 @rt_no_prelude_p()\n"
     "declare i64 @rt_dump_level()\n"
     "declare i64 @rt_stderr_write(i64, i64)\n"

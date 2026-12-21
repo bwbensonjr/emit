@@ -187,6 +187,8 @@
     %stdin-port
     ;; the standard input port's on-demand text (change: reader-input-on-demand)
     %stdin-source %port-has? %port-compact!
+    ;; a file's on-demand text and bytes (change: repl-memory-and-streaming-file-ports)
+    %file-source %byte-compact! %byte-has?
     ;; binary ports (change: r7rs-small-alignment, design D7)
     %make-binary-port %check-binary-port %binary-input-arg %binary-output-arg
     %byte-range %byte-at-eof? %byte-reserve! %flush-binary-file
@@ -391,8 +393,10 @@
     rd-more rd-set-more! rd-refill rd-view-past rd-latest
     ;; the port representation, and the port's source of more input for rd-more.
     ;; %port-compact! is here so the REPL can drop the input it has read between forms.
+    ;; %file-source is here so (scheme file) can give a port its source (change:
+    ;; repl-memory-and-streaming-file-ports, design D10).
     %port-rtd-cell %port-rtd %make-port %make-binary-port %port-buf %port-more
-    %port-compact!))
+    %port-compact! %file-source))
 
 ;;; 2. Defined in BOTH the substrate and (scheme cxr), exported by both, and NOT by
 ;;;    (scheme base) -- the depth-3 compositional accessors plus `cadddr`.  R7RS-small puts
@@ -441,7 +445,9 @@
     %load-reraise %load-form-start %load-count-lines %load-render-located
     %load-file-prefix
     ;; change: load-fidelity-and-port-reclamation -- definition runs (design D1)
-    %load-definition? %load-run-add %load-flush-run %load-read-after-run))
+    %load-definition? %load-run-add %load-flush-run %load-read-after-run
+    ;; change: repl-memory-and-streaming-file-ports -- load reads whole (design D9)
+    %open-input-file-whole))
 
 (define *scheme-read-procs* '(read))
 (define *scheme-file-procs*
@@ -647,7 +653,7 @@
     load %load-path %load-resolve %load-check %load-render %load-result %load-evaluate
     %load-reraise %load-form-start %load-count-lines %load-render-located
     %load-file-prefix %load-definition? %load-run-add %load-flush-run
-    %load-read-after-run
+    %load-read-after-run %open-input-file-whole
     ;; `read` over a port with a file to locate its errors in, private to (scheme read)
     ;; and (scheme load) (change: locate-read-errors).
     %read-port

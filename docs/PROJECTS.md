@@ -642,7 +642,7 @@ project:
   and `char-ready?` are unsupported. Input files are read completely when opened;
   standard input is read on its first use. `read-char`, `peek-char`, `read-line`,
   `read-string`, and `read` take an optional port that defaults to
-  `(current-input-port)`, so `(read-line)` reads standard input. See [input-port restrictions](PRIMITIVES.md#documented-limitation--input-ports-slurp-at-open).
+  `(current-input-port)`, so `(read-line)` reads standard input. See [how input ports read](PRIMITIVES.md#file-input-reads-on-demand).
 - **Some standard libraries are absent.** `(scheme eval)`, `(scheme lazy)`,
   `(scheme repl)`, and `(scheme r5rs)` are not implemented. `(scheme complex)` is
   outside the real-only numeric surface. `(scheme time)`'s `current-second` returns

@@ -124,6 +124,7 @@
     %make-binary-port
     %port-buf
     %port-more
+    %file-source
     %port-compact!
     )
   (begin
@@ -250,6 +251,7 @@
     (define (%make-port handle input? buf pos string? closed?) (%make-record (%port-rtd) (list handle input? buf pos string? closed? (list->vector (list #f)) #f)))
     (define (%make-binary-port input? buf pos where) (%make-record (%port-rtd) (list #f input? buf pos where #f #f #t)))
     (define (%port-buf p) (%record-ref p 2))
-    (define (%port-more p) (let ((m (%record-ref p 4))) (if (procedure? m) m #f)))
-    (define (%port-compact! p) (let ((i (%record-ref p 3))) (if (and (%port-more p) (<= 4096 i) (<= (string-length (%record-ref p 2)) (* 2 i))) (begin (%record-set! p 2 (%stdin-drop i)) (%record-set! p 3 0)))))
+    (define (%port-more p) (let ((m (%record-ref p 4))) (if (pair? m) (car m) #f)))
+    (define (%file-source p ref) (lambda (n) (let loop () (let* ((v (%record-ref p 2)) (len (if (%record-ref p 7) (bytevector-length v) (string-length v)))) (if (< n len) v (let ((w (%input-refill ref))) (if w (begin (%record-set! p 2 w) (loop)) #f)))))))
+    (define (%port-compact! p) (let ((i (%record-ref p 3)) (m (%record-ref p 4))) (if (and (pair? m) (<= 4096 i)) (let ((n (string-length (%record-ref p 2)))) (if (<= (* 8 (- n i)) n) (begin (%record-set! p 2 (%input-drop (cdr m) i)) (%record-set! p 3 0)))))))
     ))
