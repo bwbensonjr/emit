@@ -233,3 +233,64 @@ The read time was measured alternating the two trees on an idle machine. It is u
 the refill adds one comparison at each end test, which the whole-string read passes once. The
 executable grows by the runtime's line hook and buffer functions. Both are within the noise
 D8 asks for.
+
+## 4.4 Step 3 validated
+
+Step 3 landed as `7741a48` (mode 31, alone), `6c79975` (its bootstrap), `7634500` (the host),
+and `2c4eb6c` (tests). Implementation found two defects, each fixed in its own commits:
+
+- **The prompt and the code read different ports.** `emit repl` holds two instances of the
+  standard library, the compiler's and the session's, and each makes its own stdin port over the
+  runtime's one buffer. Reading forms through the compiler's port left the session's at the start
+  of the input, so `(read-line)` at the prompt returned `"(read-line)"`. The host now evaluates
+  `(current-input-port)` in the session at startup and passes that record to mode 31 (`65d3a84`,
+  its bootstrap `3ab1000`, and the host in `7634500`; design D6 records it).
+- **A drop of the whole buffer wrote through a null pointer.** After a form longer than 4,096
+  characters that ended its line, `%port-compact!` dropped everything, and `stdin_append` wrote
+  the terminating NUL into a buffer it had not allocated. `emit repl` crashed on the next form
+  (`expansion-depth`, `srfi-152`). Fixed in `3f0e0ae`, with a C host case that crashes without
+  the fix and an interactive case with a 1,500-line form.
+
+Each regeneration converged at iteration 1 in about 25 s; only `bootstrap/embed-repl.ll`
+changes, since mode 31 is part of the REPL compiler alone.
+
+| check | result |
+|---|---|
+| `bash tools/test.sh units` | 20/20 passed |
+| `bash tools/test.sh full` | 85/86; `runtime-diagnostics` pinned the old `error: malformed input` and was updated (`542899e`), then passed alone |
+| `bash tools/test.sh source` | passed |
+| `bash tools/test.sh reference --changed main` | 33/33 passed |
+| `test/repl-interactive-tests.sh` | 64 passed; on 0.23.3, 7 of the new checks fail |
+| source fingerprint | matching after a final regeneration, which changed no bootstrap file |
+
+## 5.1 The finished tree
+
+`bench/measure.sh build/emit 3` on an idle machine, the same method as 1.1. Each figure is the
+median of 3 wall-clock runs, including startup.
+
+| lines in the form | piped, 0.23.3 | piped, now | through `load`, 0.23.3 | through `load`, now |
+|---:|---:|---:|---:|---:|
+| 1,000 | 1.36 s | 0.60 s | 0.57 s | 0.61 s |
+| 2,000 | 4.06 s | 1.05 s | 1.02 s | 1.09 s |
+| 4,000 | 14.35 s | 2.34 s | 2.34 s | 2.38 s |
+
+The 4,000-line form takes 2.2 times the 2,000-line one, against 3.5 before, and piping it costs
+no more than loading it. Both piped groups define all 4,000 procedures with no error.
+
+| case | 0.23.3 | now |
+|---|---|---|
+| 4,000 definitions with a non-ASCII comment on the first line, piped | 23.56 s | 2.35 s |
+| `rd-all` over `build/embed.scm`, native | 15.3 ms (3.4) | 15.2 ms |
+| hello-world `emit build` executable | 38,248 bytes | 38,344 bytes |
+
+The non-ASCII form now costs the same as the ASCII one: the codepoint index is shared and built
+once (D3), and there is no byte-to-codepoint conversion in the host.
+
+#283's reproduction:
+
+```
+$ printf '(read-line)\nhello world\n(+ 1 2)\n(+ 3 4)\n' | build/emit repl 2>/dev/null
+"hello world"
+3
+7
+```

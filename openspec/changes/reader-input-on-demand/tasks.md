@@ -98,13 +98,13 @@
   a form. Rewrite the probe-era comments there, which call the probe "deliberately divergent", to
   describe the reader. Verify the new cases fail on 0.23.3 where the behavior changes: #283's
   reproduction and the read-error cases
-- [ ] 4.4 Commit the edits of 4.1 alone, run `make regen`, and commit `bootstrap/` alone. Run
+- [x] 4.4 Commit the edits of 4.1 alone, run `make regen`, and commit `bootstrap/` alone. Run
   units, `bash tools/test.sh full`, `bash tools/test.sh source`, and the classified reference
   suites for the branch. Verify every suite passes and the source fingerprint matches
 
 ## 5. Measure and release
 
-- [ ] 5.1 Repeat 1.1's measurements on the finished tree and add them to `measurements.md`. Then
+- [x] 5.1 Repeat 1.1's measurements on the finished tree and add them to `measurements.md`. Then
   write `docs/PERFORMANCE.md` P39: the #282 table before and after, the non-ASCII form, the
   reading time and the executable size. Verify the 4,000-line piped form takes roughly twice the
   2,000-line one, not four times, and no more than about its `load` time
