@@ -186,3 +186,50 @@ for `cp` up to the view's own codepoint length, inclusive. So:
 
 `emit run` with no FILE consumes stdin before the program starts, so the program sees an empty
 stdin. That is unchanged. The REPL loop is the reader group 4 replaces.
+
+## 3.4 Steps 1 and 2 validated
+
+Steps 1 and 2 landed as `e400dec` (the compiler inputs), `3b5de65` (the runtime), `f98f3e9`
+(the regenerated bootstrap) and `57180a3` (tests and documents).
+
+**Two regenerations, not one.** The prelude now calls `%stdin-refill`, `%stdin-drop` and
+`%stdin-ready?`, which the seed compiler did not know as primitives. And the generator compiles
+the on-disk `lib/scheme/read.sld` and `lib/scheme/load.sld` with the seed. So pass A
+regenerated with the primitives registered (`src/emit.ss`, `src/parse.ss`) and the runtime
+entries added, and with `lib/` at its committed state. It converged at iteration 2 in 28 s.
+Pass B then regenerated `lib/` from the new prelude and regenerated again. It converged at
+iteration 2 in 25 s. D7's plan of one regeneration per step holds for step 3, which adds no
+primitive.
+
+| check | result |
+|---|---|
+| `bash tools/test.sh units` | 20/20 passed |
+| `bash tools/test.sh source` | passed, no changed module |
+| `bash tools/test.sh full` | 85/86; `module-scaffold-byte-identity` failed on the expected IR drift and was re-recorded (below), then passed |
+| `test/stdin-on-demand-tests.sh` | 25 passed (in `full`) |
+| `reader-refill-chez` | 29,509 checks, 0 failed |
+
+**IR identity (D8).** The harness of `ci-time-and-large-body-compile`, run with the base tree
+(`8f6113b`) as before and this tree as after, reports all 92 compiled programs different (2
+fail on both sides, `demo-qq-nested` and `demo-qq-splice`, as before the change). That is
+expected: every import-free program carries the prelude, and the prelude's reader changed. To
+isolate the compiler, the harness was rerun with an after tree holding this change's compiler
+and 0.23.3's `src/prelude.scm` and `src/prelude-surface.scm`. All 133 emitted modules (the 92
+programs and their library units) are then byte-identical once the three new `declare` lines
+(`rt_stdin_refill`, `rt_stdin_drop`, `rt_stdin_ready`) are removed.
+
+**Demo IR baseline.** `test/module-scaffold-baseline.sha256` was re-recorded. The 84 demos' IR
+changes only by the three declares, one function and one `__init_N` thunk for each of the nine
+prelude definitions added, and the reader and port bodies that now refill. No function is
+removed. The demos' output is byte-identical on both trees (84/84). The classification is in
+the script's header.
+
+| figure | 0.23.3 (base tree) | this change |
+|---|---|---|
+| `rd-all` over `build/embed.scm` (676,727 characters, 676 forms), median of five runs, each a median | 15.3 ms | 14.8 ms |
+| hello-world `emit build` executable | 38,248 bytes | 38,344 bytes (+96) |
+
+The read time was measured alternating the two trees on an idle machine. It is unchanged:
+the refill adds one comparison at each end test, which the whole-string read passes once. The
+executable grows by the runtime's line hook and buffer functions. Both are within the noise
+D8 asks for.

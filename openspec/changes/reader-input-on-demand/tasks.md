@@ -71,7 +71,7 @@
   the delayed-line and readiness cases, never a sleep. Register it, and update the port model in
   `docs/PRIMITIVES.md`. Verify the suite fails on the unmodified tree for the delayed-line,
   partial-read and readiness cases
-- [ ] 3.4 Commit the compiler-input edits of groups 2 and 3 alone, as
+- [x] 3.4 Commit the compiler-input edits of groups 2 and 3 alone, as
   `tools/compiler-inputs.sh --list` names them, and the runtime edits in their own commit. Run
   `make regen`, and commit `bootstrap/` alone. Then:
   - run units, `bash tools/test.sh full`, `bash tools/test.sh source`, and

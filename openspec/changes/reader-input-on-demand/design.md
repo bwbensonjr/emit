@@ -215,6 +215,12 @@ Each step is validated before the next. Steps 1 and 2 edit `src/prelude.scm` and
 native evidence for on-demand stdin before the REPL depends on it, and again after step 3. At
 about 35 s each (CLAUDE.md, "Build Workflow"), two barriers cost less than a mixed one would.
 
+In practice steps 1 and 2 took two regenerations rather than one. The prelude calls three new
+primitives, which the seed must know before it can compile the prelude, and the generator
+compiles `lib/scheme/read.sld` and `lib/scheme/load.sld` from disk with the seed. So the first
+pass registered the primitives with `lib/` unchanged, and the second regenerated `lib/` and the
+bootstrap from the new prelude (`measurements.md`, 3.4).
+
 ### D8. How each step is proven
 
 - **Step 1.** A Chez units suite reads each input of a corpus, and checks that the result equals

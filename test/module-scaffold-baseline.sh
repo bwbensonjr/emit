@@ -951,6 +951,25 @@
 #     trees, and the two transcripts are byte-identical).  Aggregate capture 126,001,895 ->
 #     132,555,523 bytes (+5.2%); the `opt-entry:` bodies of (2) are 3,086,358 bytes of the
 #     6,553,628-byte growth.  No new entries.
+#   reader-input-on-demand -- all 84 hashes change; no demo is added or removed.  Verified
+#     against an 84-demo capture from build/emit in a detached-HEAD worktree at 8f6113b (the
+#     proposal, whose compiler is 0.23.3's) vs the regenerated tree, classified by function
+#     name after normalizing numeric suffixes:
+#       (1) the three new runtime entries (`rt_stdin_refill`, `rt_stdin_drop`,
+#           `rt_stdin_ready`) add their declares to every module header: 340 of each.
+#       (2) prelude additions, one function and one `__init_N` thunk per definition:
+#           `rd-set-more!`, `rd-refill`, `rd-view-past`, `rd-latest`, `%port-more` and
+#           `%port-compact!` in emit.internal, plus the `rd-more` variable's thunk;
+#           `%stdin-source` and `%port-has?` in scheme.base, with one anonymous lambda each.
+#       (3) the reader and port procedures whose bodies now ask for more input at the end
+#           of their text (design D1, D4); no function is removed.
+#     The compiler's own share is (1) alone: the batch IR identity harness of
+#     ci-time-and-large-body-compile, run with 0.23.3's prelude on both sides, reports all
+#     133 emitted modules byte-identical once those three declares are removed.  Defined
+#     functions 76,067 -> 77,663 (+1,596, -0, all named above).  All 84 demos' stdout is
+#     byte-identical (`RUNNER=emit-run demos/run-tests.sh` passes 84/84 on both trees, and
+#     the two transcripts are byte-identical).  Aggregate capture 132,555,523 ->
+#     136,270,546 bytes (+2.8%).  No new entries.
 #
 # Needs an LLVM discoverable via llvm-config + libgc (to link build/emit); no Chez.  Run from anywhere.
 set -u
