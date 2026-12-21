@@ -3371,7 +3371,7 @@ change fixes [#283](https://github.com/bwbensonjr/emit/issues/283), the first st
 the REPL's remaining input.
 
 **Status:** ☑ done · **Kind:** speed · **OpenSpec change:** `reader-input-on-demand`
-(evidence: its [`measurements.md`](../openspec/changes/reader-input-on-demand/measurements.md)).
+(evidence: its [`measurements.md`](../openspec/changes/archive/2026-12-20-reader-input-on-demand/measurements.md)).
 
 **Symptom.** Piping or typing one form of L lines into `emit repl` took time quadratic in L
 before any compilation: a `begin` of 4,000 one-line definitions took 14.35 s on 0.23.3, against
