@@ -1,0 +1,11 @@
+;; sum-bytes.scm FILE: sum every byte of the file, read in blocks of 4096 bytes.
+(import (scheme base) (scheme write) (scheme file) (scheme process-context))
+(define p (open-binary-input-file (cadr (command-line))))
+(let loop ((sum 0))
+  (let ((block (read-bytevector 4096 p)))
+    (if (eof-object? block)
+        (begin (write sum) (newline))
+        (let add ((i 0) (sum sum))
+          (if (= i (bytevector-length block))
+              (loop sum)
+              (add (+ i 1) (+ sum (bytevector-u8-ref block i))))))))
