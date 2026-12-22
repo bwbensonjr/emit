@@ -3518,7 +3518,7 @@ codepoint eagerly where an ASCII string keeps no index.
 **Related performance issue** [#291](https://github.com/bwbensonjr/emit/issues/291).
 
 **Status:** ☑ done · **Kind:** memory · **OpenSpec change:** `retention-output-and-jit-fixes`
-(evidence: its [`measurements.md`](../openspec/changes/retention-output-and-jit-fixes/measurements.md)).
+(evidence: its [`measurements.md`](../openspec/changes/archive/2026-12-22-retention-output-and-jit-fixes/measurements.md)).
 
 **Symptom.** A program that called `read` 2,000,000 times peaked at 133 MB, against 3.4 MB for
 the same loop calling `read-char`, and its live heap grew by about 16 bytes per call. A library
@@ -3560,7 +3560,7 @@ collections) and 4% faster under `emit run`, together with P43.
 packing memory manager it corrects is [P40](#p40--each-repl-form-held-whole-pages-of-jit-memory).
 
 **Status:** ☑ done · **Kind:** speed · **OpenSpec change:** `retention-output-and-jit-fixes`
-(evidence: its [`measurements.md`](../openspec/changes/retention-output-and-jit-fixes/measurements.md)).
+(evidence: its [`measurements.md`](../openspec/changes/archive/2026-12-22-retention-output-and-jit-fixes/measurements.md)).
 
 **Symptom.** `emit run -O2` was 4 to 7% slower on 0.25.0 than on 0.23.3 on the reader corpus and
 the string benchmark, and `EMIT_JIT_MEMORY=pages`, the stock memory manager, recovered most of

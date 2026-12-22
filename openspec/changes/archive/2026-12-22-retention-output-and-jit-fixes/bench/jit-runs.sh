@@ -4,7 +4,7 @@
 # CORPUS is the reader-bench corpus (`chez --script tools/gen-reader-bench.ss FILE`).
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-root="$(cd "$here/../../../.." && pwd)"
+root="$(cd "$here/../../../../.." && pwd)"
 emit="$1"; corpus="$2"; runs="${3:-10}"
 alt="python3 $root/openspec/changes/archive/2026-12-18-immutable-literals-and-hot-path-sweep/bench/alternate.py"
 sweep="$root/openspec/changes/archive/2026-12-18-immutable-literals-and-hot-path-sweep/bench"

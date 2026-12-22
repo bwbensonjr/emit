@@ -1396,7 +1396,7 @@ Timed by `openspec/changes/archive/2026-12-18-immutable-literals-and-hot-path-sw
 
 ### Memory and binary output
 
-These come from the change's `bench/` fixtures, recorded in its `measurements.md` (`openspec/changes/retention-output-and-jit-fixes/measurements.md` until archived): `bench/measure.sh EMIT WORKDIR retention` and `output`, executables built by each version, live heap from `GC_PRINT_STATS=1` and peak RSS from `/usr/bin/time -l`. The 0.26.0 retention rows were taken after the change's first regeneration, which made the retention fix; its second regeneration changed only binary output ports.
+These come from the change's `bench/` fixtures, recorded in its `measurements.md` (`openspec/changes/archive/2026-12-22-retention-output-and-jit-fixes/measurements.md`): `bench/measure.sh EMIT WORKDIR retention` and `output`, executables built by each version, live heap from `GC_PRINT_STATS=1` and peak RSS from `/usr/bin/time -l`. The 0.26.0 retention rows were taken after the change's first regeneration, which made the retention fix; its second regeneration changed only binary output ports.
 
 | probe | N | 0.25.0 live (KiB) | 0.25.0 peak (KiB) | 0.26.0 live (KiB) | 0.26.0 peak (KiB) |
 |---|---:|---:|---:|---:|---:|
