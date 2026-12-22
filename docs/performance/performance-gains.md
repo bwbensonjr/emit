@@ -19,7 +19,7 @@ These are median wall-clock seconds for compiled executables on Apple M3, with s
 | Vector sieve | 0.138 | 0.139 | 0.126 | -9% |
 | Fibonacci | 0.182 | 0.192 | 0.188 | +4% |
 
-The first two columns use the retained executables from the original study. The third uses the installed 0.23.0 release. The older builds used LLVM 23.1.4 and the installed release uses LLVM 22.1.8. Small differences between the last two columns can reflect the toolchain as well as Emit. [Original study](../PERFORMANCE.md#the-2026-12-17-review-against-chez-scheme-p30p37) | [Raw rerun results](performance-gains-0.23.0-results.md)
+The first two columns use the retained executables from the original study. The third uses the installed 0.23.0 release. The older builds used LLVM 23.1.4 and the installed release uses LLVM 22.1.8. Small differences between the last two columns can reflect the toolchain as well as Emit. [Original study](../PERFORMANCE.md#the-2026-12-17-review-against-chez-scheme-p30p37) | [Raw rerun results](performance-gains-results.md)
 
 ## What the second sweep added
 

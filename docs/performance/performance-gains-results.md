@@ -1,6 +1,6 @@
 # Raw benchmark results for Emit 0.23.0
 
-These samples accompany the [performance overview](performance-gains-0.23.0.md).
+These samples accompany the [performance overview](performance-gains.md).
 
 ```json
 {
