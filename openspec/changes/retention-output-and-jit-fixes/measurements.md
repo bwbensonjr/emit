@@ -223,3 +223,35 @@ Fixtures built by 0.25.0 and by this branch after pass A (`emit build`), and the
 The store loop is about twice as fast built, and 13% faster under `emit run`. The old store appended to the root table, which doubled through 10,000,000 entries and was scanned by every collection. The new one overwrites one entry. The reader under `emit run` is 4% faster, which is the JIT placement of tasks 3.1 to 3.3 together with this.
 
 The built corpus is the one close case. Over 30 alternating pairs after three warm-ups, its median is 0.076 s against 0.075 s (min 0.072 s against 0.073 s). Its CPU time is the same: over 100 runs, two rounds, user time was 129.8 and 132.6 ms against 0.25.0's 130.0 and 132.4 ms, and system time 18.0 and 18.3 ms against 18.4 and 18.2 ms. Wall time was 77.4 and 79.0 ms against 76.4 and 77.4 ms. Both runs make 17 collections and end with 17.5 MiB live. The work is the same, and the gate is read as met: the 1 ms wall difference does not come with any extra CPU time or collection.
+
+## Binary output after pass B (#290, task 5.4)
+
+`bench/measure.sh build/emit WORKDIR output` on this branch after pass B's regeneration (with the checkout's `EMIT_ARGS`):
+
+
+Flushing after each block is now linear, and memory no longer follows the file: 3,344 KiB of peak RSS writing 256 MB, against 528,832 KiB on 0.25.0. The first row of each group carries the first run's cold start (0.18 and 0.19 s); the single-run wall times are at `/usr/bin/time`'s 0.01 s resolution, so `test/file-streaming-tests.sh` gates the flush scaling on the best of three runs instead. Every `no-close` case keeps its bytes: three for a normal end, two before an uncaught error.
+
+The cost gate, `write-u8-loop 10000000`, executables built by 0.25.0 and by this branch, ten alternating pairs after two warm-ups (the two files are byte-identical):
+
+| command | median (s) | min | max | samples |
+|---|---:|---:|---:|---|
+| write-u8, 0.25.0 | 0.221 | 0.217 | 0.223 | 0.220 0.217 0.220 0.221 0.223 0.217 0.222 0.218 0.222 0.222 |
+| write-u8, candidate | 0.184 | 0.182 | 0.189 | 0.189 0.183 0.184 0.184 0.184 0.183 0.182 0.184 0.183 0.186 |
+
+`write-u8` to a file is 17% faster per byte. It now costs one `putc_unlocked` into stdio's buffer, where 0.25.0 stored into a doubling bytevector and wrote the whole file at close. The gate allowed 10% slower.
+
+## Final validation (task 7.1)
+
+On the final tree (pass B regenerated, `VERSION` 0.26.0), macOS arm64, LLVM 23.1.4:
+
+| profile | suites | result | duration |
+|---|---:|---|---:|
+| `tools/test.sh full` | 89 | passed | 801.5 s |
+| `tools/test.sh units` | 21 | passed | 7.7 s |
+| `self-emission` | 1 | passed | 16.0 s |
+| `dump-parity` | 1 | passed | 19.1 s |
+| `render-datum` | 1 | passed | 3.9 s |
+| `custom-writers-source` | 1 | passed | 13.1 s |
+| `tools/test.sh source` | 1 | passed | 32.2 s |
+
+The reference suites are the ones `tools/test.sh --classify main` names for this change. No suite failed, so no #117 `lli` failure needed reporting.

@@ -27,6 +27,17 @@
 (show (list (utf8->string (string->utf8 "λx")) (bytevector-length (string->utf8 "λ")) (string->utf8 "abcde" 1 3) (utf8->string (bytevector 65 66 67) 1)))
 (show (guard (e (#t 'malformed)) (utf8->string (bytevector 255))))
 (define path "alignment-bytes.bin")
+;; A binary output file port that is flushed and still open reads back through a binary
+;; input port.  It runs first, so the write below leaves the tracked file as committed.
+(define fo2 (open-binary-output-file path))
+(write-u8 1 fo2)
+(write-bytevector (bytevector 2 3 4 5) fo2 1 3)
+(flush-output-port fo2)
+(define fi2 (open-binary-input-file path))
+(show (list (read-bytevector 10 fi2) (eof-object? (read-u8 fi2))))
+(show (guard (e (#t 'refused)) (get-output-bytevector fo2)))
+(close-port fo2)
+(show (guard (e (#t 'closed)) (write-u8 1 fo2)))
 (define fo (open-binary-output-file path))
 (write-bytevector (bytevector 0 255 128 10) fo)
 (close-port fo)

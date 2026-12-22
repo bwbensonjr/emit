@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.26.0
+
+### BREAKING
+
+- A binary output file port now holds an open descriptor from `open-binary-output-file` until
+  `close-port` or process exit, as a textual output file port does. Before, it kept every byte in
+  memory and reopened the file to rewrite it whole on each flush. A program that opens many binary
+  output files and never closes them can run out of descriptors.
+
+### Changes
+
+- Assigning a global no longer keeps every value it ever held. Each store passed its value to a
+  root table that was never trimmed, so `read`, which assigns a reader global on every call, grew
+  the heap by about 16 bytes per datum, and a library setter called in a loop kept every value it
+  was given. Each global now has one root entry, which a store overwrites. Reading 2,000,000 datums
+  from string ports peaks at 3.4 MB instead of 133 MB, and 10,000,000 stores to a library global
+  take half the time. Fixes #291.
+- Binary output file ports write through to the file. A flush writes only the bytes not yet
+  written, so flushing after each of 8,000 blocks of 4 KB takes 0.03 s instead of 61 s, and
+  writing a 256 MB file peaks at 3.3 MB instead of 516 MB. Bytes neither flushed nor closed reach
+  the file when the program ends by its last form, `exit`, or an uncaught error; before, they
+  were lost. `write-u8` to a file is 17% faster. Fixes #290.
+- An uncaught error's report carries its whole message, up to 4,096 bytes, followed by up to 128
+  bytes of irritants. Before, the report was cut at 127 bytes, so an error from `load` of a file
+  under a long path lost its line, column, and the reader's message. Fixes #293.
+- Code run by `emit run` and `emit repl` calls the runtime directly again. The packing JIT memory
+  manager of 0.25.0 placed code about 8.8 GiB from the runtime on macOS arm64, out of direct
+  branch range, so every runtime call went through a stub; it now places code in 8 MiB regions
+  within branch range. On the reader corpus `emit run -O2` takes 0.183 s, against 0.190 s on
+  0.25.0, and the string benchmark 0.839 s against 0.893 s, within 2% of
+  `EMIT_JIT_MEMORY=pages`. The hello-world startup delay that #295 also reports, about 4 ms since
+  0.25.0, was bisected but not fixed; it stays open on #295.
+
 ## 0.25.0
 
 ### BREAKING

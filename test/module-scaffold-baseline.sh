@@ -1000,6 +1000,20 @@
 #     byte-identical (`RUNNER=emit-run demos/run-tests.sh` passes 84/84 on both trees, and
 #     the two transcripts are byte-identical).  Aggregate capture 138,279,829 ->
 #     139,568,802 bytes (+0.9%).  No new entries.
+#   retention-output-and-jit-fixes, pass B -- all 84 hashes change; no demo is added or
+#     removed.  Verified against pass A's 84-demo capture vs the regenerated tree,
+#     classified by function name after normalizing numeric suffixes:
+#       (1) the binary output port writes through a file sink (#290, design D2, D3): the
+#           bodies of (scheme base)'s write-u8, write-bytevector, flush-output-port and
+#           close-port, with the min-entry and opt-entry wrappers of the first three, and
+#           scheme.base's `__init_N`, change in every module; (scheme file)'s
+#           open-binary-output-file changes in the one demo that imports it (ports).
+#       (2) `%flush-binary-file` is replaced by `%binary-file-handle`: its function,
+#           global, closure constant and name string, in every module.
+#     Nothing else differs.  Defined functions 78,335 -> 78,335 (+84, -84).  All 84 demos'
+#     stdout is byte-identical (`RUNNER=emit-run demos/run-tests.sh` passes 84/84 on both
+#     trees, and the two transcripts are byte-identical).  Aggregate capture 139,568,802 ->
+#     140,337,924 bytes (+0.6%).  No new entries.
 #
 # Needs an LLVM discoverable via llvm-config + libgc (to link build/emit); no Chez.  Run from anywhere.
 set -u

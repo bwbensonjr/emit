@@ -191,7 +191,7 @@
     %file-source %byte-compact! %byte-has?
     ;; binary ports (change: r7rs-small-alignment, design D7)
     %make-binary-port %check-binary-port %binary-input-arg %binary-output-arg
-    %byte-range %byte-at-eof? %byte-reserve! %flush-binary-file
+    %byte-range %byte-at-eof? %byte-reserve! %binary-file-handle
     ;; The two private TRANSFORMERS `guard` and `do` are written on top of (change:
     ;; library-body-macro-scope).  Macros can be exported now, so a transformer's
     ;; visibility is an ordinary question and this is where the answer goes -- the same
@@ -502,9 +502,12 @@
 ;;;                     stateless, so the copies cannot disagree -- the argument
 ;;;                     %check-input-port already rests on).
 ;;;   %read-error    -- follows rd-report exactly: base, read, and load.
-;;;   %file-error    -- (scheme file) only.  Nothing in (scheme base) raises a FILE
-;;;                     error; the file entry points all live over there since the
-;;;                     partition relocated them.
+;;;   %file-error    -- (scheme file) only; the file entry points all live over there
+;;;                     since the partition relocated them.  (scheme base)'s write-u8
+;;;                     and write-bytevector raise a FILE error on a failed write to a
+;;;                     binary file port by calling %raise-kinded with kind `file`
+;;;                     themselves, which is all %file-error does (change:
+;;;                     retention-output-and-jit-fixes).
 (define *kinded-raise-fold* '(%raise-kinded))
 (define *read-error-shared-with-read* '(%read-error))
 (define *file-error-raiser* '(%file-error))

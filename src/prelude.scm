@@ -2462,9 +2462,11 @@
 ;;;               port-directed write to one is refused by the runtime; slot 2 is a
 ;;;               bytevector (input: the bytes; output: a buffer that doubles), slot 3
 ;;;               the input cursor or the output fill count, and slot 4 is #t for an
-;;;               in-memory bytevector port, the path of a binary output file, or the
+;;;               in-memory bytevector port, the runtime handle of a binary output
+;;;               file (change: retention-output-and-jit-fixes, design D2), or the
 ;;;               (refill . buffer-ref) pair of a binary input port with a source
-;;;               (design D12).  A binary port's buffer and cursor count bytes.
+;;;               (design D12).  A binary port's buffer and cursor count bytes; a
+;;;               binary output file's bytes go to its handle, not the buffer.
 ;;; The port type descriptor is made ON FIRST USE, not at load time.  Two reasons,
 ;;; both load-bearing: this file is also `load`ed into the Chez bootstrap host by
 ;;; the reader unit tests, where a `%`-primitive is unbound until Emit compiles it
@@ -2747,7 +2749,9 @@
 (define (flush-output-port . port)
   (let ((p (%check-output-port (if (null? port) (current-output-port) (car port))
                                'flush-output-port)))
-    (if (%record-ref p 7) (%flush-binary-file p) (%port-flush (%record-ref p 0)))))
+    (if (%record-ref p 7)
+        (let ((h (%binary-file-handle p))) (if h (%port-flush h)))
+        (%port-flush (%record-ref p 0)))))
 
 ;;; close-port: flush, then close, for either direction.  Closing an
 ;;; already-closed port is permitted and does nothing (R7RS).  The runtime refuses
@@ -2763,7 +2767,7 @@
           (begin
             (if (not (%record-ref p 1))
                 (if (%record-ref p 7)
-                    (%flush-binary-file p)
+                    (let ((h (%binary-file-handle p))) (if h (%port-close h)))
                     (%port-close (%record-ref p 0)))
                 (let ((m (%record-ref p 4))) (if (pair? m) (%input-close (cdr m)))))
             (%record-set! p 5 #t)
@@ -2905,27 +2909,41 @@
         (let ((new (make-bytevector (max need (* 2 (bytevector-length buf))) 0)))
           (bytevector-copy! new 0 buf 0 fill)
           (%record-set! p 2 new)))))
+;;; A binary output FILE port holds its runtime handle in slot 4 and writes through it,
+;;; as a textual output file port does (change: retention-output-and-jit-fixes, design
+;;; D2).  The handle's stdio stream buffers the bytes, so a flush writes only what is new,
+;;; and the C library writes whatever is left when the process exits normally.  Slot 4 of
+;;; an in-memory bytevector port is #t, so this is #f for it.  A write error raises a file
+;;; error through %raise-kinded, because %file-error is homed in (scheme file).
+(define (%binary-file-handle p)
+  (let ((h (%record-ref p 4))) (if (exact-integer? h) h #f)))
 (define (write-u8 b . port)
   (let ((p (%binary-output-arg port 'write-u8)))
     (if (not (and (exact-integer? b) (<= 0 b 255))) (error 'write-u8 "not a byte" b))
-    (%byte-reserve! p 1)
-    (bytevector-u8-set! (%record-ref p 2) (%record-ref p 3) b)
-    (%record-set! p 3 (+ (%record-ref p 3) 1))))
+    (let ((h (%binary-file-handle p)))
+      (if h
+          (if (not (%port-write-u8 h b))
+              (%raise-kinded 'file 'write-u8 (list "cannot write file" p)))
+          (begin
+            (%byte-reserve! p 1)
+            (bytevector-u8-set! (%record-ref p 2) (%record-ref p 3) b)
+            (%record-set! p 3 (+ (%record-ref p 3) 1)))))))
 (define (write-bytevector bv . rest)
   (let* ((p (%binary-output-arg (if (pair? rest) (list (car rest)) '())
                                 'write-bytevector))
          (range (%byte-range 'write-bytevector bv rest))
-         (count (- (cdr range) (car range))))
-    (%byte-reserve! p count)
-    (bytevector-copy! (%record-ref p 2) (%record-ref p 3) bv (car range) (cdr range))
-    (%record-set! p 3 (+ (%record-ref p 3) count))))
-;;; A binary output FILE port holds its path in slot 4 and is written out whole, from
-;;; its buffer, on every flush and on close.
-(define (%flush-binary-file p)
-  (let ((path (%record-ref p 4)))
-    (if (string? path)
-        (if (not (%write-file-bytes path (%record-ref p 2) (%record-ref p 3)))
-            (error 'flush-output-port "cannot write file" path)))))
+         (h (%binary-file-handle p)))
+    (if h
+        (if (not (%port-write-bytes h bv (car range) (cdr range)))
+            (%raise-kinded 'file 'write-bytevector (list "cannot write file" p)))
+        (let ((count (- (cdr range) (car range))))
+          (%byte-reserve! p count)
+          (bytevector-copy! (%record-ref p 2)
+                            (%record-ref p 3)
+                            bv
+                            (car range)
+                            (cdr range))
+          (%record-set! p 3 (+ (%record-ref p 3) count))))))
 
 ;;; --- UTF-8 (R7RS 6.9) --------------------------------------------------------
 (define (string->utf8 s . range)
@@ -2951,11 +2969,14 @@
             p))
       (else (%file-error 'open-binary-input-file "cannot open file for input" path)))))
 ;;; The file is created (truncated) at open, so an unwritable path fails HERE as a file
-;;; error rather than at the first flush.
+;;; error rather than at the first write.  The port holds the file open until close-port
+;;; or exit, as a textual output file port does (change: retention-output-and-jit-fixes,
+;;; design D2); its empty buffer is never used.
 (define (open-binary-output-file path)
-  (if (%write-file-bytes path (make-bytevector 0 0) 0)
-      (%make-binary-port #f (make-bytevector 16 0) 0 path)
-      (%file-error 'open-binary-output-file "cannot open file for output" path)))
+  (let ((h (%port-open-output-file path)))
+    (if h
+        (%make-binary-port #f (make-bytevector 0 0) 0 h)
+        (%file-error 'open-binary-output-file "cannot open file for output" path))))
 
 ;;; --- the current ports, as parameter objects ------------------------------
 ;;; R7RS makes these PARAMETER objects so that with-output-to-file can rebind them

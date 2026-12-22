@@ -8,9 +8,13 @@
 # once under `emit run` and once as an `emit build` executable.  The named-pipe cases use a
 # handshake, never a sleep: the writer sends more only after the program's output shows it
 # handled what came before.  A read of the program's output gives up after $STDIN_WAIT
-# seconds, which only bounds a failure; a passing run never waits for it.  Last, `load` of a
+# seconds, which only bounds a failure; a passing run never waits for it.  Then `load` of a
 # file larger than one chunk reports a read error at its exact FILE:LINE:COL, because load
 # reads its file whole (design D9).
+#
+# Last, binary output file ports write through a file sink (change:
+# retention-output-and-jit-fixes, issue #290): linear flushes, bounded memory, and bytes kept
+# at exit.
 #
 # Usage: bash test/file-streaming-tests.sh   (EMIT=path/to/emit to test another build)
 set -euo pipefail
@@ -259,8 +263,8 @@ with open(sys.argv[1], "w") as f:
         f.write('(define v%d "%s")\n' % (i, "x" * 20))
     f.write("(define ok 1)\n  (list 1 #<bar> 2)\n")
 PY
-# The program prints the error itself: an uncaught error is rendered into the runtime's
-# 128-byte trap message, which a long temporary path (as on CI) would cut short.
+# The program prints the error itself, so the expectation does not depend on how the
+# runtime formats an uncaught error's report.
 cat > "$TMP/load-large.scm" <<EOF
 (import (scheme base) (scheme load) (scheme write))
 (guard (e ((error-object? e)
@@ -399,6 +403,169 @@ say "test file streaming -> load [$(wc -c < "$TMP/big-load.scm" | tr -d ' ') byt
 expect "run: load reports a read error past the first chunk at FILE:LINE:COL" \
   "$("$EMIT" run "$TMP/load-large.scm" 2>&1 | grep '^load:' || true)" \
   "load: $TMP/big-load.scm:3002:11: read: unrecognized syntax #<bar>"
+
+# --- binary output file ports write through a file sink -----------------------------------
+# Change retention-output-and-jit-fixes (issue #290), spec binary-io: "Binary file output
+# ports write incrementally" and "Unflushed binary output reaches the file at normal exit".
+# Before it, the port kept every byte in a growing bytevector and rewrote the whole file on
+# each flush, so flushing after every block was quadratic and unflushed bytes were lost.
+cat > "$TMP/flush-blocks.scm" <<'EOF'
+(import (scheme base) (scheme file) (scheme process-context))
+(define k (string->number (cadr (command-line))))
+(define p (open-binary-output-file (car (cddr (command-line)))))
+(define blocks (make-vector 256))
+(do ((j 0 (+ j 1))) ((= j 256)) (vector-set! blocks j (make-bytevector 4096 j)))
+(let loop ((i 0))
+  (when (< i k)
+    (write-bytevector (vector-ref blocks (modulo i 256)) p)
+    (flush-output-port p)
+    (loop (+ i 1))))
+(close-port p)
+EOF
+cat > "$TMP/write-large.scm" <<'EOF'
+(import (scheme base) (scheme write) (scheme file) (scheme process-context))
+(define p (open-binary-output-file (cadr (command-line))))
+;; The byte at file offset o is o mod 251: block i is the slice of RAMP that starts at
+;; (i * 65536) mod 251, written through write-bytevector's start and end.
+(define ramp (make-bytevector (+ 65536 251) 0))
+(do ((j 0 (+ j 1))) ((= j (bytevector-length ramp))) (bytevector-u8-set! ramp j (modulo j 251)))
+(let loop ((i 0))
+  (when (< i 4096)
+    (let ((s (modulo (* i 65536) 251))) (write-bytevector ramp p s (+ s 65536)))
+    (loop (+ i 1))))
+(close-port p)
+(write 'written) (newline)
+EOF
+cat > "$TMP/flush-visible.scm" <<EOF
+(import (scheme base) (scheme write) (scheme file))
+(define o (open-binary-output-file "$TMP/visible.bin"))
+(write-bytevector (bytevector 1 2 3) o)
+(flush-output-port o)
+(define i (open-binary-input-file "$TMP/visible.bin"))
+(let* ((a (read-u8 i)) (b (read-u8 i)) (c (read-u8 i)) (d (read-u8 i)))
+  (write (list a b c (eof-object? d))))
+(newline)
+(close-port o)
+EOF
+cat > "$TMP/unwritable.scm" <<'EOF'
+(import (scheme base) (scheme write) (scheme file))
+(write (guard (e ((file-error? e) 'f)) (open-binary-output-file "/nonexistent/dir/x")))
+(newline)
+EOF
+# no-close PATH MODE: write and end without flushing or closing.  MODE `return` ends after
+# the last form, `exit` calls exit, and `error` raises an uncaught error after #u8(7 8).
+cat > "$TMP/no-close.scm" <<'EOF'
+(import (scheme base) (scheme file) (scheme process-context))
+(define p (open-binary-output-file (cadr (command-line))))
+(define mode (string->symbol (car (cddr (command-line)))))
+(case mode
+  ((return) (write-bytevector (bytevector 1 2 3) p))
+  ((exit) (write-bytevector (bytevector 1 2 3) p) (exit 0))
+  ((error) (write-bytevector (bytevector 7 8) p) (error "no-close: deliberate")))
+EOF
+
+# blocks_ok FILE K: FILE holds K blocks of 4,096 bytes, block i filled with i mod 256.
+blocks_ok() {
+  python3 - "$1" "$2" <<'PY'
+import sys
+data = open(sys.argv[1], "rb").read(); k = int(sys.argv[2])
+want = b"".join(bytes([i % 256]) * 4096 for i in range(k))
+sys.exit(0 if data == want else 1)
+PY
+}
+# best_seconds N CMD...: the fastest of N runs of CMD, in seconds.
+best_seconds() {
+  python3 - "$@" <<'PY'
+import subprocess, sys, time
+n = int(sys.argv[1]); best = None
+for _ in range(n):
+    t = time.perf_counter(); subprocess.run(sys.argv[2:], check=True, stdout=subprocess.DEVNULL)
+    dt = time.perf_counter() - t; best = dt if best is None else min(best, dt)
+print(f"{best:.4f}")
+PY
+}
+
+say "test binary output -> build [flushes after every block, 256 MB write, exit paths]"
+if cmd=$(prepare build flush-blocks); then
+  t2=$(best_seconds 3 "$cmd" 2000 "$TMP/blocks-2000.bin")
+  t8=$(best_seconds 3 "$cmd" 8000 "$TMP/blocks-8000.bin")
+  if blocks_ok "$TMP/blocks-2000.bin" 2000 && blocks_ok "$TMP/blocks-8000.bin" 8000; then
+    ok "build: flushed blocks hold exactly the bytes written, 2,000 and 8,000 blocks"
+  else
+    bad "build: flushed blocks hold exactly the bytes written"
+  fi
+  if python3 -c "import sys; sys.exit(0 if $t8 < 8 * $t2 else 1)"; then
+    ok "build: 8,000 flushed blocks take less than 8x 2,000 (${t8}s against ${t2}s)"
+  else
+    bad "build: flushing after every block is not linear" "${t8}s for 8,000 against ${t2}s for 2,000"
+  fi
+  rm -f "$TMP"/blocks-*.bin
+else
+  bad "build: flush-blocks does not build"
+fi
+
+if cmd=$(prepare build write-large); then
+  if rss=$(peak "$TMP/write-large.out" "$cmd" "$TMP/large.bin"); then
+    expect "build: 256 MB write completes" "$(cat "$TMP/write-large.out")" written
+    got=$(python3 - "$TMP/large.bin" <<'PY'
+import sys
+ramp = bytes(range(251)) * ((1 << 20) // 251 + 2)
+f = open(sys.argv[1], "rb"); ok = True; off = 0
+while True:
+    chunk = f.read(1 << 20)
+    if not chunk: break
+    s = off % 251
+    if chunk != ramp[s:s + len(chunk)]: ok = False; break
+    off += len(chunk)
+print("same" if ok and off == 4096 * 65536 else f"differs at or before {off}")
+PY
+)
+    expect "build: a 256 MB binary file holds exactly the bytes written" "$got" same
+    if [ "$rss" -lt $((32 * MB)) ]; then
+      ok "build: writing 256 MB peaks at $((rss / MB)) MB, under 32 MB"
+    else
+      bad "build: writing 256 MB holds memory" "peak $((rss / MB)) MB"
+    fi
+  else
+    bad "build: write-large exited nonzero"
+  fi
+  rm -f "$TMP/large.bin"
+else
+  bad "build: write-large does not build"
+fi
+
+for mode in run build; do
+  if cmd=$(prepare "$mode" flush-visible); then
+    # shellcheck disable=SC2086
+    expect "$mode: flushed bytes are visible to a reader before close" "$($cmd)" "(1 2 3 #t)"
+  else
+    bad "$mode: flush-visible does not build"
+  fi
+  if cmd=$(prepare "$mode" unwritable); then
+    # shellcheck disable=SC2086
+    expect "$mode: an unwritable path fails at open as a file error" "$($cmd)" f
+  else
+    bad "$mode: unwritable does not build"
+  fi
+  if cmd=$(prepare "$mode" no-close); then
+    for end in return exit; do
+      rm -f "$TMP/nc.bin"
+      # shellcheck disable=SC2086
+      $cmd "$TMP/nc.bin" "$end" > /dev/null 2>&1 || true
+      expect "$mode: unflushed bytes reach the file ($end)" \
+        "$(od -An -tu1 "$TMP/nc.bin" 2> /dev/null | tr -s ' ' | sed 's/^ //;s/ $//')" "1 2 3"
+    done
+    rm -f "$TMP/nc.bin"
+    status=0
+    # shellcheck disable=SC2086
+    $cmd "$TMP/nc.bin" error > /dev/null 2>&1 || status=$?
+    expect "$mode: an uncaught error keeps earlier bytes, nonzero status" \
+      "$([ "$status" -ne 0 ] && echo nonzero) $(od -An -tu1 "$TMP/nc.bin" 2> /dev/null | tr -s ' ' | sed 's/^ //;s/ $//')" \
+      "nonzero 7 8"
+  else
+    bad "$mode: no-close does not build"
+  fi
+done
 
 if [ "$fail" -eq 0 ]; then
   say "test file streaming -> complete [$pass passed]"
