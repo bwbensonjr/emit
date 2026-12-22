@@ -71,7 +71,16 @@ typedef intptr_t val;
  * (docs/PERFORMANCE.md P31; change remove-hot-path-overheads, design D2).  A future
  * handler that unwinds into an escape frame must use sigsetjmp/siglongjmp instead. */
 jmp_buf *rt_trap = NULL;
-char rt_trap_msg[128] = "";
+
+/* The trap report buffer (change: retention-output-and-jit-fixes, design D4, issue #293).
+ * An error's message is copied whole, up to RT_TRAP_MESSAGE_MAX bytes, so a long `load`
+ * path cannot push out what went wrong.  Only the written irritants, and a raised object
+ * that is not an error object, are cut, at RT_TRAP_IRRITANT_BUDGET bytes past the message.
+ * That budget is the old 128-byte bound, kept for what it was for: compact irritants, and
+ * a stop on cyclic or deep structure (err_full). */
+#define RT_TRAP_MESSAGE_MAX 4096
+#define RT_TRAP_IRRITANT_BUDGET 128
+char rt_trap_msg[RT_TRAP_MESSAGE_MAX + 256] = "";
 
 /* Static error context (change: add-static-error-context).  Everything here is written
  * by compiled code from compile-time constants; nothing is computed at trap time except
@@ -2494,14 +2503,13 @@ val rt_load_invoke(val entry) {
  * only through a global slot would therefore be collected once the in-process
  * embedded compiler's allocations trigger a GC (which they readily do -- the
  * compiler shares this heap, unlike the old JIT-only host).  Every global-set!
- * routes its value through rt_root, which keeps it in a scanned, uncollectable
+ * routes its value through the runtime, which keeps it in a scanned, uncollectable
  * table so it survives.  Only the persistent-globals model emits global-set!;
- * batch AOT uses letrec locals and never calls this.  Superseded values (a
- * redefinition's old binding) stay rooted -- bounded by the number of top-level
- * assignments in a session, which is negligible. */
+ * batch AOT uses letrec locals for a program's own globals, but a library's globals
+ * are persistent on every execution path, because one artifact serves them all. */
 static val *root_table = NULL;
 static intptr_t root_count = 0, root_cap = 0;
-val rt_root(val v) {
+static intptr_t root_append(val v) {
   if (root_count == root_cap) {
     intptr_t ncap = root_cap ? root_cap * 2 : 256;
     val *nt = (val *)GC_MALLOC_UNCOLLECTABLE((size_t)ncap * sizeof(val));
@@ -2510,7 +2518,64 @@ val rt_root(val v) {
     root_table = nt;
     root_cap = ncap;
   }
-  root_table[root_count++] = v;
+  root_table[root_count] = v;
+  return root_count++;
+}
+
+/* ONE ROOT PER GLOBAL, NOT PER STORE (change: retention-output-and-jit-fixes, design
+ * D1, issue #291).  Code compiled by this version stores a global through
+ * rt_root_slot(slot, v): the slot's address finds the global's own root entry, and the
+ * store overwrites it, so a replaced value becomes garbage and the table grows with the
+ * number of globals, not the number of assignments.  `read` assigns the reader's
+ * `rd-more` twice per call, and any library setter assigns on every call, so rooting
+ * each store kept every value ever stored alive.
+ *
+ * The index is open-addressed from slot address to root-table index, and doubles at
+ * half full.  Its keys are addresses of global slots (JIT memory or an executable's
+ * data), never heap pointers, so the collector never moves or frees one; it is plain
+ * malloc memory, not scanned, because only root_table holds values.  A REPL module
+ * freed after a failed form can leave its slot address to a later global; the entry
+ * then serves the new slot, which is still one value per address. */
+typedef struct { void *slot; intptr_t index; } root_slot_entry;
+static root_slot_entry *root_slots = NULL;
+static size_t root_slots_used = 0, root_slots_cap = 0;   /* cap: 0 or a power of two */
+static size_t root_slot_hash(void *slot, size_t cap) {
+  uint64_t h = (uint64_t)(uintptr_t)slot * 0x9E3779B97F4A7C15ull;
+  return (size_t)(h >> 32) & (cap - 1);
+}
+static void root_slots_grow(void) {
+  size_t ncap = root_slots_cap ? root_slots_cap * 2 : 1024;
+  root_slot_entry *nt = (root_slot_entry *)calloc(ncap, sizeof *nt);
+  if (!nt) rt_fatal("out of memory: global root index");
+  for (size_t i = 0; i < root_slots_cap; i++) {
+    if (!root_slots[i].slot) continue;
+    size_t j = root_slot_hash(root_slots[i].slot, ncap);
+    while (nt[j].slot) j = (j + 1) & (ncap - 1);
+    nt[j] = root_slots[i];
+  }
+  free(root_slots);
+  root_slots = nt;
+  root_slots_cap = ncap;
+}
+val rt_root_slot(void *slot, val v) {
+  if (root_slots_cap) {
+    size_t j = root_slot_hash(slot, root_slots_cap);
+    for (; root_slots[j].slot; j = (j + 1) & (root_slots_cap - 1))
+      if (root_slots[j].slot == slot) { root_table[root_slots[j].index] = v; return v; }
+  }
+  if (2 * (root_slots_used + 1) > root_slots_cap) root_slots_grow();
+  size_t j = root_slot_hash(slot, root_slots_cap);
+  while (root_slots[j].slot) j = (j + 1) & (root_slots_cap - 1);
+  root_slots[j].slot = slot;
+  root_slots[j].index = root_append(v);
+  root_slots_used++;
+  return v;
+}
+/* Code compiled by 0.25.0 and earlier stores a global through rt_root(v), which roots
+ * every value stored, forever.  Kept so those artifacts and cached native objects still
+ * link and run; nothing this version compiles calls it. */
+val rt_root(val v) {
+  root_append(v);
   return v;
 }
 val rt_repl_state_ref(void)  { return rt_repl_cell(&rt_repl_state_cell, FALSE_V)[0]; }
@@ -3259,6 +3324,37 @@ val rt_write_file_bytes(val path, val bv, val count) {
   int closed = fclose(f);
   return truthy(wrote == (size_t)n && closed == 0);
 }
+/* --- binary output through a file sink (change: retention-output-and-jit-fixes,
+ * designs D2 and D3, issue #290).  A binary output file port holds a handle to a
+ * runtime file sink, the same port-table entry a textual output file port has, and
+ * these two hand it bytes.  stdio buffers them, a flush writes only what is new, and
+ * the entry stays strong until close, so libc writes any unflushed bytes at exit.
+ * Each returns #t, or #f on a write error, and the prelude raises a file error.
+ * putc_unlocked skips the stream lock: one thread runs Scheme and the runtime.  Bytes
+ * go through fwrite, which locks once per call (there is no portable unlocked form). */
+static FILE *binary_out_file(val handle, const char *who) {
+  sink *s = tag_of(handle) == TAG_FIXNUM ? port_sink(UNFIX(handle)) : NULL;
+  if (!s || !s->f) rt_fatal(who);
+  return s->f;
+}
+val rt_port_write_u8(val handle, val byte) {
+  FILE *f = binary_out_file(handle, "write-u8: not an open binary output file port");
+  CHECK_FIXNUM("write-u8", byte);
+  return truthy(putc_unlocked((int)(UNFIX(byte) & 0xff), f) != EOF);
+}
+val rt_port_write_bytes(val handle, val bv, val start, val end) {
+  FILE *f = binary_out_file(handle, "write-bytevector: not an open binary output file port");
+  CHECK_TAG("write-bytevector", bv, is_bytevector, "a bytevector");
+  CHECK_FIXNUM("write-bytevector", start);
+  CHECK_FIXNUM("write-bytevector", end);
+  intptr_t si = UNFIX(start), ei = UNFIX(end);
+  if (si < 0 || si > ei || ei > bv_len(bv))
+    rt_fatalf("write-bytevector: range out of bounds: %ld to %ld (length %ld)", (long)si,
+              (long)ei, (long)bv_len(bv));
+  size_t n = (size_t)(ei - si);
+  return truthy(n == 0 || fwrite(bv_bytes(bv) + si, 1, n, f) == n);
+}
+
 /* string->utf8: Emit strings ARE UTF-8, so this is a copy of the string's bytes. */
 val rt_string_to_utf8(val s) {
   CHECK_TAG("string->utf8", s, is_string, "a string");
@@ -3723,8 +3819,10 @@ val rt_equal(val a, val b) {
  * irritants (arbitrary values) are rendered here into rt_trap_msg with the same
  * tag-walking as rt_write, then we trap exactly like rt_arity_error -- under the
  * REPL host the longjmp unwinds and the session survives; standalone we exit(1).
- * Rendering is bounded by rt_trap_msg's capacity (a compact, possibly truncated
- * diagnostic; design: "compact form" over a full writer). */
+ * The message is copied whole (up to RT_TRAP_MESSAGE_MAX bytes); the irritants are
+ * rendered under RT_TRAP_IRRITANT_BUDGET bytes past it (a compact, possibly truncated
+ * diagnostic; design: "compact form" over a full writer; retention-output-and-jit-fixes
+ * D4). */
 static void err_put(char *buf, size_t cap, size_t *off, const char *s, size_t n) {
   for (size_t i = 0; i < n && *off + 1 < cap; i++) buf[(*off)++] = s[i];
   buf[*off] = '\0';
@@ -3739,7 +3837,8 @@ static void err_put(char *buf, size_t cap, size_t *off, const char *s, size_t n)
  * `rt_trap_msg` with no allocation, because it runs while a trap is being delivered and the
  * heap is the thing least worth trusting; a visited set here would be allocation on exactly
  * the wrong path, to make a diagnostic nobody reads back round-trip.  A bound is all it
- * needs, and the bound falls out of the buffer it already has.
+ * needs, and the bound is the cap passed down: the irritant budget past the message
+ * (retention-output-and-jit-fixes D4), which is what the whole buffer was before.
  *
  * One check does both jobs.  Gating on "the buffer is full" at function entry AND in every
  * loop terminates a cycle (the walk stops once the text stops) and also caps recursion
@@ -3747,6 +3846,11 @@ static void err_put(char *buf, size_t cap, size_t *off, const char *s, size_t n)
  * capacity.  A few bytes of headroom are reserved so a truncated render can say `...`
  * rather than simply stopping mid-datum. */
 static int err_full(size_t cap, size_t *off) { return *off + 5 >= cap; }
+
+/* The capacity that leaves room for `budget` more bytes after `off`, within `cap`. */
+static size_t err_cap(size_t cap, size_t off, size_t budget) {
+  return off + budget + 1 < cap ? off + budget + 1 : cap;
+}
 
 static void err_write(char *buf, size_t cap, size_t *off, val v) {
   char tmp[32];
@@ -3789,15 +3893,19 @@ static void err_write(char *buf, size_t cap, size_t *off, val v) {
       if (ext_hdr(v) == HDR_STRING) { err_put(buf, cap, off, str_bytes(v), (size_t)str_len(v)); break; }
       if (ext_hdr(v) == HDR_ERROR) {                       /* message, then irritants */
         val msg = as_ptr(v)[1], irritants = as_ptr(v)[2];
-        err_put(buf, cap, off, str_bytes(msg), (size_t)str_len(msg));
+        /* The message whole, then the irritants under their own budget (design D4).  A
+         * nested error object, written as an irritant, gets the caller's smaller cap. */
+        size_t mcap = err_cap(cap, *off, RT_TRAP_MESSAGE_MAX);
+        err_put(buf, mcap, off, str_bytes(msg), (size_t)str_len(msg));
+        size_t icap = err_cap(cap, *off, RT_TRAP_IRRITANT_BUDGET);
         /* bounded for the same reason as the spine above: an irritant LIST can be
          * circular too, and this loop is where `(error "msg" <cyclic>)` used to spin */
         val cur = irritants;
-        for (; tag_of(cur) == TAG_PAIR && !err_full(cap, off); cur = as_ptr(cur)[1]) {
-          err_put(buf, cap, off, " ", 1);
-          err_write(buf, cap, off, as_ptr(cur)[0]);
+        for (; tag_of(cur) == TAG_PAIR && !err_full(icap, off); cur = as_ptr(cur)[1]) {
+          err_put(buf, icap, off, " ", 1);
+          err_write(buf, icap, off, as_ptr(cur)[0]);
         }
-        if (tag_of(cur) == TAG_PAIR) err_put(buf, cap, off, " ...", 4);
+        if (tag_of(cur) == TAG_PAIR) err_put(buf, icap, off, " ...", 4);
         break;
       }
       if (ext_hdr(v) == HDR_FLONUM) {
@@ -3950,8 +4058,11 @@ val rt_error_object_irritants(val v) {
  * a `guard` escapes to its own frame from its handler like any other escape, so a
  * raise must never transfer here or it would be delivered as an escape value. */
 val rt_raise(val obj) {
+  /* An error object bounds its own parts (err_write's HDR_ERROR arm); any other raised
+   * object is all irritant, so it gets the irritant budget. */
   size_t off = 0;
-  err_write(rt_trap_msg, sizeof rt_trap_msg, &off, obj);
+  err_write(rt_trap_msg, is_error_obj(obj) ? sizeof rt_trap_msg
+                         : err_cap(sizeof rt_trap_msg, 0, RT_TRAP_IRRITANT_BUDGET), &off, obj);
   /* WHOEVER CATCHES IT REPORTS IT (change: add-static-error-context, design D6).  A host
    * that set rt_trap reports from rt_trap_msg itself; printing here as well is what made
    * every hosted error appear twice.  Only the hostless path -- a built executable --
@@ -4071,8 +4182,9 @@ static void rt_trap_deliver(void) {
       irritants = rt_cons(rt_trap_irritant, NIL_V);
     } else {
       size_t off = strlen(rt_trap_msg);
-      err_put(rt_trap_msg, sizeof rt_trap_msg, &off, " ", 1);
-      err_write(rt_trap_msg, sizeof rt_trap_msg, &off, rt_trap_irritant);
+      size_t icap = err_cap(sizeof rt_trap_msg, off, RT_TRAP_IRRITANT_BUDGET);
+      err_put(rt_trap_msg, icap, &off, " ", 1);
+      err_write(rt_trap_msg, icap, &off, rt_trap_irritant);
     }
     rt_trap_irritant = FALSE_V;
   }

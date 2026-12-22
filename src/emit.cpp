@@ -2513,6 +2513,22 @@ static Error select_jit_memory_policy() {
   return Error::success();
 }
 
+// Where the runtime's code is, so packed JIT memory can be placed within direct-branch
+// reach of it (change retention-output-and-jit-fixes, design D5, issue #295): JIT code
+// calls the runtime constantly, and a call out of reach goes through a stub.
+static uintptr_t runtime_code_address() {
+  return reinterpret_cast<uintptr_t>(reinterpret_cast<void *>(&rt_make_string));
+}
+
+// Reserve the first packed region before compiling, under the packed policy (design D5):
+// `emit run` creates its JIT after compiling, and a long compile grows the collector's heap
+// into the address space near the host.  An unknown policy is left for the JIT to refuse.
+static void reserve_jit_memory_early() {
+  const char *v = std::getenv("EMIT_JIT_MEMORY");
+  if (v && *v && std::string(v) != "packed") return;
+  emit_jit_memory::PackingMemoryManager::reserve_early(runtime_code_address());
+}
+
 // Verbose exit narration: bytes in use and pages mapped for each arena.
 static void report_jit_memory() {
   if (!g_jit_memory) return;
@@ -2555,7 +2571,7 @@ static Expected<std::unique_ptr<LLJIT>> create_emit_jit(JitOptLevel level) {
 #if LLVM_VERSION_MAJOR >= 23
     builder.setMemoryManagerCreator(
         [](ExecutionSession &) -> Expected<std::unique_ptr<jitlink::JITLinkMemoryManager>> {
-          auto manager = emit_jit_memory::PackingMemoryManager::Create();
+          auto manager = emit_jit_memory::PackingMemoryManager::Create(runtime_code_address());
           if (!manager) return manager.takeError();
           g_jit_memory = manager->get();
           return std::unique_ptr<jitlink::JITLinkMemoryManager>(std::move(*manager));
@@ -2565,7 +2581,7 @@ static Expected<std::unique_ptr<LLJIT>> create_emit_jit(JitOptLevel level) {
     // manager, and LLJIT's default ObjectLinkingLayer(ES) links through it.  This is the
     // process control LLJIT would create itself (Create's default dispatcher is the
     // in-place one), apart from the manager.
-    auto manager = emit_jit_memory::PackingMemoryManager::Create();
+    auto manager = emit_jit_memory::PackingMemoryManager::Create(runtime_code_address());
     if (!manager) return manager.takeError();
     g_jit_memory = manager->get();
     auto control = SelfExecutorProcessControl::Create(
@@ -2587,8 +2603,8 @@ static Expected<std::unique_ptr<LLJIT>> create_emit_jit(JitOptLevel level) {
            ? "packed  [one arena per protection, " +
                  std::to_string(emit_jit_memory::PackingMemoryManager::kChunkBytes >> 10) +
                  " KiB chunks, " +
-                 std::to_string(emit_jit_memory::PackingMemoryManager::kReservationBytes >> 20) +
-                 " MiB reserved]"
+                 std::to_string(emit_jit_memory::PackingMemoryManager::kRegionBytes >> 20) +
+                 " MiB regions near the runtime]"
            : std::string("pages  [LLVM InProcessMemoryManager, EMIT_JIT_MEMORY=pages]")));
   builder.setCompileFunctionCreator(
       [](JITTargetMachineBuilder machine)
@@ -2914,6 +2930,7 @@ static bool compile_program(const std::string &src_text, LibraryResolver &resolv
 }
 
 static int emit_run(int argc, char **argv) {
+  reserve_jit_memory_early();
   bool emit = false;
   bool no_prelude = false;
   bool manifest_chain = true;
@@ -3920,6 +3937,7 @@ static intptr_t session_stdin_port() {
 }
 
 static int emit_repl(int argc, char **argv) {
+  reserve_jit_memory_early();
   g_repl_startup = true;
   bool prelude = true;
   bool manifest_chain = true;

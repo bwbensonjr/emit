@@ -752,6 +752,9 @@
     (%write-char-port "rt_port_write_char") (%write-string-port "rt_port_write_string")
     (%write-string-from "rt_port_write_string_from")
     (%write-string-range "rt_port_write_string_range") (%no-prelude? "rt_no_prelude_p")
+    ;; change: retention-output-and-jit-fixes -- a binary output file port's bytes go
+    ;; to its runtime file sink (design D3, issue #290).
+    (%port-write-u8 "rt_port_write_u8") (%port-write-bytes "rt_port_write_bytes")
     (%command-line "rt_command_line") (%platform-features "rt_platform_features")
     (%get-environment-variable "rt_get_environment_variable")
     (%get-environment-variables "rt_get_environment_variables")
@@ -846,9 +849,12 @@
                        (emit! (string-append t " = load i64, ptr " (global-operand s)))
                        t)]
     [(global-set! ,s ,e) ; store into the slot; value = UNSPECIFIED
-      ;; Route the value through rt_root so it survives GC: the JIT'd global slot
+      ;; Route the value through rt_root_slot so it survives GC: the JIT'd global slot
       ;; lives in memory libgc does not scan, so a value reachable only through the
-      ;; slot would be collected (change: repl-embedded-incremental).
+      ;; slot would be collected (change: repl-embedded-incremental).  The slot's
+      ;; address names the global's own root entry, which the store overwrites, so a
+      ;; replaced value can be collected (change: retention-output-and-jit-fixes,
+      ;; design D1, issue #291; rt_root rooted every value stored, forever).
       ;; let* (not let): `op` (which emits and allocates temps) MUST evaluate before
       ;; the result temp, so temp numbering is identical under Chez (right-to-left
       ;; let) and the embedded compiler (left-to-right) -- the cross-path unit
@@ -860,11 +866,16 @@
       ;; unspecified value via rt_set_box.  Returning the stored value here made the two
       ;; disagree, and made a top-level `(define f (lambda ...))` echo `#<procedure>` at
       ;; the REPL as though the definition evaluated TO the procedure.  `t` is still bound:
-      ;; the rt_root call and the store are unchanged, so temp numbering (and the
+      ;; the rt_root_slot call and the store are unchanged, so temp numbering (and the
       ;; cross-path byte-identity guarantee above) is unaffected -- only the operand a
       ;; consumer sees changes, and in statement position there is no consumer at all.
       (let* ([op (ev e env cp tc?)] [t (fresh-temp)])
-        (emit! (string-append t " = call i64 @rt_root(i64 " op ")"))
+        (emit! (string-append t
+                              " = call i64 @rt_root_slot(ptr "
+                              (global-operand s)
+                              ", i64 "
+                              op
+                              ")"))
         (emit! (string-append "store i64 " t ", ptr " (global-operand s)))
         (encode-const-unspec))]
     [(if ,a ,b ,c) (ev-if a b c env cp tc?)]
@@ -1795,6 +1806,8 @@
     "declare i64 @rt_make_bytevector_1(i64)\n"
     "declare i64 @rt_port_write_string_from(i64, i64, i64)\n"
     "declare i64 @rt_port_write_string_range(i64, i64, i64, i64)\n"
+    "declare i64 @rt_port_write_u8(i64, i64)\n"
+    "declare i64 @rt_port_write_bytes(i64, i64, i64, i64)\n"
     "declare i64 @rt_string_copy_from(i64, i64)\n"
     "declare i64 @rt_eq_p(i64, i64)\n"
     "declare i64 @rt_eqv_p(i64, i64)\n"
@@ -1869,7 +1882,7 @@
     "declare i64 @rt_repl_input()\n"
     "declare i64 @rt_repl_state_ref()\n"
     "declare i64 @rt_repl_state_set(i64)\n"
-    "declare i64 @rt_root(i64)\n"
+    "declare i64 @rt_root_slot(ptr, i64)\n"
     "declare i64 @rt_display(i64)\n"
     "declare i64 @rt_write_val(i64)\n"
     "declare i64 @rt_write_simple_val(i64)\n"

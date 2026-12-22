@@ -8,7 +8,7 @@ The report of an uncaught error SHALL contain the error's whole message, up to a
 
 #### Scenario: A load error from a long path keeps its message
 
-- **WHEN** a program loads a file whose path is more than 200 characters long, and the file contains `(list 1 #<bar> 2)`, so the read error is uncaught
+- **WHEN** a program run by `emit run` loads a file whose path is more than 200 characters long, and the file contains `(list 1 #<bar> 2)`, so the read error is uncaught (`load` needs a host, so a built executable cannot run this program)
 - **THEN** the report contains the whole path, the line and column, and the reader's message, which names the unrecognized syntax
 
 #### Scenario: A long message is reported whole
@@ -24,4 +24,4 @@ The report of an uncaught error SHALL contain the error's whole message, up to a
 #### Scenario: The REPL reports the same whole message
 
 - **WHEN** the long-path `load` above is evaluated at the `emit repl` prompt
-- **THEN** the `!trap:` line carries the same message text as the built executable's report, and the session remains available
+- **THEN** the `!trap:` line carries the same message text as `emit run`'s report, and the session remains available

@@ -5,7 +5,8 @@
 // alignments, that live ranges never overlap, that every range honors its alignment and
 // is writable, that freed ranges are reused, that alignment padding does not grow the
 // free list, that slots keep their address order, and that a page held writable for an
-// in-flight segment gets its protection back.
+// in-flight segment gets its protection back.  Also that a reservation placed near an
+// address reports truthfully whether its code slot is within reach of it.
 // Narration on stderr; exit status 0 when every check passes.
 #define EMIT_JIT_MEMORY_ARENA_ONLY
 #include "../src/jit-memory.h"
@@ -40,6 +41,24 @@ static bool overlaps(const std::vector<Live> &live) {
 }
 
 int main() {
+  // A reservation placed near an address (change retention-output-and-jit-fixes, design
+  // D5), made first, before the larger reservations below take the space near this code.
+  // It is always made, and when it says its code slot is within reach, it is.  Whether
+  // the address space near this check's code has room is up to the kernel, so being out
+  // of reach is reported, not failed.
+  {
+    const size_t near_slot = (size_t)2 << 20, reach = (size_t)120 << 20;
+    uintptr_t near = (uintptr_t)(void *)&overlaps;
+    Reservation placed(4, near_slot, near, reach, 2);
+    check(placed.valid(), "a reservation near an address is made");
+    uintptr_t code = placed.base() + 2 * near_slot;
+    auto distance = [](uintptr_t a, uintptr_t b) { return a > b ? a - b : b - a; };
+    bool reached = distance(code, near) < reach && distance(code + near_slot, near) < reach;
+    check(placed.within_reach() == reached, "within_reach() says where the code slot is");
+    std::fprintf(stderr, "check placement -> code slot %+ld MiB from the check's code (%s)\n",
+                 ((long)code - (long)near) >> 20, reached ? "within reach" : "out of reach");
+  }
+
   const size_t slot_bytes = (size_t)64 << 20;
   Reservation reservation(4, slot_bytes);
   check(reservation.valid(), "reservation mapped");

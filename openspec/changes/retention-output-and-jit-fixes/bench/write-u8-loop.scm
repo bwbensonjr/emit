@@ -1,0 +1,12 @@
+;; #290 cost gate: N `write-u8` calls to a binary output file.
+;; Usage: write-u8-loop N PATH  (the gate uses 10,000,000)
+(import (scheme base) (scheme write) (scheme file) (scheme process-context))
+(define n (string->number (cadr (command-line))))
+(define path (car (cddr (command-line))))
+(define p (open-binary-output-file path))
+(let loop ((i 0))
+  (when (< i n)
+    (write-u8 (remainder i 256) p)
+    (loop (+ i 1))))
+(close-port p)
+(write n) (newline)

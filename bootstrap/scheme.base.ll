@@ -51,6 +51,8 @@ declare i64 @rt_make_vector_1(i64)
 declare i64 @rt_make_bytevector_1(i64)
 declare i64 @rt_port_write_string_from(i64, i64, i64)
 declare i64 @rt_port_write_string_range(i64, i64, i64, i64)
+declare i64 @rt_port_write_u8(i64, i64)
+declare i64 @rt_port_write_bytes(i64, i64, i64, i64)
 declare i64 @rt_string_copy_from(i64, i64)
 declare i64 @rt_eq_p(i64, i64)
 declare i64 @rt_eqv_p(i64, i64)
@@ -125,7 +127,7 @@ declare i64 @rt_repl_mode()
 declare i64 @rt_repl_input()
 declare i64 @rt_repl_state_ref()
 declare i64 @rt_repl_state_set(i64)
-declare i64 @rt_root(i64)
+declare i64 @rt_root_slot(ptr, i64)
 declare i64 @rt_display(i64)
 declare i64 @rt_write_val(i64)
 declare i64 @rt_write_simple_val(i64)
@@ -6260,7 +6262,7 @@ argok688:
   %t2594 = getelementptr i64, ptr %t2593, i64 2
   %t2595 = load i64, ptr %t2594
   %t2596 = call i64 @rt_cons(i64 %t2591, i64 %t2595)
-  %t2597 = call i64 @rt_root(i64 %t2596)
+  %t2597 = call i64 @rt_root_slot(ptr @"scheme.base:*handlers*", i64 %t2596)
   store i64 %t2597, ptr @"scheme.base:*handlers*"
   ret i64 17
 }
@@ -6277,7 +6279,7 @@ argok690:
   %t2600 = inttoptr i64 %t2599 to ptr
   %t2601 = getelementptr i64, ptr %t2600, i64 1
   %t2602 = load i64, ptr %t2601
-  %t2603 = call i64 @rt_root(i64 %t2602)
+  %t2603 = call i64 @rt_root_slot(ptr @"scheme.base:*handlers*", i64 %t2602)
   store i64 %t2603, ptr @"scheme.base:*handlers*"
   ret i64 17
 }
@@ -6331,7 +6333,7 @@ else696:
   %t2627 = load i64, ptr @"scheme.base:*handlers*"
   %t2628 = load i64, ptr @"scheme.base:*handlers*"
   %t2629 = call i64 @rt_cdr(i64 %t2628)
-  %t2630 = call i64 @rt_root(i64 %t2629)
+  %t2630 = call i64 @rt_root_slot(ptr @"scheme.base:*handlers*", i64 %t2629)
   store i64 %t2630, ptr @"scheme.base:*handlers*"
   call void @rt_check_callable(i64 %t2626)
   %t2631 = and i64 %t2626, -8
@@ -6344,7 +6346,7 @@ else696:
   %t2638 = icmp ne i64 %t2637, 1
   br i1 %t2638, label %then697, label %else698
 then697:
-  %t2639 = call i64 @rt_root(i64 %t2627)
+  %t2639 = call i64 @rt_root_slot(ptr @"scheme.base:*handlers*", i64 %t2627)
   store i64 %t2639, ptr @"scheme.base:*handlers*"
   %t2640 = call i64 @rt_raise(i64 %a0)
   ret i64 %t2640
@@ -6374,7 +6376,7 @@ argok700:
   %t2655 = getelementptr i64, ptr %t2654, i64 1
   %t2656 = load i64, ptr %t2655
   %t2657 = call i64 @rt_cdr(i64 %t2656)
-  %t2658 = call i64 @rt_root(i64 %t2657)
+  %t2658 = call i64 @rt_root_slot(ptr @"scheme.base:*handlers*", i64 %t2657)
   store i64 %t2658, ptr @"scheme.base:*handlers*"
   ret i64 17
 }
@@ -6416,7 +6418,7 @@ argok704:
   %t2675 = inttoptr i64 %t2674 to ptr
   %t2676 = getelementptr i64, ptr %t2675, i64 1
   %t2677 = load i64, ptr %t2676
-  %t2678 = call i64 @rt_root(i64 %t2677)
+  %t2678 = call i64 @rt_root_slot(ptr @"scheme.base:*handlers*", i64 %t2677)
   store i64 %t2678, ptr @"scheme.base:*handlers*"
   ret i64 17
 }
@@ -20623,7 +20625,7 @@ then2700:
 then2702:
   %t10839 = load i64, ptr @"emit.internal:%make-port"
   %t10840 = call fastcc i64 @"emit.internal:code:%make-port"(i64 %t10839, i64 6, i64 0, i64 1, i64 1, i64 0, i64 1, i64 1, i64 0, i64 0, ptr null)
-  %t10841 = call i64 @rt_root(i64 %t10840)
+  %t10841 = call i64 @rt_root_slot(ptr @"scheme.base:%stdout-port", i64 %t10840)
   store i64 %t10841, ptr @"scheme.base:%stdout-port"
   %t10842 = call i64 @rt_set_current_output(i64 0)
   br label %merge2704
@@ -20635,7 +20637,7 @@ merge2704:
   ret i64 %t10844
 else2701:
   %t10845 = call i64 @rt_car(i64 %t10833)
-  %t10846 = call i64 @rt_root(i64 %t10845)
+  %t10846 = call i64 @rt_root_slot(ptr @"scheme.base:%stdout-port", i64 %t10845)
   store i64 %t10846, ptr @"scheme.base:%stdout-port"
   %t10847 = call i64 @rt_record_ref(i64 %t10845, i64 0)
   %t10848 = call i64 @rt_set_current_output(i64 %t10847)
@@ -20660,7 +20662,7 @@ then2707:
 then2709:
   %t10855 = load i64, ptr @"emit.internal:%make-port"
   %t10856 = call fastcc i64 @"emit.internal:code:%make-port"(i64 %t10855, i64 6, i64 0, i64 1, i64 1, i64 0, i64 1, i64 1, i64 0, i64 0, ptr null)
-  %t10857 = call i64 @rt_root(i64 %t10856)
+  %t10857 = call i64 @rt_root_slot(ptr @"scheme.base:%stdout-port", i64 %t10856)
   store i64 %t10857, ptr @"scheme.base:%stdout-port"
   %t10858 = call i64 @rt_set_current_output(i64 0)
   br label %merge2711
@@ -20672,7 +20674,7 @@ merge2711:
   ret i64 %t10860
 else2708:
   %t10861 = call i64 @rt_car(i64 2)
-  %t10862 = call i64 @rt_root(i64 %t10861)
+  %t10862 = call i64 @rt_root_slot(ptr @"scheme.base:%stdout-port", i64 %t10861)
   store i64 %t10862, ptr @"scheme.base:%stdout-port"
   %t10863 = call i64 @rt_record_ref(i64 %t10861, i64 0)
   %t10864 = call i64 @rt_set_current_output(i64 %t10863)
@@ -20696,7 +20698,7 @@ then2714:
 then2716:
   %t10870 = load i64, ptr @"emit.internal:%make-port"
   %t10871 = call fastcc i64 @"emit.internal:code:%make-port"(i64 %t10870, i64 6, i64 0, i64 1, i64 1, i64 0, i64 1, i64 1, i64 0, i64 0, ptr null)
-  %t10872 = call i64 @rt_root(i64 %t10871)
+  %t10872 = call i64 @rt_root_slot(ptr @"scheme.base:%stdout-port", i64 %t10871)
   store i64 %t10872, ptr @"scheme.base:%stdout-port"
   %t10873 = call i64 @rt_set_current_output(i64 0)
   br label %merge2718
@@ -20707,7 +20709,7 @@ merge2718:
   %t10875 = load i64, ptr @"scheme.base:%stdout-port"
   ret i64 %t10875
 else2715:
-  %t10876 = call i64 @rt_root(i64 %a0)
+  %t10876 = call i64 @rt_root_slot(ptr @"scheme.base:%stdout-port", i64 %a0)
   store i64 %t10876, ptr @"scheme.base:%stdout-port"
   %t10877 = call i64 @rt_record_ref(i64 %a0, i64 0)
   %t10878 = call i64 @rt_set_current_output(i64 %t10877)
@@ -20756,7 +20758,7 @@ then2723:
 then2725:
   %t10898 = load i64, ptr @"emit.internal:%make-port"
   %t10899 = call fastcc i64 @"emit.internal:code:%make-port"(i64 %t10898, i64 6, i64 8, i64 1, i64 1, i64 0, i64 1, i64 1, i64 0, i64 0, ptr null)
-  %t10900 = call i64 @rt_root(i64 %t10899)
+  %t10900 = call i64 @rt_root_slot(ptr @"scheme.base:%stderr-port", i64 %t10899)
   store i64 %t10900, ptr @"scheme.base:%stderr-port"
   br label %merge2727
 else2726:
@@ -20767,7 +20769,7 @@ merge2727:
   ret i64 %t10902
 else2724:
   %t10903 = call i64 @rt_car(i64 %t10892)
-  %t10904 = call i64 @rt_root(i64 %t10903)
+  %t10904 = call i64 @rt_root_slot(ptr @"scheme.base:%stderr-port", i64 %t10903)
   store i64 %t10904, ptr @"scheme.base:%stderr-port"
   %t10905 = icmp ne i64 1, 1
   br i1 %t10905, label %then2728, label %else2729
@@ -20790,7 +20792,7 @@ then2730:
 then2732:
   %t10911 = load i64, ptr @"emit.internal:%make-port"
   %t10912 = call fastcc i64 @"emit.internal:code:%make-port"(i64 %t10911, i64 6, i64 8, i64 1, i64 1, i64 0, i64 1, i64 1, i64 0, i64 0, ptr null)
-  %t10913 = call i64 @rt_root(i64 %t10912)
+  %t10913 = call i64 @rt_root_slot(ptr @"scheme.base:%stderr-port", i64 %t10912)
   store i64 %t10913, ptr @"scheme.base:%stderr-port"
   br label %merge2734
 else2733:
@@ -20801,7 +20803,7 @@ merge2734:
   ret i64 %t10915
 else2731:
   %t10916 = call i64 @rt_car(i64 2)
-  %t10917 = call i64 @rt_root(i64 %t10916)
+  %t10917 = call i64 @rt_root_slot(ptr @"scheme.base:%stderr-port", i64 %t10916)
   store i64 %t10917, ptr @"scheme.base:%stderr-port"
   %t10918 = icmp ne i64 1, 1
   br i1 %t10918, label %then2735, label %else2736
@@ -20823,7 +20825,7 @@ then2737:
 then2739:
   %t10923 = load i64, ptr @"emit.internal:%make-port"
   %t10924 = call fastcc i64 @"emit.internal:code:%make-port"(i64 %t10923, i64 6, i64 8, i64 1, i64 1, i64 0, i64 1, i64 1, i64 0, i64 0, ptr null)
-  %t10925 = call i64 @rt_root(i64 %t10924)
+  %t10925 = call i64 @rt_root_slot(ptr @"scheme.base:%stderr-port", i64 %t10924)
   store i64 %t10925, ptr @"scheme.base:%stderr-port"
   br label %merge2741
 else2740:
@@ -20833,7 +20835,7 @@ merge2741:
   %t10927 = load i64, ptr @"scheme.base:%stderr-port"
   ret i64 %t10927
 else2738:
-  %t10928 = call i64 @rt_root(i64 %a0)
+  %t10928 = call i64 @rt_root_slot(ptr @"scheme.base:%stderr-port", i64 %a0)
   store i64 %t10928, ptr @"scheme.base:%stderr-port"
   %t10929 = icmp ne i64 1, 1
   br i1 %t10929, label %then2742, label %else2743
@@ -20891,7 +20893,7 @@ then2748:
   %t10957 = call fastcc i64%t10956(i64 %t10952, i64 1, i64 %t10951, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   %t10958 = call i64 @rt_cons(i64 %t10957, i64 1)
   %t10959 = call i64 @rt_record_set(i64 %t10951, i64 32, i64 %t10958)
-  %t10960 = call i64 @rt_root(i64 %t10951)
+  %t10960 = call i64 @rt_root_slot(ptr @"scheme.base:%stdin-port", i64 %t10951)
   store i64 %t10960, ptr @"scheme.base:%stdin-port"
   br label %merge2750
 else2749:
@@ -20902,7 +20904,7 @@ merge2750:
   ret i64 %t10962
 else2747:
   %t10963 = call i64 @rt_car(i64 %t10942)
-  %t10964 = call i64 @rt_root(i64 %t10963)
+  %t10964 = call i64 @rt_root_slot(ptr @"scheme.base:%stdin-port", i64 %t10963)
   store i64 %t10964, ptr @"scheme.base:%stdin-port"
   %t10965 = icmp ne i64 1, 1
   br i1 %t10965, label %then2751, label %else2752
@@ -20936,7 +20938,7 @@ then2755:
   %t10980 = call fastcc i64%t10979(i64 %t10975, i64 1, i64 %t10974, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   %t10981 = call i64 @rt_cons(i64 %t10980, i64 1)
   %t10982 = call i64 @rt_record_set(i64 %t10974, i64 32, i64 %t10981)
-  %t10983 = call i64 @rt_root(i64 %t10974)
+  %t10983 = call i64 @rt_root_slot(ptr @"scheme.base:%stdin-port", i64 %t10974)
   store i64 %t10983, ptr @"scheme.base:%stdin-port"
   br label %merge2757
 else2756:
@@ -20947,7 +20949,7 @@ merge2757:
   ret i64 %t10985
 else2754:
   %t10986 = call i64 @rt_car(i64 2)
-  %t10987 = call i64 @rt_root(i64 %t10986)
+  %t10987 = call i64 @rt_root_slot(ptr @"scheme.base:%stdin-port", i64 %t10986)
   store i64 %t10987, ptr @"scheme.base:%stdin-port"
   %t10988 = icmp ne i64 1, 1
   br i1 %t10988, label %then2758, label %else2759
@@ -20980,7 +20982,7 @@ then2762:
   %t11002 = call fastcc i64%t11001(i64 %t10997, i64 1, i64 %t10996, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0, ptr null)
   %t11003 = call i64 @rt_cons(i64 %t11002, i64 1)
   %t11004 = call i64 @rt_record_set(i64 %t10996, i64 32, i64 %t11003)
-  %t11005 = call i64 @rt_root(i64 %t10996)
+  %t11005 = call i64 @rt_root_slot(ptr @"scheme.base:%stdin-port", i64 %t10996)
   store i64 %t11005, ptr @"scheme.base:%stdin-port"
   br label %merge2764
 else2763:
@@ -20990,7 +20992,7 @@ merge2764:
   %t11007 = load i64, ptr @"scheme.base:%stdin-port"
   ret i64 %t11007
 else2761:
-  %t11008 = call i64 @rt_root(i64 %a0)
+  %t11008 = call i64 @rt_root_slot(ptr @"scheme.base:%stdin-port", i64 %a0)
   store i64 %t11008, ptr @"scheme.base:%stdin-port"
   %t11009 = icmp ne i64 1, 1
   br i1 %t11009, label %then2765, label %else2766
@@ -21096,7 +21098,7 @@ define i64 @"scheme.base:__init_1"() {
 entry:
   %t11 = ptrtoint ptr @"clo.scheme.base:code:list" to i64
   %t12 = or i64 %t11, 4
-  %t13 = call i64 @rt_root(i64 %t12)
+  %t13 = call i64 @rt_root_slot(ptr @"scheme.base:list", i64 %t12)
   store i64 %t13, ptr @"scheme.base:list"
   ret i64 17
 }
@@ -21105,7 +21107,7 @@ define i64 @"scheme.base:__init_2"() {
 entry:
   %t17 = ptrtoint ptr @"clo.scheme.base:code:caar" to i64
   %t18 = or i64 %t17, 4
-  %t19 = call i64 @rt_root(i64 %t18)
+  %t19 = call i64 @rt_root_slot(ptr @"scheme.base:caar", i64 %t18)
   store i64 %t19, ptr @"scheme.base:caar"
   ret i64 17
 }
@@ -21114,7 +21116,7 @@ define i64 @"scheme.base:__init_3"() {
 entry:
   %t23 = ptrtoint ptr @"clo.scheme.base:code:cadr" to i64
   %t24 = or i64 %t23, 4
-  %t25 = call i64 @rt_root(i64 %t24)
+  %t25 = call i64 @rt_root_slot(ptr @"scheme.base:cadr", i64 %t24)
   store i64 %t25, ptr @"scheme.base:cadr"
   ret i64 17
 }
@@ -21123,7 +21125,7 @@ define i64 @"scheme.base:__init_4"() {
 entry:
   %t29 = ptrtoint ptr @"clo.scheme.base:code:cdar" to i64
   %t30 = or i64 %t29, 4
-  %t31 = call i64 @rt_root(i64 %t30)
+  %t31 = call i64 @rt_root_slot(ptr @"scheme.base:cdar", i64 %t30)
   store i64 %t31, ptr @"scheme.base:cdar"
   ret i64 17
 }
@@ -21132,7 +21134,7 @@ define i64 @"scheme.base:__init_5"() {
 entry:
   %t35 = ptrtoint ptr @"clo.scheme.base:code:cddr" to i64
   %t36 = or i64 %t35, 4
-  %t37 = call i64 @rt_root(i64 %t36)
+  %t37 = call i64 @rt_root_slot(ptr @"scheme.base:cddr", i64 %t36)
   store i64 %t37, ptr @"scheme.base:cddr"
   ret i64 17
 }
@@ -21141,7 +21143,7 @@ define i64 @"scheme.base:__init_6"() {
 entry:
   %t55 = ptrtoint ptr @"clo.scheme.base:code:length" to i64
   %t56 = or i64 %t55, 4
-  %t57 = call i64 @rt_root(i64 %t56)
+  %t57 = call i64 @rt_root_slot(ptr @"scheme.base:length", i64 %t56)
   store i64 %t57, ptr @"scheme.base:length"
   ret i64 17
 }
@@ -21150,7 +21152,7 @@ define i64 @"scheme.base:__init_7"() {
 entry:
   %t69 = ptrtoint ptr @"clo.scheme.base:code:reverse" to i64
   %t70 = or i64 %t69, 4
-  %t71 = call i64 @rt_root(i64 %t70)
+  %t71 = call i64 @rt_root_slot(ptr @"scheme.base:reverse", i64 %t70)
   store i64 %t71, ptr @"scheme.base:reverse"
   ret i64 17
 }
@@ -21159,7 +21161,7 @@ define i64 @"scheme.base:__init_8"() {
 entry:
   %t101 = ptrtoint ptr @"clo.scheme.base:code:%append2" to i64
   %t102 = or i64 %t101, 4
-  %t103 = call i64 @rt_root(i64 %t102)
+  %t103 = call i64 @rt_root_slot(ptr @"scheme.base:%append2", i64 %t102)
   store i64 %t103, ptr @"scheme.base:%append2"
   ret i64 17
 }
@@ -21168,7 +21170,7 @@ define i64 @"scheme.base:__init_9"() {
 entry:
   %t152 = ptrtoint ptr @"clo.scheme.base:code:append" to i64
   %t153 = or i64 %t152, 4
-  %t154 = call i64 @rt_root(i64 %t153)
+  %t154 = call i64 @rt_root_slot(ptr @"scheme.base:append", i64 %t153)
   store i64 %t154, ptr @"scheme.base:append"
   ret i64 17
 }
@@ -21177,7 +21179,7 @@ define i64 @"scheme.base:__init_10"() {
 entry:
   %t172 = ptrtoint ptr @"clo.scheme.base:code:%map1" to i64
   %t173 = or i64 %t172, 4
-  %t174 = call i64 @rt_root(i64 %t173)
+  %t174 = call i64 @rt_root_slot(ptr @"scheme.base:%map1", i64 %t173)
   store i64 %t174, ptr @"scheme.base:%map1"
   ret i64 17
 }
@@ -21186,7 +21188,7 @@ define i64 @"scheme.base:__init_11"() {
 entry:
   %t188 = ptrtoint ptr @"clo.scheme.base:code:%any-null?" to i64
   %t189 = or i64 %t188, 4
-  %t190 = call i64 @rt_root(i64 %t189)
+  %t190 = call i64 @rt_root_slot(ptr @"scheme.base:%any-null?", i64 %t189)
   store i64 %t190, ptr @"scheme.base:%any-null?"
   ret i64 17
 }
@@ -21195,7 +21197,7 @@ define i64 @"scheme.base:__init_12"() {
 entry:
   %t253 = ptrtoint ptr @"clo.scheme.base:code:%mapn" to i64
   %t254 = or i64 %t253, 4
-  %t255 = call i64 @rt_root(i64 %t254)
+  %t255 = call i64 @rt_root_slot(ptr @"scheme.base:%mapn", i64 %t254)
   store i64 %t255, ptr @"scheme.base:%mapn"
   ret i64 17
 }
@@ -21204,7 +21206,7 @@ define i64 @"scheme.base:__init_13"() {
 entry:
   %t296 = ptrtoint ptr @"clo.scheme.base:code:map" to i64
   %t297 = or i64 %t296, 4
-  %t298 = call i64 @rt_root(i64 %t297)
+  %t298 = call i64 @rt_root_slot(ptr @"scheme.base:map", i64 %t297)
   store i64 %t298, ptr @"scheme.base:map"
   ret i64 17
 }
@@ -21213,7 +21215,7 @@ define i64 @"scheme.base:__init_14"() {
 entry:
   %t312 = ptrtoint ptr @"clo.scheme.base:code:memq" to i64
   %t313 = or i64 %t312, 4
-  %t314 = call i64 @rt_root(i64 %t313)
+  %t314 = call i64 @rt_root_slot(ptr @"scheme.base:memq", i64 %t313)
   store i64 %t314, ptr @"scheme.base:memq"
   ret i64 17
 }
@@ -21222,7 +21224,7 @@ define i64 @"scheme.base:__init_15"() {
 entry:
   %t328 = ptrtoint ptr @"clo.scheme.base:code:memv" to i64
   %t329 = or i64 %t328, 4
-  %t330 = call i64 @rt_root(i64 %t329)
+  %t330 = call i64 @rt_root_slot(ptr @"scheme.base:memv", i64 %t329)
   store i64 %t330, ptr @"scheme.base:memv"
   ret i64 17
 }
@@ -21231,7 +21233,7 @@ define i64 @"scheme.base:__init_16"() {
 entry:
   %t346 = ptrtoint ptr @"clo.scheme.base:code:assq" to i64
   %t347 = or i64 %t346, 4
-  %t348 = call i64 @rt_root(i64 %t347)
+  %t348 = call i64 @rt_root_slot(ptr @"scheme.base:assq", i64 %t347)
   store i64 %t348, ptr @"scheme.base:assq"
   ret i64 17
 }
@@ -21240,7 +21242,7 @@ define i64 @"scheme.base:__init_17"() {
 entry:
   %t420 = ptrtoint ptr @"clo.scheme.base:code:member" to i64
   %t421 = or i64 %t420, 4
-  %t422 = call i64 @rt_root(i64 %t421)
+  %t422 = call i64 @rt_root_slot(ptr @"scheme.base:member", i64 %t421)
   store i64 %t422, ptr @"scheme.base:member"
   ret i64 17
 }
@@ -21249,7 +21251,7 @@ define i64 @"scheme.base:__init_18"() {
 entry:
   %t440 = ptrtoint ptr @"clo.scheme.base:code:member-by" to i64
   %t441 = or i64 %t440, 4
-  %t442 = call i64 @rt_root(i64 %t441)
+  %t442 = call i64 @rt_root_slot(ptr @"scheme.base:member-by", i64 %t441)
   store i64 %t442, ptr @"scheme.base:member-by"
   ret i64 17
 }
@@ -21258,7 +21260,7 @@ define i64 @"scheme.base:__init_19"() {
 entry:
   %t520 = ptrtoint ptr @"clo.scheme.base:code:assoc" to i64
   %t521 = or i64 %t520, 4
-  %t522 = call i64 @rt_root(i64 %t521)
+  %t522 = call i64 @rt_root_slot(ptr @"scheme.base:assoc", i64 %t521)
   store i64 %t522, ptr @"scheme.base:assoc"
   ret i64 17
 }
@@ -21267,7 +21269,7 @@ define i64 @"scheme.base:__init_20"() {
 entry:
   %t542 = ptrtoint ptr @"clo.scheme.base:code:assoc-by" to i64
   %t543 = or i64 %t542, 4
-  %t544 = call i64 @rt_root(i64 %t543)
+  %t544 = call i64 @rt_root_slot(ptr @"scheme.base:assoc-by", i64 %t543)
   store i64 %t544, ptr @"scheme.base:assoc-by"
   ret i64 17
 }
@@ -21276,7 +21278,7 @@ define i64 @"scheme.base:__init_21"() {
 entry:
   %t562 = ptrtoint ptr @"clo.scheme.base:code:%for-each1" to i64
   %t563 = or i64 %t562, 4
-  %t564 = call i64 @rt_root(i64 %t563)
+  %t564 = call i64 @rt_root_slot(ptr @"scheme.base:%for-each1", i64 %t563)
   store i64 %t564, ptr @"scheme.base:%for-each1"
   ret i64 17
 }
@@ -21285,7 +21287,7 @@ define i64 @"scheme.base:__init_22"() {
 entry:
   %t627 = ptrtoint ptr @"clo.scheme.base:code:%for-eachn" to i64
   %t628 = or i64 %t627, 4
-  %t629 = call i64 @rt_root(i64 %t628)
+  %t629 = call i64 @rt_root_slot(ptr @"scheme.base:%for-eachn", i64 %t628)
   store i64 %t629, ptr @"scheme.base:%for-eachn"
   ret i64 17
 }
@@ -21294,7 +21296,7 @@ define i64 @"scheme.base:__init_23"() {
 entry:
   %t670 = ptrtoint ptr @"clo.scheme.base:code:for-each" to i64
   %t671 = or i64 %t670, 4
-  %t672 = call i64 @rt_root(i64 %t671)
+  %t672 = call i64 @rt_root_slot(ptr @"scheme.base:for-each", i64 %t671)
   store i64 %t672, ptr @"scheme.base:for-each"
   ret i64 17
 }
@@ -21303,7 +21305,7 @@ define i64 @"scheme.base:__init_24"() {
 entry:
   %t694 = ptrtoint ptr @"clo.scheme.base:code:list?" to i64
   %t695 = or i64 %t694, 4
-  %t696 = call i64 @rt_root(i64 %t695)
+  %t696 = call i64 @rt_root_slot(ptr @"scheme.base:list?", i64 %t695)
   store i64 %t696, ptr @"scheme.base:list?"
   ret i64 17
 }
@@ -21312,7 +21314,7 @@ define i64 @"scheme.base:__init_25"() {
 entry:
   %t705 = ptrtoint ptr @"clo.scheme.base:code:zero?" to i64
   %t706 = or i64 %t705, 4
-  %t707 = call i64 @rt_root(i64 %t706)
+  %t707 = call i64 @rt_root_slot(ptr @"scheme.base:zero?", i64 %t706)
   store i64 %t707, ptr @"scheme.base:zero?"
   ret i64 17
 }
@@ -21321,7 +21323,7 @@ define i64 @"scheme.base:__init_26"() {
 entry:
   %t731 = ptrtoint ptr @"clo.scheme.base:code:list-tail" to i64
   %t732 = or i64 %t731, 4
-  %t733 = call i64 @rt_root(i64 %t732)
+  %t733 = call i64 @rt_root_slot(ptr @"scheme.base:list-tail", i64 %t732)
   store i64 %t733, ptr @"scheme.base:list-tail"
   ret i64 17
 }
@@ -21330,7 +21332,7 @@ define i64 @"scheme.base:__init_27"() {
 entry:
   %t742 = ptrtoint ptr @"clo.scheme.base:code:list-ref" to i64
   %t743 = or i64 %t742, 4
-  %t744 = call i64 @rt_root(i64 %t743)
+  %t744 = call i64 @rt_root_slot(ptr @"scheme.base:list-ref", i64 %t743)
   store i64 %t744, ptr @"scheme.base:list-ref"
   ret i64 17
 }
@@ -21339,7 +21341,7 @@ define i64 @"scheme.base:__init_28"() {
 entry:
   %t753 = ptrtoint ptr @"clo.scheme.base:code:list-set!" to i64
   %t754 = or i64 %t753, 4
-  %t755 = call i64 @rt_root(i64 %t754)
+  %t755 = call i64 @rt_root_slot(ptr @"scheme.base:list-set!", i64 %t754)
   store i64 %t755, ptr @"scheme.base:list-set!"
   ret i64 17
 }
@@ -21348,7 +21350,7 @@ define i64 @"scheme.base:__init_29"() {
 entry:
   %t816 = ptrtoint ptr @"clo.scheme.base:code:make-list" to i64
   %t817 = or i64 %t816, 4
-  %t818 = call i64 @rt_root(i64 %t817)
+  %t818 = call i64 @rt_root_slot(ptr @"scheme.base:make-list", i64 %t817)
   store i64 %t818, ptr @"scheme.base:make-list"
   ret i64 17
 }
@@ -21357,7 +21359,7 @@ define i64 @"scheme.base:__init_30"() {
 entry:
   %t841 = ptrtoint ptr @"clo.scheme.base:code:%minmax-fold" to i64
   %t842 = or i64 %t841, 4
-  %t843 = call i64 @rt_root(i64 %t842)
+  %t843 = call i64 @rt_root_slot(ptr @"scheme.base:%minmax-fold", i64 %t842)
   store i64 %t843, ptr @"scheme.base:%minmax-fold"
   ret i64 17
 }
@@ -21366,7 +21368,7 @@ define i64 @"scheme.base:__init_31"() {
 entry:
   %t852 = ptrtoint ptr @"clo.scheme.base:code:%minmax" to i64
   %t853 = or i64 %t852, 4
-  %t854 = call i64 @rt_root(i64 %t853)
+  %t854 = call i64 @rt_root_slot(ptr @"scheme.base:%minmax", i64 %t853)
   store i64 %t854, ptr @"scheme.base:%minmax"
   ret i64 17
 }
@@ -21375,7 +21377,7 @@ define i64 @"scheme.base:__init_32"() {
 entry:
   %t890 = ptrtoint ptr @"clo.scheme.base:code:max" to i64
   %t891 = or i64 %t890, 4
-  %t892 = call i64 @rt_root(i64 %t891)
+  %t892 = call i64 @rt_root_slot(ptr @"scheme.base:max", i64 %t891)
   store i64 %t892, ptr @"scheme.base:max"
   ret i64 17
 }
@@ -21384,7 +21386,7 @@ define i64 @"scheme.base:__init_33"() {
 entry:
   %t928 = ptrtoint ptr @"clo.scheme.base:code:min" to i64
   %t929 = or i64 %t928, 4
-  %t930 = call i64 @rt_root(i64 %t929)
+  %t930 = call i64 @rt_root_slot(ptr @"scheme.base:min", i64 %t929)
   store i64 %t930, ptr @"scheme.base:min"
   ret i64 17
 }
@@ -21393,7 +21395,7 @@ define i64 @"scheme.base:__init_34"() {
 entry:
   %t933 = ptrtoint ptr @"clo.scheme.base:code:complex?" to i64
   %t934 = or i64 %t933, 4
-  %t935 = call i64 @rt_root(i64 %t934)
+  %t935 = call i64 @rt_root_slot(ptr @"scheme.base:complex?", i64 %t934)
   store i64 %t935, ptr @"scheme.base:complex?"
   ret i64 17
 }
@@ -21402,7 +21404,7 @@ define i64 @"scheme.base:__init_35"() {
 entry:
   %t940 = ptrtoint ptr @"clo.scheme.base:code:exact-integer?" to i64
   %t941 = or i64 %t940, 4
-  %t942 = call i64 @rt_root(i64 %t941)
+  %t942 = call i64 @rt_root_slot(ptr @"scheme.base:exact-integer?", i64 %t941)
   store i64 %t942, ptr @"scheme.base:exact-integer?"
   ret i64 17
 }
@@ -21411,7 +21413,7 @@ define i64 @"scheme.base:__init_36"() {
 entry:
   %t947 = ptrtoint ptr @"clo.scheme.base:code:rational?" to i64
   %t948 = or i64 %t947, 4
-  %t949 = call i64 @rt_root(i64 %t948)
+  %t949 = call i64 @rt_root_slot(ptr @"scheme.base:rational?", i64 %t948)
   store i64 %t949, ptr @"scheme.base:rational?"
   ret i64 17
 }
@@ -21420,7 +21422,7 @@ define i64 @"scheme.base:__init_37"() {
 entry:
   %t958 = ptrtoint ptr @"clo.scheme.base:code:positive?" to i64
   %t959 = or i64 %t958, 4
-  %t960 = call i64 @rt_root(i64 %t959)
+  %t960 = call i64 @rt_root_slot(ptr @"scheme.base:positive?", i64 %t959)
   store i64 %t960, ptr @"scheme.base:positive?"
   ret i64 17
 }
@@ -21429,7 +21431,7 @@ define i64 @"scheme.base:__init_38"() {
 entry:
   %t969 = ptrtoint ptr @"clo.scheme.base:code:negative?" to i64
   %t970 = or i64 %t969, 4
-  %t971 = call i64 @rt_root(i64 %t970)
+  %t971 = call i64 @rt_root_slot(ptr @"scheme.base:negative?", i64 %t970)
   store i64 %t971, ptr @"scheme.base:negative?"
   ret i64 17
 }
@@ -21438,7 +21440,7 @@ define i64 @"scheme.base:__init_39"() {
 entry:
   %t981 = ptrtoint ptr @"clo.scheme.base:code:even?" to i64
   %t982 = or i64 %t981, 4
-  %t983 = call i64 @rt_root(i64 %t982)
+  %t983 = call i64 @rt_root_slot(ptr @"scheme.base:even?", i64 %t982)
   store i64 %t983, ptr @"scheme.base:even?"
   ret i64 17
 }
@@ -21447,7 +21449,7 @@ define i64 @"scheme.base:__init_40"() {
 entry:
   %t994 = ptrtoint ptr @"clo.scheme.base:code:odd?" to i64
   %t995 = or i64 %t994, 4
-  %t996 = call i64 @rt_root(i64 %t995)
+  %t996 = call i64 @rt_root_slot(ptr @"scheme.base:odd?", i64 %t995)
   store i64 %t996, ptr @"scheme.base:odd?"
   ret i64 17
 }
@@ -21456,7 +21458,7 @@ define i64 @"scheme.base:__init_41"() {
 entry:
   %t1014 = ptrtoint ptr @"clo.scheme.base:code:abs" to i64
   %t1015 = or i64 %t1014, 4
-  %t1016 = call i64 @rt_root(i64 %t1015)
+  %t1016 = call i64 @rt_root_slot(ptr @"scheme.base:abs", i64 %t1015)
   store i64 %t1016, ptr @"scheme.base:abs"
   ret i64 17
 }
@@ -21465,7 +21467,7 @@ define i64 @"scheme.base:__init_42"() {
 entry:
   %t1027 = ptrtoint ptr @"clo.scheme.base:code:square" to i64
   %t1028 = or i64 %t1027, 4
-  %t1029 = call i64 @rt_root(i64 %t1028)
+  %t1029 = call i64 @rt_root_slot(ptr @"scheme.base:square", i64 %t1028)
   store i64 %t1029, ptr @"scheme.base:square"
   ret i64 17
 }
@@ -21474,7 +21476,7 @@ define i64 @"scheme.base:__init_43"() {
 entry:
   %t1046 = ptrtoint ptr @"clo.scheme.base:code:%gcd2" to i64
   %t1047 = or i64 %t1046, 4
-  %t1048 = call i64 @rt_root(i64 %t1047)
+  %t1048 = call i64 @rt_root_slot(ptr @"scheme.base:%gcd2", i64 %t1047)
   store i64 %t1048, ptr @"scheme.base:%gcd2"
   ret i64 17
 }
@@ -21483,7 +21485,7 @@ define i64 @"scheme.base:__init_44"() {
 entry:
   %t1078 = ptrtoint ptr @"clo.scheme.base:code:%gcd-fold" to i64
   %t1079 = or i64 %t1078, 4
-  %t1080 = call i64 @rt_root(i64 %t1079)
+  %t1080 = call i64 @rt_root_slot(ptr @"scheme.base:%gcd-fold", i64 %t1079)
   store i64 %t1080, ptr @"scheme.base:%gcd-fold"
   ret i64 17
 }
@@ -21492,7 +21494,7 @@ define i64 @"scheme.base:__init_45"() {
 entry:
   %t1122 = ptrtoint ptr @"clo.scheme.base:code:%lcm-fold" to i64
   %t1123 = or i64 %t1122, 4
-  %t1124 = call i64 @rt_root(i64 %t1123)
+  %t1124 = call i64 @rt_root_slot(ptr @"scheme.base:%lcm-fold", i64 %t1123)
   store i64 %t1124, ptr @"scheme.base:%lcm-fold"
   ret i64 17
 }
@@ -21501,7 +21503,7 @@ define i64 @"scheme.base:__init_46"() {
 entry:
   %t1147 = ptrtoint ptr @"clo.scheme.base:code:gcd" to i64
   %t1148 = or i64 %t1147, 4
-  %t1149 = call i64 @rt_root(i64 %t1148)
+  %t1149 = call i64 @rt_root_slot(ptr @"scheme.base:gcd", i64 %t1148)
   store i64 %t1149, ptr @"scheme.base:gcd"
   ret i64 17
 }
@@ -21510,7 +21512,7 @@ define i64 @"scheme.base:__init_47"() {
 entry:
   %t1172 = ptrtoint ptr @"clo.scheme.base:code:lcm" to i64
   %t1173 = or i64 %t1172, 4
-  %t1174 = call i64 @rt_root(i64 %t1173)
+  %t1174 = call i64 @rt_root_slot(ptr @"scheme.base:lcm", i64 %t1173)
   store i64 %t1174, ptr @"scheme.base:lcm"
   ret i64 17
 }
@@ -21519,7 +21521,7 @@ define i64 @"scheme.base:__init_48"() {
 entry:
   %t1225 = ptrtoint ptr @"clo.scheme.base:code:%expt-exact" to i64
   %t1226 = or i64 %t1225, 4
-  %t1227 = call i64 @rt_root(i64 %t1226)
+  %t1227 = call i64 @rt_root_slot(ptr @"scheme.base:%expt-exact", i64 %t1226)
   store i64 %t1227, ptr @"scheme.base:%expt-exact"
   ret i64 17
 }
@@ -21528,7 +21530,7 @@ define i64 @"scheme.base:__init_49"() {
 entry:
   %t1257 = ptrtoint ptr @"clo.scheme.base:code:expt" to i64
   %t1258 = or i64 %t1257, 4
-  %t1259 = call i64 @rt_root(i64 %t1258)
+  %t1259 = call i64 @rt_root_slot(ptr @"scheme.base:expt", i64 %t1258)
   store i64 %t1259, ptr @"scheme.base:expt"
   ret i64 17
 }
@@ -21537,7 +21539,7 @@ define i64 @"scheme.base:__init_50"() {
 entry:
   %t1285 = ptrtoint ptr @"clo.scheme.base:code:%isqrt-loop" to i64
   %t1286 = or i64 %t1285, 4
-  %t1287 = call i64 @rt_root(i64 %t1286)
+  %t1287 = call i64 @rt_root_slot(ptr @"scheme.base:%isqrt-loop", i64 %t1286)
   store i64 %t1287, ptr @"scheme.base:%isqrt-loop"
   ret i64 17
 }
@@ -21546,7 +21548,7 @@ define i64 @"scheme.base:__init_51"() {
 entry:
   %t1303 = ptrtoint ptr @"clo.scheme.base:code:%isqrt" to i64
   %t1304 = or i64 %t1303, 4
-  %t1305 = call i64 @rt_root(i64 %t1304)
+  %t1305 = call i64 @rt_root_slot(ptr @"scheme.base:%isqrt", i64 %t1304)
   store i64 %t1305, ptr @"scheme.base:%isqrt"
   ret i64 17
 }
@@ -21555,7 +21557,7 @@ define i64 @"scheme.base:__init_52"() {
 entry:
   %t1369 = ptrtoint ptr @"clo.scheme.base:code:exact-integer-sqrt" to i64
   %t1370 = or i64 %t1369, 4
-  %t1371 = call i64 @rt_root(i64 %t1370)
+  %t1371 = call i64 @rt_root_slot(ptr @"scheme.base:exact-integer-sqrt", i64 %t1370)
   store i64 %t1371, ptr @"scheme.base:exact-integer-sqrt"
   ret i64 17
 }
@@ -21564,7 +21566,7 @@ define i64 @"scheme.base:__init_53"() {
 entry:
   %t1376 = ptrtoint ptr @"clo.scheme.base:code:floor" to i64
   %t1377 = or i64 %t1376, 4
-  %t1378 = call i64 @rt_root(i64 %t1377)
+  %t1378 = call i64 @rt_root_slot(ptr @"scheme.base:floor", i64 %t1377)
   store i64 %t1378, ptr @"scheme.base:floor"
   ret i64 17
 }
@@ -21573,7 +21575,7 @@ define i64 @"scheme.base:__init_54"() {
 entry:
   %t1383 = ptrtoint ptr @"clo.scheme.base:code:ceiling" to i64
   %t1384 = or i64 %t1383, 4
-  %t1385 = call i64 @rt_root(i64 %t1384)
+  %t1385 = call i64 @rt_root_slot(ptr @"scheme.base:ceiling", i64 %t1384)
   store i64 %t1385, ptr @"scheme.base:ceiling"
   ret i64 17
 }
@@ -21582,7 +21584,7 @@ define i64 @"scheme.base:__init_55"() {
 entry:
   %t1390 = ptrtoint ptr @"clo.scheme.base:code:truncate" to i64
   %t1391 = or i64 %t1390, 4
-  %t1392 = call i64 @rt_root(i64 %t1391)
+  %t1392 = call i64 @rt_root_slot(ptr @"scheme.base:truncate", i64 %t1391)
   store i64 %t1392, ptr @"scheme.base:truncate"
   ret i64 17
 }
@@ -21591,7 +21593,7 @@ define i64 @"scheme.base:__init_56"() {
 entry:
   %t1397 = ptrtoint ptr @"clo.scheme.base:code:round" to i64
   %t1398 = or i64 %t1397, 4
-  %t1399 = call i64 @rt_root(i64 %t1398)
+  %t1399 = call i64 @rt_root_slot(ptr @"scheme.base:round", i64 %t1398)
   store i64 %t1399, ptr @"scheme.base:round"
   ret i64 17
 }
@@ -21600,7 +21602,7 @@ define i64 @"scheme.base:__init_57"() {
 entry:
   %t1402 = ptrtoint ptr @"clo.scheme.base:code:truncate-quotient" to i64
   %t1403 = or i64 %t1402, 4
-  %t1404 = call i64 @rt_root(i64 %t1403)
+  %t1404 = call i64 @rt_root_slot(ptr @"scheme.base:truncate-quotient", i64 %t1403)
   store i64 %t1404, ptr @"scheme.base:truncate-quotient"
   ret i64 17
 }
@@ -21609,7 +21611,7 @@ define i64 @"scheme.base:__init_58"() {
 entry:
   %t1407 = ptrtoint ptr @"clo.scheme.base:code:truncate-remainder" to i64
   %t1408 = or i64 %t1407, 4
-  %t1409 = call i64 @rt_root(i64 %t1408)
+  %t1409 = call i64 @rt_root_slot(ptr @"scheme.base:truncate-remainder", i64 %t1408)
   store i64 %t1409, ptr @"scheme.base:truncate-remainder"
   ret i64 17
 }
@@ -21618,7 +21620,7 @@ define i64 @"scheme.base:__init_59"() {
 entry:
   %t1412 = ptrtoint ptr @"clo.scheme.base:code:floor-remainder" to i64
   %t1413 = or i64 %t1412, 4
-  %t1414 = call i64 @rt_root(i64 %t1413)
+  %t1414 = call i64 @rt_root_slot(ptr @"scheme.base:floor-remainder", i64 %t1413)
   store i64 %t1414, ptr @"scheme.base:floor-remainder"
   ret i64 17
 }
@@ -21627,7 +21629,7 @@ define i64 @"scheme.base:__init_60"() {
 entry:
   %t1426 = ptrtoint ptr @"clo.scheme.base:code:floor-quotient" to i64
   %t1427 = or i64 %t1426, 4
-  %t1428 = call i64 @rt_root(i64 %t1427)
+  %t1428 = call i64 @rt_root_slot(ptr @"scheme.base:floor-quotient", i64 %t1427)
   store i64 %t1428, ptr @"scheme.base:floor-quotient"
   ret i64 17
 }
@@ -21636,7 +21638,7 @@ define i64 @"scheme.base:__init_61"() {
 entry:
   %t1438 = ptrtoint ptr @"clo.scheme.base:code:truncate/" to i64
   %t1439 = or i64 %t1438, 4
-  %t1440 = call i64 @rt_root(i64 %t1439)
+  %t1440 = call i64 @rt_root_slot(ptr @"scheme.base:truncate/", i64 %t1439)
   store i64 %t1440, ptr @"scheme.base:truncate/"
   ret i64 17
 }
@@ -21645,7 +21647,7 @@ define i64 @"scheme.base:__init_62"() {
 entry:
   %t1455 = ptrtoint ptr @"clo.scheme.base:code:floor/" to i64
   %t1456 = or i64 %t1455, 4
-  %t1457 = call i64 @rt_root(i64 %t1456)
+  %t1457 = call i64 @rt_root_slot(ptr @"scheme.base:floor/", i64 %t1456)
   store i64 %t1457, ptr @"scheme.base:floor/"
   ret i64 17
 }
@@ -21654,7 +21656,7 @@ define i64 @"scheme.base:__init_63"() {
 entry:
   %t1469 = ptrtoint ptr @"clo.scheme.base:code:numerator" to i64
   %t1470 = or i64 %t1469, 4
-  %t1471 = call i64 @rt_root(i64 %t1470)
+  %t1471 = call i64 @rt_root_slot(ptr @"scheme.base:numerator", i64 %t1470)
   store i64 %t1471, ptr @"scheme.base:numerator"
   ret i64 17
 }
@@ -21663,7 +21665,7 @@ define i64 @"scheme.base:__init_64"() {
 entry:
   %t1487 = ptrtoint ptr @"clo.scheme.base:code:denominator" to i64
   %t1488 = or i64 %t1487, 4
-  %t1489 = call i64 @rt_root(i64 %t1488)
+  %t1489 = call i64 @rt_root_slot(ptr @"scheme.base:denominator", i64 %t1488)
   store i64 %t1489, ptr @"scheme.base:denominator"
   ret i64 17
 }
@@ -21672,7 +21674,7 @@ define i64 @"scheme.base:__init_65"() {
 entry:
   %t1492 = ptrtoint ptr @"clo.scheme.base:code:inexact" to i64
   %t1493 = or i64 %t1492, 4
-  %t1494 = call i64 @rt_root(i64 %t1493)
+  %t1494 = call i64 @rt_root_slot(ptr @"scheme.base:inexact", i64 %t1493)
   store i64 %t1494, ptr @"scheme.base:inexact"
   ret i64 17
 }
@@ -21681,7 +21683,7 @@ define i64 @"scheme.base:__init_66"() {
 entry:
   %t1497 = ptrtoint ptr @"clo.scheme.base:code:exact" to i64
   %t1498 = or i64 %t1497, 4
-  %t1499 = call i64 @rt_root(i64 %t1498)
+  %t1499 = call i64 @rt_root_slot(ptr @"scheme.base:exact", i64 %t1498)
   store i64 %t1499, ptr @"scheme.base:exact"
   ret i64 17
 }
@@ -21690,7 +21692,7 @@ define i64 @"scheme.base:__init_67"() {
 entry:
   %t1512 = ptrtoint ptr @"clo.scheme.base:code:string" to i64
   %t1513 = or i64 %t1512, 4
-  %t1514 = call i64 @rt_root(i64 %t1513)
+  %t1514 = call i64 @rt_root_slot(ptr @"scheme.base:string", i64 %t1513)
   store i64 %t1514, ptr @"scheme.base:string"
   ret i64 17
 }
@@ -21699,7 +21701,7 @@ define i64 @"scheme.base:__init_68"() {
 entry:
   %t1529 = ptrtoint ptr @"clo.scheme.base:code:%str-concat" to i64
   %t1530 = or i64 %t1529, 4
-  %t1531 = call i64 @rt_root(i64 %t1530)
+  %t1531 = call i64 @rt_root_slot(ptr @"scheme.base:%str-concat", i64 %t1530)
   store i64 %t1531, ptr @"scheme.base:%str-concat"
   ret i64 17
 }
@@ -21708,7 +21710,7 @@ define i64 @"scheme.base:__init_69"() {
 entry:
   %t1551 = ptrtoint ptr @"clo.scheme.base:code:chr-cmp" to i64
   %t1552 = or i64 %t1551, 4
-  %t1553 = call i64 @rt_root(i64 %t1552)
+  %t1553 = call i64 @rt_root_slot(ptr @"scheme.base:chr-cmp", i64 %t1552)
   store i64 %t1553, ptr @"scheme.base:chr-cmp"
   ret i64 17
 }
@@ -21717,7 +21719,7 @@ define i64 @"scheme.base:__init_70"() {
 entry:
   %t1588 = ptrtoint ptr @"clo.scheme.base:code:char=?" to i64
   %t1589 = or i64 %t1588, 4
-  %t1590 = call i64 @rt_root(i64 %t1589)
+  %t1590 = call i64 @rt_root_slot(ptr @"scheme.base:char=?", i64 %t1589)
   store i64 %t1590, ptr @"scheme.base:char=?"
   ret i64 17
 }
@@ -21726,7 +21728,7 @@ define i64 @"scheme.base:__init_71"() {
 entry:
   %t1625 = ptrtoint ptr @"clo.scheme.base:code:char<?" to i64
   %t1626 = or i64 %t1625, 4
-  %t1627 = call i64 @rt_root(i64 %t1626)
+  %t1627 = call i64 @rt_root_slot(ptr @"scheme.base:char<?", i64 %t1626)
   store i64 %t1627, ptr @"scheme.base:char<?"
   ret i64 17
 }
@@ -21735,7 +21737,7 @@ define i64 @"scheme.base:__init_72"() {
 entry:
   %t1662 = ptrtoint ptr @"clo.scheme.base:code:char>?" to i64
   %t1663 = or i64 %t1662, 4
-  %t1664 = call i64 @rt_root(i64 %t1663)
+  %t1664 = call i64 @rt_root_slot(ptr @"scheme.base:char>?", i64 %t1663)
   store i64 %t1664, ptr @"scheme.base:char>?"
   ret i64 17
 }
@@ -21744,7 +21746,7 @@ define i64 @"scheme.base:__init_73"() {
 entry:
   %t1707 = ptrtoint ptr @"clo.scheme.base:code:char<=?" to i64
   %t1708 = or i64 %t1707, 4
-  %t1709 = call i64 @rt_root(i64 %t1708)
+  %t1709 = call i64 @rt_root_slot(ptr @"scheme.base:char<=?", i64 %t1708)
   store i64 %t1709, ptr @"scheme.base:char<=?"
   ret i64 17
 }
@@ -21753,7 +21755,7 @@ define i64 @"scheme.base:__init_74"() {
 entry:
   %t1752 = ptrtoint ptr @"clo.scheme.base:code:char>=?" to i64
   %t1753 = or i64 %t1752, 4
-  %t1754 = call i64 @rt_root(i64 %t1753)
+  %t1754 = call i64 @rt_root_slot(ptr @"scheme.base:char>=?", i64 %t1753)
   store i64 %t1754, ptr @"scheme.base:char>=?"
   ret i64 17
 }
@@ -21762,7 +21764,7 @@ define i64 @"scheme.base:__init_75"() {
 entry:
   %t1869 = ptrtoint ptr @"clo.scheme.base:code:string->list" to i64
   %t1870 = or i64 %t1869, 4
-  %t1871 = call i64 @rt_root(i64 %t1870)
+  %t1871 = call i64 @rt_root_slot(ptr @"scheme.base:string->list", i64 %t1870)
   store i64 %t1871, ptr @"scheme.base:string->list"
   ret i64 17
 }
@@ -21771,7 +21773,7 @@ define i64 @"scheme.base:__init_76"() {
 entry:
   %t1879 = ptrtoint ptr @"clo.scheme.base:code:ns-digits" to i64
   %t1880 = or i64 %t1879, 4
-  %t1881 = call i64 @rt_root(i64 %t1880)
+  %t1881 = call i64 @rt_root_slot(ptr @"scheme.base:ns-digits", i64 %t1880)
   store i64 %t1881, ptr @"scheme.base:ns-digits"
   ret i64 17
 }
@@ -21780,7 +21782,7 @@ define i64 @"scheme.base:__init_77"() {
 entry:
   %t1909 = ptrtoint ptr @"clo.scheme.base:code:%ns-digit-char" to i64
   %t1910 = or i64 %t1909, 4
-  %t1911 = call i64 @rt_root(i64 %t1910)
+  %t1911 = call i64 @rt_root_slot(ptr @"scheme.base:%ns-digit-char", i64 %t1910)
   store i64 %t1911, ptr @"scheme.base:%ns-digit-char"
   ret i64 17
 }
@@ -21789,7 +21791,7 @@ define i64 @"scheme.base:__init_78"() {
 entry:
   %t1945 = ptrtoint ptr @"clo.scheme.base:code:ns-digits-radix" to i64
   %t1946 = or i64 %t1945, 4
-  %t1947 = call i64 @rt_root(i64 %t1946)
+  %t1947 = call i64 @rt_root_slot(ptr @"scheme.base:ns-digits-radix", i64 %t1946)
   store i64 %t1947, ptr @"scheme.base:ns-digits-radix"
   ret i64 17
 }
@@ -21798,7 +21800,7 @@ define i64 @"scheme.base:__init_79"() {
 entry:
   %t1980 = ptrtoint ptr @"clo.scheme.base:code:%radix-ok?" to i64
   %t1981 = or i64 %t1980, 4
-  %t1982 = call i64 @rt_root(i64 %t1981)
+  %t1982 = call i64 @rt_root_slot(ptr @"scheme.base:%radix-ok?", i64 %t1981)
   store i64 %t1982, ptr @"scheme.base:%radix-ok?"
   ret i64 17
 }
@@ -21807,7 +21809,7 @@ define i64 @"scheme.base:__init_80"() {
 entry:
   %t2231 = ptrtoint ptr @"clo.scheme.base:code:number->string" to i64
   %t2232 = or i64 %t2231, 4
-  %t2233 = call i64 @rt_root(i64 %t2232)
+  %t2233 = call i64 @rt_root_slot(ptr @"scheme.base:number->string", i64 %t2232)
   store i64 %t2233, ptr @"scheme.base:number->string"
   ret i64 17
 }
@@ -21816,7 +21818,7 @@ define i64 @"scheme.base:__init_81"() {
 entry:
   %t2311 = ptrtoint ptr @"clo.scheme.base:code:string->number" to i64
   %t2312 = or i64 %t2311, 4
-  %t2313 = call i64 @rt_root(i64 %t2312)
+  %t2313 = call i64 @rt_root_slot(ptr @"scheme.base:string->number", i64 %t2312)
   store i64 %t2313, ptr @"scheme.base:string->number"
   ret i64 17
 }
@@ -21825,7 +21827,7 @@ define i64 @"scheme.base:__init_82"() {
 entry:
   %t2338 = ptrtoint ptr @"clo.scheme.base:code:%raise-kinded" to i64
   %t2339 = or i64 %t2338, 4
-  %t2340 = call i64 @rt_root(i64 %t2339)
+  %t2340 = call i64 @rt_root_slot(ptr @"scheme.base:%raise-kinded", i64 %t2339)
   store i64 %t2340, ptr @"scheme.base:%raise-kinded"
   ret i64 17
 }
@@ -21834,7 +21836,7 @@ define i64 @"scheme.base:__init_83"() {
 entry:
   %t2371 = ptrtoint ptr @"clo.scheme.base:code:error" to i64
   %t2372 = or i64 %t2371, 4
-  %t2373 = call i64 @rt_root(i64 %t2372)
+  %t2373 = call i64 @rt_root_slot(ptr @"scheme.base:error", i64 %t2372)
   store i64 %t2373, ptr @"scheme.base:error"
   ret i64 17
 }
@@ -21843,7 +21845,7 @@ define i64 @"scheme.base:__init_84"() {
 entry:
   %t2404 = ptrtoint ptr @"clo.scheme.base:code:%read-error" to i64
   %t2405 = or i64 %t2404, 4
-  %t2406 = call i64 @rt_root(i64 %t2405)
+  %t2406 = call i64 @rt_root_slot(ptr @"scheme.base:%read-error", i64 %t2405)
   store i64 %t2406, ptr @"scheme.base:%read-error"
   ret i64 17
 }
@@ -21853,7 +21855,7 @@ entry:
   %t2415 = ptrtoint ptr @"clo.scheme.base:code_656" to i64
   %t2416 = or i64 %t2415, 4
   %t2417 = call i64 @rt_set_trap_raiser(ptr @__apply0, i64 %t2416)
-  %t2418 = call i64 @rt_root(i64 2)
+  %t2418 = call i64 @rt_root_slot(ptr @"scheme.base:*handlers*", i64 2)
   store i64 %t2418, ptr @"scheme.base:*handlers*"
   ret i64 17
 }
@@ -21862,7 +21864,7 @@ define i64 @"scheme.base:__init_86"() {
 entry:
   %t2574 = ptrtoint ptr @"clo.scheme.base:code:call-with-current-continuation" to i64
   %t2575 = or i64 %t2574, 4
-  %t2576 = call i64 @rt_root(i64 %t2575)
+  %t2576 = call i64 @rt_root_slot(ptr @"scheme.base:call-with-current-continuation", i64 %t2575)
   store i64 %t2576, ptr @"scheme.base:call-with-current-continuation"
   ret i64 17
 }
@@ -21871,7 +21873,7 @@ define i64 @"scheme.base:__init_87"() {
 entry:
   %t2584 = ptrtoint ptr @"clo.scheme.base:code:call/cc" to i64
   %t2585 = or i64 %t2584, 4
-  %t2586 = call i64 @rt_root(i64 %t2585)
+  %t2586 = call i64 @rt_root_slot(ptr @"scheme.base:call/cc", i64 %t2585)
   store i64 %t2586, ptr @"scheme.base:call/cc"
   ret i64 17
 }
@@ -21880,7 +21882,7 @@ define i64 @"scheme.base:__init_88"() {
 entry:
   %t2617 = ptrtoint ptr @"clo.scheme.base:code:with-exception-handler" to i64
   %t2618 = or i64 %t2617, 4
-  %t2619 = call i64 @rt_root(i64 %t2618)
+  %t2619 = call i64 @rt_root_slot(ptr @"scheme.base:with-exception-handler", i64 %t2618)
   store i64 %t2619, ptr @"scheme.base:with-exception-handler"
   ret i64 17
 }
@@ -21889,7 +21891,7 @@ define i64 @"scheme.base:__init_89"() {
 entry:
   %t2649 = ptrtoint ptr @"clo.scheme.base:code:raise" to i64
   %t2650 = or i64 %t2649, 4
-  %t2651 = call i64 @rt_root(i64 %t2650)
+  %t2651 = call i64 @rt_root_slot(ptr @"scheme.base:raise", i64 %t2650)
   store i64 %t2651, ptr @"scheme.base:raise"
   ret i64 17
 }
@@ -21898,7 +21900,7 @@ define i64 @"scheme.base:__init_90"() {
 entry:
   %t2702 = ptrtoint ptr @"clo.scheme.base:code:raise-continuable" to i64
   %t2703 = or i64 %t2702, 4
-  %t2704 = call i64 @rt_root(i64 %t2703)
+  %t2704 = call i64 @rt_root_slot(ptr @"scheme.base:raise-continuable", i64 %t2703)
   store i64 %t2704, ptr @"scheme.base:raise-continuable"
   ret i64 17
 }
@@ -21907,7 +21909,7 @@ define i64 @"scheme.base:__init_91"() {
 entry:
   %t2804 = ptrtoint ptr @"clo.scheme.base:code:features" to i64
   %t2805 = or i64 %t2804, 4
-  %t2806 = call i64 @rt_root(i64 %t2805)
+  %t2806 = call i64 @rt_root_slot(ptr @"scheme.base:features", i64 %t2805)
   store i64 %t2806, ptr @"scheme.base:features"
   ret i64 17
 }
@@ -21916,7 +21918,7 @@ define i64 @"scheme.base:__init_92"() {
 entry:
   %t2809 = ptrtoint ptr @"clo.scheme.base:code:error-object?" to i64
   %t2810 = or i64 %t2809, 4
-  %t2811 = call i64 @rt_root(i64 %t2810)
+  %t2811 = call i64 @rt_root_slot(ptr @"scheme.base:error-object?", i64 %t2810)
   store i64 %t2811, ptr @"scheme.base:error-object?"
   ret i64 17
 }
@@ -21925,7 +21927,7 @@ define i64 @"scheme.base:__init_93"() {
 entry:
   %t2814 = ptrtoint ptr @"clo.scheme.base:code:error-object-message" to i64
   %t2815 = or i64 %t2814, 4
-  %t2816 = call i64 @rt_root(i64 %t2815)
+  %t2816 = call i64 @rt_root_slot(ptr @"scheme.base:error-object-message", i64 %t2815)
   store i64 %t2816, ptr @"scheme.base:error-object-message"
   ret i64 17
 }
@@ -21934,7 +21936,7 @@ define i64 @"scheme.base:__init_94"() {
 entry:
   %t2819 = ptrtoint ptr @"clo.scheme.base:code:error-object-irritants" to i64
   %t2820 = or i64 %t2819, 4
-  %t2821 = call i64 @rt_root(i64 %t2820)
+  %t2821 = call i64 @rt_root_slot(ptr @"scheme.base:error-object-irritants", i64 %t2820)
   store i64 %t2821, ptr @"scheme.base:error-object-irritants"
   ret i64 17
 }
@@ -21943,7 +21945,7 @@ define i64 @"scheme.base:__init_95"() {
 entry:
   %t2831 = ptrtoint ptr @"clo.scheme.base:code:read-error?" to i64
   %t2832 = or i64 %t2831, 4
-  %t2833 = call i64 @rt_root(i64 %t2832)
+  %t2833 = call i64 @rt_root_slot(ptr @"scheme.base:read-error?", i64 %t2832)
   store i64 %t2833, ptr @"scheme.base:read-error?"
   ret i64 17
 }
@@ -21952,7 +21954,7 @@ define i64 @"scheme.base:__init_96"() {
 entry:
   %t2843 = ptrtoint ptr @"clo.scheme.base:code:file-error?" to i64
   %t2844 = or i64 %t2843, 4
-  %t2845 = call i64 @rt_root(i64 %t2844)
+  %t2845 = call i64 @rt_root_slot(ptr @"scheme.base:file-error?", i64 %t2844)
   store i64 %t2845, ptr @"scheme.base:file-error?"
   ret i64 17
 }
@@ -21961,7 +21963,7 @@ define i64 @"scheme.base:__init_97"() {
 entry:
   %t3025 = ptrtoint ptr @"clo.scheme.base:code:make-parameter" to i64
   %t3026 = or i64 %t3025, 4
-  %t3027 = call i64 @rt_root(i64 %t3026)
+  %t3027 = call i64 @rt_root_slot(ptr @"scheme.base:make-parameter", i64 %t3026)
   store i64 %t3027, ptr @"scheme.base:make-parameter"
   ret i64 17
 }
@@ -21970,7 +21972,7 @@ define i64 @"scheme.base:__init_98"() {
 entry:
   %t3101 = ptrtoint ptr @"clo.scheme.base:code:with-parameters" to i64
   %t3102 = or i64 %t3101, 4
-  %t3103 = call i64 @rt_root(i64 %t3102)
+  %t3103 = call i64 @rt_root_slot(ptr @"scheme.base:with-parameters", i64 %t3102)
   store i64 %t3103, ptr @"scheme.base:with-parameters"
   ret i64 17
 }
@@ -21979,7 +21981,7 @@ define i64 @"scheme.base:__init_99"() {
 entry:
   %t3141 = ptrtoint ptr @"clo.scheme.base:code:list->vector" to i64
   %t3142 = or i64 %t3141, 4
-  %t3143 = call i64 @rt_root(i64 %t3142)
+  %t3143 = call i64 @rt_root_slot(ptr @"scheme.base:list->vector", i64 %t3142)
   store i64 %t3143, ptr @"scheme.base:list->vector"
   ret i64 17
 }
@@ -21988,7 +21990,7 @@ define i64 @"scheme.base:__init_100"() {
 entry:
   %t3166 = ptrtoint ptr @"clo.scheme.base:code:vector" to i64
   %t3167 = or i64 %t3166, 4
-  %t3168 = call i64 @rt_root(i64 %t3167)
+  %t3168 = call i64 @rt_root_slot(ptr @"scheme.base:vector", i64 %t3167)
   store i64 %t3168, ptr @"scheme.base:vector"
   ret i64 17
 }
@@ -21997,7 +21999,7 @@ define i64 @"scheme.base:__init_101"() {
 entry:
   %t3183 = ptrtoint ptr @"clo.scheme.base:code:bytevector" to i64
   %t3184 = or i64 %t3183, 4
-  %t3185 = call i64 @rt_root(i64 %t3184)
+  %t3185 = call i64 @rt_root_slot(ptr @"scheme.base:bytevector", i64 %t3184)
   store i64 %t3185, ptr @"scheme.base:bytevector"
   ret i64 17
 }
@@ -22006,7 +22008,7 @@ define i64 @"scheme.base:__init_102"() {
 entry:
   %t3190 = ptrtoint ptr @"clo.scheme.base:code:rng-start" to i64
   %t3191 = or i64 %t3190, 4
-  %t3192 = call i64 @rt_root(i64 %t3191)
+  %t3192 = call i64 @rt_root_slot(ptr @"scheme.base:rng-start", i64 %t3191)
   store i64 %t3192, ptr @"scheme.base:rng-start"
   ret i64 17
 }
@@ -22015,7 +22017,7 @@ define i64 @"scheme.base:__init_103"() {
 entry:
   %t3202 = ptrtoint ptr @"clo.scheme.base:code:rng-end" to i64
   %t3203 = or i64 %t3202, 4
-  %t3204 = call i64 @rt_root(i64 %t3203)
+  %t3204 = call i64 @rt_root_slot(ptr @"scheme.base:rng-end", i64 %t3203)
   store i64 %t3204, ptr @"scheme.base:rng-end"
   ret i64 17
 }
@@ -22024,7 +22026,7 @@ define i64 @"scheme.base:__init_104"() {
 entry:
   %t3267 = ptrtoint ptr @"clo.scheme.base:code:rng-check" to i64
   %t3268 = or i64 %t3267, 4
-  %t3269 = call i64 @rt_root(i64 %t3268)
+  %t3269 = call i64 @rt_root_slot(ptr @"scheme.base:rng-check", i64 %t3268)
   store i64 %t3269, ptr @"scheme.base:rng-check"
   ret i64 17
 }
@@ -22033,7 +22035,7 @@ define i64 @"scheme.base:__init_105"() {
 entry:
   %t3288 = ptrtoint ptr @"clo.scheme.base:code:mut-check" to i64
   %t3289 = or i64 %t3288, 4
-  %t3290 = call i64 @rt_root(i64 %t3289)
+  %t3290 = call i64 @rt_root_slot(ptr @"scheme.base:mut-check", i64 %t3289)
   store i64 %t3290, ptr @"scheme.base:mut-check"
   ret i64 17
 }
@@ -22042,7 +22044,7 @@ define i64 @"scheme.base:__init_106"() {
 entry:
   %t3306 = ptrtoint ptr @"clo.scheme.base:code:assv" to i64
   %t3307 = or i64 %t3306, 4
-  %t3308 = call i64 @rt_root(i64 %t3307)
+  %t3308 = call i64 @rt_root_slot(ptr @"scheme.base:assv", i64 %t3307)
   store i64 %t3308, ptr @"scheme.base:assv"
   ret i64 17
 }
@@ -22051,7 +22053,7 @@ define i64 @"scheme.base:__init_107"() {
 entry:
   %t3335 = ptrtoint ptr @"clo.scheme.base:code:list-copy" to i64
   %t3336 = or i64 %t3335, 4
-  %t3337 = call i64 @rt_root(i64 %t3336)
+  %t3337 = call i64 @rt_root_slot(ptr @"scheme.base:list-copy", i64 %t3336)
   store i64 %t3337, ptr @"scheme.base:list-copy"
   ret i64 17
 }
@@ -22060,7 +22062,7 @@ define i64 @"scheme.base:__init_108"() {
 entry:
   %t3362 = ptrtoint ptr @"clo.scheme.base:code:boolean=?" to i64
   %t3363 = or i64 %t3362, 4
-  %t3364 = call i64 @rt_root(i64 %t3363)
+  %t3364 = call i64 @rt_root_slot(ptr @"scheme.base:boolean=?", i64 %t3363)
   store i64 %t3364, ptr @"scheme.base:boolean=?"
   ret i64 17
 }
@@ -22069,7 +22071,7 @@ define i64 @"scheme.base:__init_109"() {
 entry:
   %t3389 = ptrtoint ptr @"clo.scheme.base:code:symbol=?" to i64
   %t3390 = or i64 %t3389, 4
-  %t3391 = call i64 @rt_root(i64 %t3390)
+  %t3391 = call i64 @rt_root_slot(ptr @"scheme.base:symbol=?", i64 %t3390)
   store i64 %t3391, ptr @"scheme.base:symbol=?"
   ret i64 17
 }
@@ -22078,7 +22080,7 @@ define i64 @"scheme.base:__init_110"() {
 entry:
   %t3406 = ptrtoint ptr @"clo.scheme.base:code:eqv-chain?" to i64
   %t3407 = or i64 %t3406, 4
-  %t3408 = call i64 @rt_root(i64 %t3407)
+  %t3408 = call i64 @rt_root_slot(ptr @"scheme.base:eqv-chain?", i64 %t3407)
   store i64 %t3408, ptr @"scheme.base:eqv-chain?"
   ret i64 17
 }
@@ -22087,7 +22089,7 @@ define i64 @"scheme.base:__init_111"() {
 entry:
   %t3508 = ptrtoint ptr @"clo.scheme.base:code:str-cmp" to i64
   %t3509 = or i64 %t3508, 4
-  %t3510 = call i64 @rt_root(i64 %t3509)
+  %t3510 = call i64 @rt_root_slot(ptr @"scheme.base:str-cmp", i64 %t3509)
   store i64 %t3510, ptr @"scheme.base:str-cmp"
   ret i64 17
 }
@@ -22096,7 +22098,7 @@ define i64 @"scheme.base:__init_112"() {
 entry:
   %t3529 = ptrtoint ptr @"clo.scheme.base:code:str-chain?" to i64
   %t3530 = or i64 %t3529, 4
-  %t3531 = call i64 @rt_root(i64 %t3530)
+  %t3531 = call i64 @rt_root_slot(ptr @"scheme.base:str-chain?", i64 %t3530)
   store i64 %t3531, ptr @"scheme.base:str-chain?"
   ret i64 17
 }
@@ -22105,7 +22107,7 @@ define i64 @"scheme.base:__init_113"() {
 entry:
   %t3543 = ptrtoint ptr @"clo.scheme.base:code:str-chain-list?" to i64
   %t3544 = or i64 %t3543, 4
-  %t3545 = call i64 @rt_root(i64 %t3544)
+  %t3545 = call i64 @rt_root_slot(ptr @"scheme.base:str-chain-list?", i64 %t3544)
   store i64 %t3545, ptr @"scheme.base:str-chain-list?"
   ret i64 17
 }
@@ -22114,7 +22116,7 @@ define i64 @"scheme.base:__init_114"() {
 entry:
   %t3586 = ptrtoint ptr @"clo.scheme.base:code:string<?" to i64
   %t3587 = or i64 %t3586, 4
-  %t3588 = call i64 @rt_root(i64 %t3587)
+  %t3588 = call i64 @rt_root_slot(ptr @"scheme.base:string<?", i64 %t3587)
   store i64 %t3588, ptr @"scheme.base:string<?"
   ret i64 17
 }
@@ -22123,7 +22125,7 @@ define i64 @"scheme.base:__init_115"() {
 entry:
   %t3629 = ptrtoint ptr @"clo.scheme.base:code:string>?" to i64
   %t3630 = or i64 %t3629, 4
-  %t3631 = call i64 @rt_root(i64 %t3630)
+  %t3631 = call i64 @rt_root_slot(ptr @"scheme.base:string>?", i64 %t3630)
   store i64 %t3631, ptr @"scheme.base:string>?"
   ret i64 17
 }
@@ -22132,7 +22134,7 @@ define i64 @"scheme.base:__init_116"() {
 entry:
   %t3673 = ptrtoint ptr @"clo.scheme.base:code:string<=?" to i64
   %t3674 = or i64 %t3673, 4
-  %t3675 = call i64 @rt_root(i64 %t3674)
+  %t3675 = call i64 @rt_root_slot(ptr @"scheme.base:string<=?", i64 %t3674)
   store i64 %t3675, ptr @"scheme.base:string<=?"
   ret i64 17
 }
@@ -22141,7 +22143,7 @@ define i64 @"scheme.base:__init_117"() {
 entry:
   %t3717 = ptrtoint ptr @"clo.scheme.base:code:string>=?" to i64
   %t3718 = or i64 %t3717, 4
-  %t3719 = call i64 @rt_root(i64 %t3718)
+  %t3719 = call i64 @rt_root_slot(ptr @"scheme.base:string>=?", i64 %t3718)
   store i64 %t3719, ptr @"scheme.base:string>=?"
   ret i64 17
 }
@@ -22150,7 +22152,7 @@ define i64 @"scheme.base:__init_118"() {
 entry:
   %t3834 = ptrtoint ptr @"clo.scheme.base:code:vector->list" to i64
   %t3835 = or i64 %t3834, 4
-  %t3836 = call i64 @rt_root(i64 %t3835)
+  %t3836 = call i64 @rt_root_slot(ptr @"scheme.base:vector->list", i64 %t3835)
   store i64 %t3836, ptr @"scheme.base:vector->list"
   ret i64 17
 }
@@ -22159,7 +22161,7 @@ define i64 @"scheme.base:__init_119"() {
 entry:
   %t3977 = ptrtoint ptr @"clo.scheme.base:code:vector-copy" to i64
   %t3978 = or i64 %t3977, 4
-  %t3979 = call i64 @rt_root(i64 %t3978)
+  %t3979 = call i64 @rt_root_slot(ptr @"scheme.base:vector-copy", i64 %t3978)
   store i64 %t3979, ptr @"scheme.base:vector-copy"
   ret i64 17
 }
@@ -22168,7 +22170,7 @@ define i64 @"scheme.base:__init_120"() {
 entry:
   %t4114 = ptrtoint ptr @"clo.scheme.base:code:vector-append" to i64
   %t4115 = or i64 %t4114, 4
-  %t4116 = call i64 @rt_root(i64 %t4115)
+  %t4116 = call i64 @rt_root_slot(ptr @"scheme.base:vector-append", i64 %t4115)
   store i64 %t4116, ptr @"scheme.base:vector-append"
   ret i64 17
 }
@@ -22177,7 +22179,7 @@ define i64 @"scheme.base:__init_121"() {
 entry:
   %t4137 = ptrtoint ptr @"clo.scheme.base:code:vec-total" to i64
   %t4138 = or i64 %t4137, 4
-  %t4139 = call i64 @rt_root(i64 %t4138)
+  %t4139 = call i64 @rt_root_slot(ptr @"scheme.base:vec-total", i64 %t4138)
   store i64 %t4139, ptr @"scheme.base:vec-total"
   ret i64 17
 }
@@ -22186,7 +22188,7 @@ define i64 @"scheme.base:__init_122"() {
 entry:
   %t4261 = ptrtoint ptr @"clo.scheme.base:code:vector-fill!" to i64
   %t4262 = or i64 %t4261, 4
-  %t4263 = call i64 @rt_root(i64 %t4262)
+  %t4263 = call i64 @rt_root_slot(ptr @"scheme.base:vector-fill!", i64 %t4262)
   store i64 %t4263, ptr @"scheme.base:vector-fill!"
   ret i64 17
 }
@@ -22195,7 +22197,7 @@ define i64 @"scheme.base:__init_123"() {
 entry:
   %t4600 = ptrtoint ptr @"clo.scheme.base:code:vector-copy!" to i64
   %t4601 = or i64 %t4600, 4
-  %t4602 = call i64 @rt_root(i64 %t4601)
+  %t4602 = call i64 @rt_root_slot(ptr @"scheme.base:vector-copy!", i64 %t4601)
   store i64 %t4602, ptr @"scheme.base:vector-copy!"
   ret i64 17
 }
@@ -22204,7 +22206,7 @@ define i64 @"scheme.base:__init_124"() {
 entry:
   %t4790 = ptrtoint ptr @"clo.scheme.base:code:vector-map" to i64
   %t4791 = or i64 %t4790, 4
-  %t4792 = call i64 @rt_root(i64 %t4791)
+  %t4792 = call i64 @rt_root_slot(ptr @"scheme.base:vector-map", i64 %t4791)
   store i64 %t4792, ptr @"scheme.base:vector-map"
   ret i64 17
 }
@@ -22213,7 +22215,7 @@ define i64 @"scheme.base:__init_125"() {
 entry:
   %t4958 = ptrtoint ptr @"clo.scheme.base:code:vector-for-each" to i64
   %t4959 = or i64 %t4958, 4
-  %t4960 = call i64 @rt_root(i64 %t4959)
+  %t4960 = call i64 @rt_root_slot(ptr @"scheme.base:vector-for-each", i64 %t4959)
   store i64 %t4960, ptr @"scheme.base:vector-for-each"
   ret i64 17
 }
@@ -22222,7 +22224,7 @@ define i64 @"scheme.base:__init_126"() {
 entry:
   %t4984 = ptrtoint ptr @"clo.scheme.base:code:vec-min-len" to i64
   %t4985 = or i64 %t4984, 4
-  %t4986 = call i64 @rt_root(i64 %t4985)
+  %t4986 = call i64 @rt_root_slot(ptr @"scheme.base:vec-min-len", i64 %t4985)
   store i64 %t4986, ptr @"scheme.base:vec-min-len"
   ret i64 17
 }
@@ -22231,7 +22233,7 @@ define i64 @"scheme.base:__init_127"() {
 entry:
   %t5000 = ptrtoint ptr @"clo.scheme.base:code:vec-nth" to i64
   %t5001 = or i64 %t5000, 4
-  %t5002 = call i64 @rt_root(i64 %t5001)
+  %t5002 = call i64 @rt_root_slot(ptr @"scheme.base:vec-nth", i64 %t5001)
   store i64 %t5002, ptr @"scheme.base:vec-nth"
   ret i64 17
 }
@@ -22240,7 +22242,7 @@ define i64 @"scheme.base:__init_128"() {
 entry:
   %t5143 = ptrtoint ptr @"clo.scheme.base:code:string->vector" to i64
   %t5144 = or i64 %t5143, 4
-  %t5145 = call i64 @rt_root(i64 %t5144)
+  %t5145 = call i64 @rt_root_slot(ptr @"scheme.base:string->vector", i64 %t5144)
   store i64 %t5145, ptr @"scheme.base:string->vector"
   ret i64 17
 }
@@ -22249,7 +22251,7 @@ define i64 @"scheme.base:__init_129"() {
 entry:
   %t5216 = ptrtoint ptr @"clo.scheme.base:code:vector->string" to i64
   %t5217 = or i64 %t5216, 4
-  %t5218 = call i64 @rt_root(i64 %t5217)
+  %t5218 = call i64 @rt_root_slot(ptr @"scheme.base:vector->string", i64 %t5217)
   store i64 %t5218, ptr @"scheme.base:vector->string"
   ret i64 17
 }
@@ -22258,7 +22260,7 @@ define i64 @"scheme.base:__init_130"() {
 entry:
   %t5373 = ptrtoint ptr @"clo.scheme.base:code:string-map" to i64
   %t5374 = or i64 %t5373, 4
-  %t5375 = call i64 @rt_root(i64 %t5374)
+  %t5375 = call i64 @rt_root_slot(ptr @"scheme.base:string-map", i64 %t5374)
   store i64 %t5375, ptr @"scheme.base:string-map"
   ret i64 17
 }
@@ -22267,7 +22269,7 @@ define i64 @"scheme.base:__init_131"() {
 entry:
   %t5418 = ptrtoint ptr @"clo.scheme.base:code:str-map-call" to i64
   %t5419 = or i64 %t5418, 4
-  %t5420 = call i64 @rt_root(i64 %t5419)
+  %t5420 = call i64 @rt_root_slot(ptr @"scheme.base:str-map-call", i64 %t5419)
   store i64 %t5420, ptr @"scheme.base:str-map-call"
   ret i64 17
 }
@@ -22276,7 +22278,7 @@ define i64 @"scheme.base:__init_132"() {
 entry:
   %t5440 = ptrtoint ptr @"clo.scheme.base:code:str-map-piece" to i64
   %t5441 = or i64 %t5440, 4
-  %t5442 = call i64 @rt_root(i64 %t5441)
+  %t5442 = call i64 @rt_root_slot(ptr @"scheme.base:str-map-piece", i64 %t5441)
   store i64 %t5442, ptr @"scheme.base:str-map-piece"
   ret i64 17
 }
@@ -22285,7 +22287,7 @@ define i64 @"scheme.base:__init_133"() {
 entry:
   %t5485 = ptrtoint ptr @"clo.scheme.base:code:str-map-rest" to i64
   %t5486 = or i64 %t5485, 4
-  %t5487 = call i64 @rt_root(i64 %t5486)
+  %t5487 = call i64 @rt_root_slot(ptr @"scheme.base:str-map-rest", i64 %t5486)
   store i64 %t5487, ptr @"scheme.base:str-map-rest"
   ret i64 17
 }
@@ -22294,7 +22296,7 @@ define i64 @"scheme.base:__init_134"() {
 entry:
   %t5597 = ptrtoint ptr @"clo.scheme.base:code:str-concat-reverse" to i64
   %t5598 = or i64 %t5597, 4
-  %t5599 = call i64 @rt_root(i64 %t5598)
+  %t5599 = call i64 @rt_root_slot(ptr @"scheme.base:str-concat-reverse", i64 %t5598)
   store i64 %t5599, ptr @"scheme.base:str-concat-reverse"
   ret i64 17
 }
@@ -22303,7 +22305,7 @@ define i64 @"scheme.base:__init_135"() {
 entry:
   %t5620 = ptrtoint ptr @"clo.scheme.base:code:str-total-length" to i64
   %t5621 = or i64 %t5620, 4
-  %t5622 = call i64 @rt_root(i64 %t5621)
+  %t5622 = call i64 @rt_root_slot(ptr @"scheme.base:str-total-length", i64 %t5621)
   store i64 %t5622, ptr @"scheme.base:str-total-length"
   ret i64 17
 }
@@ -22312,7 +22314,7 @@ define i64 @"scheme.base:__init_136"() {
 entry:
   %t5788 = ptrtoint ptr @"clo.scheme.base:code:string-for-each" to i64
   %t5789 = or i64 %t5788, 4
-  %t5790 = call i64 @rt_root(i64 %t5789)
+  %t5790 = call i64 @rt_root_slot(ptr @"scheme.base:string-for-each", i64 %t5789)
   store i64 %t5790, ptr @"scheme.base:string-for-each"
   ret i64 17
 }
@@ -22321,7 +22323,7 @@ define i64 @"scheme.base:__init_137"() {
 entry:
   %t5814 = ptrtoint ptr @"clo.scheme.base:code:str-min-len" to i64
   %t5815 = or i64 %t5814, 4
-  %t5816 = call i64 @rt_root(i64 %t5815)
+  %t5816 = call i64 @rt_root_slot(ptr @"scheme.base:str-min-len", i64 %t5815)
   store i64 %t5816, ptr @"scheme.base:str-min-len"
   ret i64 17
 }
@@ -22330,7 +22332,7 @@ define i64 @"scheme.base:__init_138"() {
 entry:
   %t5830 = ptrtoint ptr @"clo.scheme.base:code:str-nth" to i64
   %t5831 = or i64 %t5830, 4
-  %t5832 = call i64 @rt_root(i64 %t5831)
+  %t5832 = call i64 @rt_root_slot(ptr @"scheme.base:str-nth", i64 %t5831)
   store i64 %t5832, ptr @"scheme.base:str-nth"
   ret i64 17
 }
@@ -22339,7 +22341,7 @@ define i64 @"scheme.base:__init_139"() {
 entry:
   %t5954 = ptrtoint ptr @"clo.scheme.base:code:string-fill!" to i64
   %t5955 = or i64 %t5954, 4
-  %t5956 = call i64 @rt_root(i64 %t5955)
+  %t5956 = call i64 @rt_root_slot(ptr @"scheme.base:string-fill!", i64 %t5955)
   store i64 %t5956, ptr @"scheme.base:string-fill!"
   ret i64 17
 }
@@ -22348,7 +22350,7 @@ define i64 @"scheme.base:__init_140"() {
 entry:
   %t6293 = ptrtoint ptr @"clo.scheme.base:code:string-copy!" to i64
   %t6294 = or i64 %t6293, 4
-  %t6295 = call i64 @rt_root(i64 %t6294)
+  %t6295 = call i64 @rt_root_slot(ptr @"scheme.base:string-copy!", i64 %t6294)
   store i64 %t6295, ptr @"scheme.base:string-copy!"
   ret i64 17
 }
@@ -22357,7 +22359,7 @@ define i64 @"scheme.base:__init_141"() {
 entry:
   %t6436 = ptrtoint ptr @"clo.scheme.base:code:bytevector-copy" to i64
   %t6437 = or i64 %t6436, 4
-  %t6438 = call i64 @rt_root(i64 %t6437)
+  %t6438 = call i64 @rt_root_slot(ptr @"scheme.base:bytevector-copy", i64 %t6437)
   store i64 %t6438, ptr @"scheme.base:bytevector-copy"
   ret i64 17
 }
@@ -22366,7 +22368,7 @@ define i64 @"scheme.base:__init_142"() {
 entry:
   %t6775 = ptrtoint ptr @"clo.scheme.base:code:bytevector-copy!" to i64
   %t6776 = or i64 %t6775, 4
-  %t6777 = call i64 @rt_root(i64 %t6776)
+  %t6777 = call i64 @rt_root_slot(ptr @"scheme.base:bytevector-copy!", i64 %t6776)
   store i64 %t6777, ptr @"scheme.base:bytevector-copy!"
   ret i64 17
 }
@@ -22375,7 +22377,7 @@ define i64 @"scheme.base:__init_143"() {
 entry:
   %t6912 = ptrtoint ptr @"clo.scheme.base:code:bytevector-append" to i64
   %t6913 = or i64 %t6912, 4
-  %t6914 = call i64 @rt_root(i64 %t6913)
+  %t6914 = call i64 @rt_root_slot(ptr @"scheme.base:bytevector-append", i64 %t6913)
   store i64 %t6914, ptr @"scheme.base:bytevector-append"
   ret i64 17
 }
@@ -22384,14 +22386,14 @@ define i64 @"scheme.base:__init_144"() {
 entry:
   %t6935 = ptrtoint ptr @"clo.scheme.base:code:bv-total" to i64
   %t6936 = or i64 %t6935, 4
-  %t6937 = call i64 @rt_root(i64 %t6936)
+  %t6937 = call i64 @rt_root_slot(ptr @"scheme.base:bv-total", i64 %t6936)
   store i64 %t6937, ptr @"scheme.base:bv-total"
   ret i64 17
 }
 
 define i64 @"scheme.base:__init_145"() {
 entry:
-  %t6938 = call i64 @rt_root(i64 8000000)
+  %t6938 = call i64 @rt_root_slot(ptr @"scheme.base:rat-max-denom", i64 8000000)
   store i64 %t6938, ptr @"scheme.base:rat-max-denom"
   ret i64 17
 }
@@ -22400,7 +22402,7 @@ define i64 @"scheme.base:__init_146"() {
 entry:
   %t6987 = ptrtoint ptr @"clo.scheme.base:code:rationalize" to i64
   %t6988 = or i64 %t6987, 4
-  %t6989 = call i64 @rt_root(i64 %t6988)
+  %t6989 = call i64 @rt_root_slot(ptr @"scheme.base:rationalize", i64 %t6988)
   store i64 %t6989, ptr @"scheme.base:rationalize"
   ret i64 17
 }
@@ -22409,7 +22411,7 @@ define i64 @"scheme.base:__init_147"() {
 entry:
   %t7108 = ptrtoint ptr @"clo.scheme.base:code:rat-exact" to i64
   %t7109 = or i64 %t7108, 4
-  %t7110 = call i64 @rt_root(i64 %t7109)
+  %t7110 = call i64 @rt_root_slot(ptr @"scheme.base:rat-exact", i64 %t7109)
   store i64 %t7110, ptr @"scheme.base:rat-exact"
   ret i64 17
 }
@@ -22418,7 +22420,7 @@ define i64 @"scheme.base:__init_148"() {
 entry:
   %t7112 = ptrtoint ptr @"clo.scheme.base:code:rat-ceil" to i64
   %t7113 = or i64 %t7112, 4
-  %t7114 = call i64 @rt_root(i64 %t7113)
+  %t7114 = call i64 @rt_root_slot(ptr @"scheme.base:rat-ceil", i64 %t7113)
   store i64 %t7114, ptr @"scheme.base:rat-ceil"
   ret i64 17
 }
@@ -22427,7 +22429,7 @@ define i64 @"scheme.base:__init_149"() {
 entry:
   %t7116 = ptrtoint ptr @"clo.scheme.base:code:rat-floor" to i64
   %t7117 = or i64 %t7116, 4
-  %t7118 = call i64 @rt_root(i64 %t7117)
+  %t7118 = call i64 @rt_root_slot(ptr @"scheme.base:rat-floor", i64 %t7117)
   store i64 %t7118, ptr @"scheme.base:rat-floor"
   ret i64 17
 }
@@ -22436,7 +22438,7 @@ define i64 @"scheme.base:__init_150"() {
 entry:
   %t7239 = ptrtoint ptr @"clo.scheme.base:code:rat-inexact" to i64
   %t7240 = or i64 %t7239, 4
-  %t7241 = call i64 @rt_root(i64 %t7240)
+  %t7241 = call i64 @rt_root_slot(ptr @"scheme.base:rat-inexact", i64 %t7240)
   store i64 %t7241, ptr @"scheme.base:rat-inexact"
   ret i64 17
 }
@@ -22445,7 +22447,7 @@ define i64 @"scheme.base:__init_151"() {
 entry:
   %t7267 = ptrtoint ptr @"clo.scheme.base:code:rat-num-in" to i64
   %t7268 = or i64 %t7267, 4
-  %t7269 = call i64 @rt_root(i64 %t7268)
+  %t7269 = call i64 @rt_root_slot(ptr @"scheme.base:rat-num-in", i64 %t7268)
   store i64 %t7269, ptr @"scheme.base:rat-num-in"
   ret i64 17
 }
@@ -22454,7 +22456,7 @@ define i64 @"scheme.base:__init_152"() {
 entry:
   %t7295 = ptrtoint ptr @"clo.scheme.base:code:rat-ceil-flo" to i64
   %t7296 = or i64 %t7295, 4
-  %t7297 = call i64 @rt_root(i64 %t7296)
+  %t7297 = call i64 @rt_root_slot(ptr @"scheme.base:rat-ceil-flo", i64 %t7296)
   store i64 %t7297, ptr @"scheme.base:rat-ceil-flo"
   ret i64 17
 }
@@ -22463,7 +22465,7 @@ define i64 @"scheme.base:__init_153"() {
 entry:
   %t7324 = ptrtoint ptr @"clo.scheme.base:code:values" to i64
   %t7325 = or i64 %t7324, 4
-  %t7326 = call i64 @rt_root(i64 %t7325)
+  %t7326 = call i64 @rt_root_slot(ptr @"scheme.base:values", i64 %t7325)
   store i64 %t7326, ptr @"scheme.base:values"
   ret i64 17
 }
@@ -22472,7 +22474,7 @@ define i64 @"scheme.base:__init_154"() {
 entry:
   %t7368 = ptrtoint ptr @"clo.scheme.base:code:call-with-values" to i64
   %t7369 = or i64 %t7368, 4
-  %t7370 = call i64 @rt_root(i64 %t7369)
+  %t7370 = call i64 @rt_root_slot(ptr @"scheme.base:call-with-values", i64 %t7369)
   store i64 %t7370, ptr @"scheme.base:call-with-values"
   ret i64 17
 }
@@ -22481,7 +22483,7 @@ define i64 @"scheme.base:__init_155"() {
 entry:
   %t7765 = ptrtoint ptr @"clo.scheme.base:code:rd-report" to i64
   %t7766 = or i64 %t7765, 4
-  %t7767 = call i64 @rt_root(i64 %t7766)
+  %t7767 = call i64 @rt_root_slot(ptr @"scheme.base:rd-report", i64 %t7766)
   store i64 %t7767, ptr @"scheme.base:rd-report"
   ret i64 17
 }
@@ -22490,7 +22492,7 @@ define i64 @"scheme.base:__init_156"() {
 entry:
   %t7772 = ptrtoint ptr @"clo.scheme.base:code:port?" to i64
   %t7773 = or i64 %t7772, 4
-  %t7774 = call i64 @rt_root(i64 %t7773)
+  %t7774 = call i64 @rt_root_slot(ptr @"scheme.base:port?", i64 %t7773)
   store i64 %t7774, ptr @"scheme.base:port?"
   ret i64 17
 }
@@ -22499,7 +22501,7 @@ define i64 @"scheme.base:__init_157"() {
 entry:
   %t7784 = ptrtoint ptr @"clo.scheme.base:code:input-port?" to i64
   %t7785 = or i64 %t7784, 4
-  %t7786 = call i64 @rt_root(i64 %t7785)
+  %t7786 = call i64 @rt_root_slot(ptr @"scheme.base:input-port?", i64 %t7785)
   store i64 %t7786, ptr @"scheme.base:input-port?"
   ret i64 17
 }
@@ -22508,7 +22510,7 @@ define i64 @"scheme.base:__init_158"() {
 entry:
   %t7797 = ptrtoint ptr @"clo.scheme.base:code:output-port?" to i64
   %t7798 = or i64 %t7797, 4
-  %t7799 = call i64 @rt_root(i64 %t7798)
+  %t7799 = call i64 @rt_root_slot(ptr @"scheme.base:output-port?", i64 %t7798)
   store i64 %t7799, ptr @"scheme.base:output-port?"
   ret i64 17
 }
@@ -22517,7 +22519,7 @@ define i64 @"scheme.base:__init_159"() {
 entry:
   %t7810 = ptrtoint ptr @"clo.scheme.base:code:textual-port?" to i64
   %t7811 = or i64 %t7810, 4
-  %t7812 = call i64 @rt_root(i64 %t7811)
+  %t7812 = call i64 @rt_root_slot(ptr @"scheme.base:textual-port?", i64 %t7811)
   store i64 %t7812, ptr @"scheme.base:textual-port?"
   ret i64 17
 }
@@ -22526,7 +22528,7 @@ define i64 @"scheme.base:__init_160"() {
 entry:
   %t7822 = ptrtoint ptr @"clo.scheme.base:code:binary-port?" to i64
   %t7823 = or i64 %t7822, 4
-  %t7824 = call i64 @rt_root(i64 %t7823)
+  %t7824 = call i64 @rt_root_slot(ptr @"scheme.base:binary-port?", i64 %t7823)
   store i64 %t7824, ptr @"scheme.base:binary-port?"
   ret i64 17
 }
@@ -22535,7 +22537,7 @@ define i64 @"scheme.base:__init_161"() {
 entry:
   %t7835 = ptrtoint ptr @"clo.scheme.base:code:input-port-open?" to i64
   %t7836 = or i64 %t7835, 4
-  %t7837 = call i64 @rt_root(i64 %t7836)
+  %t7837 = call i64 @rt_root_slot(ptr @"scheme.base:input-port-open?", i64 %t7836)
   store i64 %t7837, ptr @"scheme.base:input-port-open?"
   ret i64 17
 }
@@ -22544,7 +22546,7 @@ define i64 @"scheme.base:__init_162"() {
 entry:
   %t7848 = ptrtoint ptr @"clo.scheme.base:code:output-port-open?" to i64
   %t7849 = or i64 %t7848, 4
-  %t7850 = call i64 @rt_root(i64 %t7849)
+  %t7850 = call i64 @rt_root_slot(ptr @"scheme.base:output-port-open?", i64 %t7849)
   store i64 %t7850, ptr @"scheme.base:output-port-open?"
   ret i64 17
 }
@@ -22553,7 +22555,7 @@ define i64 @"scheme.base:__init_163"() {
 entry:
   %t7888 = ptrtoint ptr @"clo.scheme.base:code:%check-input-port" to i64
   %t7889 = or i64 %t7888, 4
-  %t7890 = call i64 @rt_root(i64 %t7889)
+  %t7890 = call i64 @rt_root_slot(ptr @"scheme.base:%check-input-port", i64 %t7889)
   store i64 %t7890, ptr @"scheme.base:%check-input-port"
   ret i64 17
 }
@@ -22562,7 +22564,7 @@ define i64 @"scheme.base:__init_164"() {
 entry:
   %t7909 = ptrtoint ptr @"clo.scheme.base:code:%input-port-arg1" to i64
   %t7910 = or i64 %t7909, 4
-  %t7911 = call i64 @rt_root(i64 %t7910)
+  %t7911 = call i64 @rt_root_slot(ptr @"scheme.base:%input-port-arg1", i64 %t7910)
   store i64 %t7911, ptr @"scheme.base:%input-port-arg1"
   ret i64 17
 }
@@ -22571,7 +22573,7 @@ define i64 @"scheme.base:__init_165"() {
 entry:
   %t7939 = ptrtoint ptr @"clo.scheme.base:code:%check-output-port" to i64
   %t7940 = or i64 %t7939, 4
-  %t7941 = call i64 @rt_root(i64 %t7940)
+  %t7941 = call i64 @rt_root_slot(ptr @"scheme.base:%check-output-port", i64 %t7940)
   store i64 %t7941, ptr @"scheme.base:%check-output-port"
   ret i64 17
 }
@@ -22580,7 +22582,7 @@ define i64 @"scheme.base:__init_166"() {
 entry:
   %t7990 = ptrtoint ptr @"clo.scheme.base:code:%stdin-source" to i64
   %t7991 = or i64 %t7990, 4
-  %t7992 = call i64 @rt_root(i64 %t7991)
+  %t7992 = call i64 @rt_root_slot(ptr @"scheme.base:%stdin-source", i64 %t7991)
   store i64 %t7992, ptr @"scheme.base:%stdin-source"
   ret i64 17
 }
@@ -22589,7 +22591,7 @@ define i64 @"scheme.base:__init_167"() {
 entry:
   %t7996 = ptrtoint ptr @"clo.scheme.base:code:open-input-string" to i64
   %t7997 = or i64 %t7996, 4
-  %t7998 = call i64 @rt_root(i64 %t7997)
+  %t7998 = call i64 @rt_root_slot(ptr @"scheme.base:open-input-string", i64 %t7997)
   store i64 %t7998, ptr @"scheme.base:open-input-string"
   ret i64 17
 }
@@ -22598,7 +22600,7 @@ define i64 @"scheme.base:__init_168"() {
 entry:
   %t8020 = ptrtoint ptr @"clo.scheme.base:code:%port-has?" to i64
   %t8021 = or i64 %t8020, 4
-  %t8022 = call i64 @rt_root(i64 %t8021)
+  %t8022 = call i64 @rt_root_slot(ptr @"scheme.base:%port-has?", i64 %t8021)
   store i64 %t8022, ptr @"scheme.base:%port-has?"
   ret i64 17
 }
@@ -22607,7 +22609,7 @@ define i64 @"scheme.base:__init_169"() {
 entry:
   %t8046 = ptrtoint ptr @"clo.scheme.base:code:%port-at-eof?" to i64
   %t8047 = or i64 %t8046, 4
-  %t8048 = call i64 @rt_root(i64 %t8047)
+  %t8048 = call i64 @rt_root_slot(ptr @"scheme.base:%port-at-eof?", i64 %t8047)
   store i64 %t8048, ptr @"scheme.base:%port-at-eof?"
   ret i64 17
 }
@@ -22616,7 +22618,7 @@ define i64 @"scheme.base:__init_170"() {
 entry:
   %t8212 = ptrtoint ptr @"clo.scheme.base:code:read-char" to i64
   %t8213 = or i64 %t8212, 4
-  %t8214 = call i64 @rt_root(i64 %t8213)
+  %t8214 = call i64 @rt_root_slot(ptr @"scheme.base:read-char", i64 %t8213)
   store i64 %t8214, ptr @"scheme.base:read-char"
   ret i64 17
 }
@@ -22625,7 +22627,7 @@ define i64 @"scheme.base:__init_171"() {
 entry:
   %t8351 = ptrtoint ptr @"clo.scheme.base:code:peek-char" to i64
   %t8352 = or i64 %t8351, 4
-  %t8353 = call i64 @rt_root(i64 %t8352)
+  %t8353 = call i64 @rt_root_slot(ptr @"scheme.base:peek-char", i64 %t8352)
   store i64 %t8353, ptr @"scheme.base:peek-char"
   ret i64 17
 }
@@ -22634,7 +22636,7 @@ define i64 @"scheme.base:__init_172"() {
 entry:
   %t8581 = ptrtoint ptr @"clo.scheme.base:code:read-line" to i64
   %t8582 = or i64 %t8581, 4
-  %t8583 = call i64 @rt_root(i64 %t8582)
+  %t8583 = call i64 @rt_root_slot(ptr @"scheme.base:read-line", i64 %t8582)
   store i64 %t8583, ptr @"scheme.base:read-line"
   ret i64 17
 }
@@ -22643,7 +22645,7 @@ define i64 @"scheme.base:__init_173"() {
 entry:
   %t8867 = ptrtoint ptr @"clo.scheme.base:code:read-string" to i64
   %t8868 = or i64 %t8867, 4
-  %t8869 = call i64 @rt_root(i64 %t8868)
+  %t8869 = call i64 @rt_root_slot(ptr @"scheme.base:read-string", i64 %t8868)
   store i64 %t8869, ptr @"scheme.base:read-string"
   ret i64 17
 }
@@ -22652,7 +22654,7 @@ define i64 @"scheme.base:__init_174"() {
 entry:
   %t8888 = ptrtoint ptr @"clo.scheme.base:code:open-output-string" to i64
   %t8889 = or i64 %t8888, 4
-  %t8890 = call i64 @rt_root(i64 %t8889)
+  %t8890 = call i64 @rt_root_slot(ptr @"scheme.base:open-output-string", i64 %t8889)
   store i64 %t8890, ptr @"scheme.base:open-output-string"
   ret i64 17
 }
@@ -22661,7 +22663,7 @@ define i64 @"scheme.base:__init_175"() {
 entry:
   %t8929 = ptrtoint ptr @"clo.scheme.base:code:get-output-string" to i64
   %t8930 = or i64 %t8929, 4
-  %t8931 = call i64 @rt_root(i64 %t8930)
+  %t8931 = call i64 @rt_root_slot(ptr @"scheme.base:get-output-string", i64 %t8930)
   store i64 %t8931, ptr @"scheme.base:get-output-string"
   ret i64 17
 }
@@ -22670,7 +22672,7 @@ define i64 @"scheme.base:__init_176"() {
 entry:
   %t9030 = ptrtoint ptr @"clo.scheme.base:code:flush-output-port" to i64
   %t9031 = or i64 %t9030, 4
-  %t9032 = call i64 @rt_root(i64 %t9031)
+  %t9032 = call i64 @rt_root_slot(ptr @"scheme.base:flush-output-port", i64 %t9031)
   store i64 %t9032, ptr @"scheme.base:flush-output-port"
   ret i64 17
 }
@@ -22679,7 +22681,7 @@ define i64 @"scheme.base:__init_177"() {
 entry:
   %t9080 = ptrtoint ptr @"clo.scheme.base:code:close-port" to i64
   %t9081 = or i64 %t9080, 4
-  %t9082 = call i64 @rt_root(i64 %t9081)
+  %t9082 = call i64 @rt_root_slot(ptr @"scheme.base:close-port", i64 %t9081)
   store i64 %t9082, ptr @"scheme.base:close-port"
   ret i64 17
 }
@@ -22688,7 +22690,7 @@ define i64 @"scheme.base:__init_178"() {
 entry:
   %t9109 = ptrtoint ptr @"clo.scheme.base:code:close-input-port" to i64
   %t9110 = or i64 %t9109, 4
-  %t9111 = call i64 @rt_root(i64 %t9110)
+  %t9111 = call i64 @rt_root_slot(ptr @"scheme.base:close-input-port", i64 %t9110)
   store i64 %t9111, ptr @"scheme.base:close-input-port"
   ret i64 17
 }
@@ -22697,7 +22699,7 @@ define i64 @"scheme.base:__init_179"() {
 entry:
   %t9138 = ptrtoint ptr @"clo.scheme.base:code:close-output-port" to i64
   %t9139 = or i64 %t9138, 4
-  %t9140 = call i64 @rt_root(i64 %t9139)
+  %t9140 = call i64 @rt_root_slot(ptr @"scheme.base:close-output-port", i64 %t9139)
   store i64 %t9140, ptr @"scheme.base:close-output-port"
   ret i64 17
 }
@@ -22706,7 +22708,7 @@ define i64 @"scheme.base:__init_180"() {
 entry:
   %t9298 = ptrtoint ptr @"clo.scheme.base:code:char-ready?" to i64
   %t9299 = or i64 %t9298, 4
-  %t9300 = call i64 @rt_root(i64 %t9299)
+  %t9300 = call i64 @rt_root_slot(ptr @"scheme.base:char-ready?", i64 %t9299)
   store i64 %t9300, ptr @"scheme.base:char-ready?"
   ret i64 17
 }
@@ -22715,7 +22717,7 @@ define i64 @"scheme.base:__init_181"() {
 entry:
   %t9367 = ptrtoint ptr @"clo.scheme.base:code:u8-ready?" to i64
   %t9368 = or i64 %t9367, 4
-  %t9369 = call i64 @rt_root(i64 %t9368)
+  %t9369 = call i64 @rt_root_slot(ptr @"scheme.base:u8-ready?", i64 %t9368)
   store i64 %t9369, ptr @"scheme.base:u8-ready?"
   ret i64 17
 }
@@ -22724,7 +22726,7 @@ define i64 @"scheme.base:__init_182"() {
 entry:
   %t9419 = ptrtoint ptr @"clo.scheme.base:code:%check-binary-port" to i64
   %t9420 = or i64 %t9419, 4
-  %t9421 = call i64 @rt_root(i64 %t9420)
+  %t9421 = call i64 @rt_root_slot(ptr @"scheme.base:%check-binary-port", i64 %t9420)
   store i64 %t9421, ptr @"scheme.base:%check-binary-port"
   ret i64 17
 }
@@ -22733,7 +22735,7 @@ define i64 @"scheme.base:__init_183"() {
 entry:
   %t9439 = ptrtoint ptr @"clo.scheme.base:code:%binary-input-arg" to i64
   %t9440 = or i64 %t9439, 4
-  %t9441 = call i64 @rt_root(i64 %t9440)
+  %t9441 = call i64 @rt_root_slot(ptr @"scheme.base:%binary-input-arg", i64 %t9440)
   store i64 %t9441, ptr @"scheme.base:%binary-input-arg"
   ret i64 17
 }
@@ -22742,7 +22744,7 @@ define i64 @"scheme.base:__init_184"() {
 entry:
   %t9459 = ptrtoint ptr @"clo.scheme.base:code:%binary-output-arg" to i64
   %t9460 = or i64 %t9459, 4
-  %t9461 = call i64 @rt_root(i64 %t9460)
+  %t9461 = call i64 @rt_root_slot(ptr @"scheme.base:%binary-output-arg", i64 %t9460)
   store i64 %t9461, ptr @"scheme.base:%binary-output-arg"
   ret i64 17
 }
@@ -22751,7 +22753,7 @@ define i64 @"scheme.base:__init_185"() {
 entry:
   %t9573 = ptrtoint ptr @"clo.scheme.base:code:%byte-range" to i64
   %t9574 = or i64 %t9573, 4
-  %t9575 = call i64 @rt_root(i64 %t9574)
+  %t9575 = call i64 @rt_root_slot(ptr @"scheme.base:%byte-range", i64 %t9574)
   store i64 %t9575, ptr @"scheme.base:%byte-range"
   ret i64 17
 }
@@ -22760,7 +22762,7 @@ define i64 @"scheme.base:__init_186"() {
 entry:
   %t9599 = ptrtoint ptr @"clo.scheme.base:code:open-input-bytevector" to i64
   %t9600 = or i64 %t9599, 4
-  %t9601 = call i64 @rt_root(i64 %t9600)
+  %t9601 = call i64 @rt_root_slot(ptr @"scheme.base:open-input-bytevector", i64 %t9600)
   store i64 %t9601, ptr @"scheme.base:open-input-bytevector"
   ret i64 17
 }
@@ -22769,7 +22771,7 @@ define i64 @"scheme.base:__init_187"() {
 entry:
   %t9606 = ptrtoint ptr @"clo.scheme.base:code:open-output-bytevector" to i64
   %t9607 = or i64 %t9606, 4
-  %t9608 = call i64 @rt_root(i64 %t9607)
+  %t9608 = call i64 @rt_root_slot(ptr @"scheme.base:open-output-bytevector", i64 %t9607)
   store i64 %t9608, ptr @"scheme.base:open-output-bytevector"
   ret i64 17
 }
@@ -22778,7 +22780,7 @@ define i64 @"scheme.base:__init_188"() {
 entry:
   %t9644 = ptrtoint ptr @"clo.scheme.base:code:get-output-bytevector" to i64
   %t9645 = or i64 %t9644, 4
-  %t9646 = call i64 @rt_root(i64 %t9645)
+  %t9646 = call i64 @rt_root_slot(ptr @"scheme.base:get-output-bytevector", i64 %t9645)
   store i64 %t9646, ptr @"scheme.base:get-output-bytevector"
   ret i64 17
 }
@@ -22787,7 +22789,7 @@ define i64 @"scheme.base:__init_189"() {
 entry:
   %t9710 = ptrtoint ptr @"clo.scheme.base:code:%byte-compact!" to i64
   %t9711 = or i64 %t9710, 4
-  %t9712 = call i64 @rt_root(i64 %t9711)
+  %t9712 = call i64 @rt_root_slot(ptr @"scheme.base:%byte-compact!", i64 %t9711)
   store i64 %t9712, ptr @"scheme.base:%byte-compact!"
   ret i64 17
 }
@@ -22796,7 +22798,7 @@ define i64 @"scheme.base:__init_190"() {
 entry:
   %t9734 = ptrtoint ptr @"clo.scheme.base:code:%byte-has?" to i64
   %t9735 = or i64 %t9734, 4
-  %t9736 = call i64 @rt_root(i64 %t9735)
+  %t9736 = call i64 @rt_root_slot(ptr @"scheme.base:%byte-has?", i64 %t9735)
   store i64 %t9736, ptr @"scheme.base:%byte-has?"
   ret i64 17
 }
@@ -22805,7 +22807,7 @@ define i64 @"scheme.base:__init_191"() {
 entry:
   %t9763 = ptrtoint ptr @"clo.scheme.base:code:%byte-at-eof?" to i64
   %t9764 = or i64 %t9763, 4
-  %t9765 = call i64 @rt_root(i64 %t9764)
+  %t9765 = call i64 @rt_root_slot(ptr @"scheme.base:%byte-at-eof?", i64 %t9764)
   store i64 %t9765, ptr @"scheme.base:%byte-at-eof?"
   ret i64 17
 }
@@ -22814,7 +22816,7 @@ define i64 @"scheme.base:__init_192"() {
 entry:
   %t9836 = ptrtoint ptr @"clo.scheme.base:code:read-u8" to i64
   %t9837 = or i64 %t9836, 4
-  %t9838 = call i64 @rt_root(i64 %t9837)
+  %t9838 = call i64 @rt_root_slot(ptr @"scheme.base:read-u8", i64 %t9837)
   store i64 %t9838, ptr @"scheme.base:read-u8"
   ret i64 17
 }
@@ -22823,7 +22825,7 @@ define i64 @"scheme.base:__init_193"() {
 entry:
   %t9891 = ptrtoint ptr @"clo.scheme.base:code:peek-u8" to i64
   %t9892 = or i64 %t9891, 4
-  %t9893 = call i64 @rt_root(i64 %t9892)
+  %t9893 = call i64 @rt_root_slot(ptr @"scheme.base:peek-u8", i64 %t9892)
   store i64 %t9893, ptr @"scheme.base:peek-u8"
   ret i64 17
 }
@@ -22832,7 +22834,7 @@ define i64 @"scheme.base:__init_194"() {
 entry:
   %t10032 = ptrtoint ptr @"clo.scheme.base:code:read-bytevector" to i64
   %t10033 = or i64 %t10032, 4
-  %t10034 = call i64 @rt_root(i64 %t10033)
+  %t10034 = call i64 @rt_root_slot(ptr @"scheme.base:read-bytevector", i64 %t10033)
   store i64 %t10034, ptr @"scheme.base:read-bytevector"
   ret i64 17
 }
@@ -22841,7 +22843,7 @@ define i64 @"scheme.base:__init_195"() {
 entry:
   %t10289 = ptrtoint ptr @"clo.scheme.base:code:read-bytevector!" to i64
   %t10290 = or i64 %t10289, 4
-  %t10291 = call i64 @rt_root(i64 %t10290)
+  %t10291 = call i64 @rt_root_slot(ptr @"scheme.base:read-bytevector!", i64 %t10290)
   store i64 %t10291, ptr @"scheme.base:read-bytevector!"
   ret i64 17
 }
@@ -22850,7 +22852,7 @@ define i64 @"scheme.base:__init_196"() {
 entry:
   %t10336 = ptrtoint ptr @"clo.scheme.base:code:%byte-reserve!" to i64
   %t10337 = or i64 %t10336, 4
-  %t10338 = call i64 @rt_root(i64 %t10337)
+  %t10338 = call i64 @rt_root_slot(ptr @"scheme.base:%byte-reserve!", i64 %t10337)
   store i64 %t10338, ptr @"scheme.base:%byte-reserve!"
   ret i64 17
 }
@@ -22859,7 +22861,7 @@ define i64 @"scheme.base:__init_197"() {
 entry:
   %t10521 = ptrtoint ptr @"clo.scheme.base:code:write-u8" to i64
   %t10522 = or i64 %t10521, 4
-  %t10523 = call i64 @rt_root(i64 %t10522)
+  %t10523 = call i64 @rt_root_slot(ptr @"scheme.base:write-u8", i64 %t10522)
   store i64 %t10523, ptr @"scheme.base:write-u8"
   ret i64 17
 }
@@ -22868,7 +22870,7 @@ define i64 @"scheme.base:__init_198"() {
 entry:
   %t10666 = ptrtoint ptr @"clo.scheme.base:code:write-bytevector" to i64
   %t10667 = or i64 %t10666, 4
-  %t10668 = call i64 @rt_root(i64 %t10667)
+  %t10668 = call i64 @rt_root_slot(ptr @"scheme.base:write-bytevector", i64 %t10667)
   store i64 %t10668, ptr @"scheme.base:write-bytevector"
   ret i64 17
 }
@@ -22877,7 +22879,7 @@ define i64 @"scheme.base:__init_199"() {
 entry:
   %t10690 = ptrtoint ptr @"clo.scheme.base:code:%flush-binary-file" to i64
   %t10691 = or i64 %t10690, 4
-  %t10692 = call i64 @rt_root(i64 %t10691)
+  %t10692 = call i64 @rt_root_slot(ptr @"scheme.base:%flush-binary-file", i64 %t10691)
   store i64 %t10692, ptr @"scheme.base:%flush-binary-file"
   ret i64 17
 }
@@ -22886,7 +22888,7 @@ define i64 @"scheme.base:__init_200"() {
 entry:
   %t10737 = ptrtoint ptr @"clo.scheme.base:code:string->utf8" to i64
   %t10738 = or i64 %t10737, 4
-  %t10739 = call i64 @rt_root(i64 %t10738)
+  %t10739 = call i64 @rt_root_slot(ptr @"scheme.base:string->utf8", i64 %t10738)
   store i64 %t10739, ptr @"scheme.base:string->utf8"
   ret i64 17
 }
@@ -22895,28 +22897,28 @@ define i64 @"scheme.base:__init_201"() {
 entry:
   %t10818 = ptrtoint ptr @"clo.scheme.base:code:utf8->string" to i64
   %t10819 = or i64 %t10818, 4
-  %t10820 = call i64 @rt_root(i64 %t10819)
+  %t10820 = call i64 @rt_root_slot(ptr @"scheme.base:utf8->string", i64 %t10819)
   store i64 %t10820, ptr @"scheme.base:utf8->string"
   ret i64 17
 }
 
 define i64 @"scheme.base:__init_202"() {
 entry:
-  %t10821 = call i64 @rt_root(i64 1)
+  %t10821 = call i64 @rt_root_slot(ptr @"scheme.base:%stdout-port", i64 1)
   store i64 %t10821, ptr @"scheme.base:%stdout-port"
   ret i64 17
 }
 
 define i64 @"scheme.base:__init_203"() {
 entry:
-  %t10822 = call i64 @rt_root(i64 1)
+  %t10822 = call i64 @rt_root_slot(ptr @"scheme.base:%stderr-port", i64 1)
   store i64 %t10822, ptr @"scheme.base:%stderr-port"
   ret i64 17
 }
 
 define i64 @"scheme.base:__init_204"() {
 entry:
-  %t10823 = call i64 @rt_root(i64 1)
+  %t10823 = call i64 @rt_root_slot(ptr @"scheme.base:%stdin-port", i64 1)
   store i64 %t10823, ptr @"scheme.base:%stdin-port"
   ret i64 17
 }
@@ -22925,7 +22927,7 @@ define i64 @"scheme.base:__init_205"() {
 entry:
   %t10880 = ptrtoint ptr @"clo.scheme.base:code:current-output-port" to i64
   %t10881 = or i64 %t10880, 4
-  %t10882 = call i64 @rt_root(i64 %t10881)
+  %t10882 = call i64 @rt_root_slot(ptr @"scheme.base:current-output-port", i64 %t10881)
   store i64 %t10882, ptr @"scheme.base:current-output-port"
   ret i64 17
 }
@@ -22934,7 +22936,7 @@ define i64 @"scheme.base:__init_206"() {
 entry:
   %t10930 = ptrtoint ptr @"clo.scheme.base:code:current-error-port" to i64
   %t10931 = or i64 %t10930, 4
-  %t10932 = call i64 @rt_root(i64 %t10931)
+  %t10932 = call i64 @rt_root_slot(ptr @"scheme.base:current-error-port", i64 %t10931)
   store i64 %t10932, ptr @"scheme.base:current-error-port"
   ret i64 17
 }
@@ -22943,7 +22945,7 @@ define i64 @"scheme.base:__init_207"() {
 entry:
   %t11010 = ptrtoint ptr @"clo.scheme.base:code:current-input-port" to i64
   %t11011 = or i64 %t11010, 4
-  %t11012 = call i64 @rt_root(i64 %t11011)
+  %t11012 = call i64 @rt_root_slot(ptr @"scheme.base:current-input-port", i64 %t11011)
   store i64 %t11012, ptr @"scheme.base:current-input-port"
   ret i64 17
 }
@@ -22952,7 +22954,7 @@ define i64 @"scheme.base:__init_208"() {
 entry:
   %t11054 = ptrtoint ptr @"clo.scheme.base:code:call-with-port" to i64
   %t11055 = or i64 %t11054, 4
-  %t11056 = call i64 @rt_root(i64 %t11055)
+  %t11056 = call i64 @rt_root_slot(ptr @"scheme.base:call-with-port", i64 %t11055)
   store i64 %t11056, ptr @"scheme.base:call-with-port"
   ret i64 17
 }

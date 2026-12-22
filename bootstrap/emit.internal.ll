@@ -51,6 +51,8 @@ declare i64 @rt_make_vector_1(i64)
 declare i64 @rt_make_bytevector_1(i64)
 declare i64 @rt_port_write_string_from(i64, i64, i64)
 declare i64 @rt_port_write_string_range(i64, i64, i64, i64)
+declare i64 @rt_port_write_u8(i64, i64)
+declare i64 @rt_port_write_bytes(i64, i64, i64, i64)
 declare i64 @rt_string_copy_from(i64, i64)
 declare i64 @rt_eq_p(i64, i64)
 declare i64 @rt_eqv_p(i64, i64)
@@ -125,7 +127,7 @@ declare i64 @rt_repl_mode()
 declare i64 @rt_repl_input()
 declare i64 @rt_repl_state_ref()
 declare i64 @rt_repl_state_set(i64)
-declare i64 @rt_root(i64)
+declare i64 @rt_root_slot(ptr, i64)
 declare i64 @rt_display(i64)
 declare i64 @rt_write_val(i64)
 declare i64 @rt_write_simple_val(i64)
@@ -1760,7 +1762,7 @@ else178:
   %t483 = call i64 @rt_car(i64 %t482)
   %t484 = load i64, ptr @"emit.internal:*winds*"
   %t485 = call i64 @rt_cdr(i64 %t484)
-  %t486 = call i64 @rt_root(i64 %t485)
+  %t486 = call i64 @rt_root_slot(ptr @"emit.internal:*winds*", i64 %t485)
   store i64 %t486, ptr @"emit.internal:*winds*"
   %t487 = call i64 @rt_cdr(i64 %t483)
   call void @rt_check_callable(i64 %t487)
@@ -1825,7 +1827,7 @@ argok182:
   %t521 = call i64 @rt_build_rest(i64 %argc, i64 0, i64 8, ptr %restspill, ptr %overflow)
   %t522 = load i64, ptr @"emit.internal:*winds*"
   %t523 = call i64 @rt_cdr(i64 %t522)
-  %t524 = call i64 @rt_root(i64 %t523)
+  %t524 = call i64 @rt_root_slot(ptr @"emit.internal:*winds*", i64 %t523)
   store i64 %t524, ptr @"emit.internal:*winds*"
   %t525 = and i64 %self, -8
   %t526 = inttoptr i64 %t525 to ptr
@@ -1873,7 +1875,7 @@ define fastcc i64 @"min-entry:$emit.internal$ccode_559"(i64 %self, i64 %argc, i6
 entry:
   %t562 = load i64, ptr @"emit.internal:*winds*"
   %t563 = call i64 @rt_cdr(i64 %t562)
-  %t564 = call i64 @rt_root(i64 %t563)
+  %t564 = call i64 @rt_root_slot(ptr @"emit.internal:*winds*", i64 %t563)
   store i64 %t564, ptr @"emit.internal:*winds*"
   %t565 = and i64 %self, -8
   %t566 = inttoptr i64 %t565 to ptr
@@ -1934,7 +1936,7 @@ argok184:
   %t608 = call i64 @rt_cons(i64 %a0, i64 %a2)
   %t609 = load i64, ptr @"emit.internal:*winds*"
   %t610 = call i64 @rt_cons(i64 %t608, i64 %t609)
-  %t611 = call i64 @rt_root(i64 %t610)
+  %t611 = call i64 @rt_root_slot(ptr @"emit.internal:*winds*", i64 %t610)
   store i64 %t611, ptr @"emit.internal:*winds*"
   %t612 = call ptr @rt_alloc_words(i64 2)
   %t613 = ptrtoint ptr %t612 to i64
@@ -2622,7 +2624,7 @@ arityerr311:
   call void @rt_arity_error(i64 1, i64 %argc, ptr @.proc.85)
   unreachable
 argok312:
-  %t965 = call i64 @rt_root(i64 %a0)
+  %t965 = call i64 @rt_root_slot(ptr @"emit.internal:rd-more", i64 %a0)
   store i64 %t965, ptr @"emit.internal:rd-more"
   ret i64 17
 }
@@ -12188,7 +12190,7 @@ else2109:
   %t6303 = ptrtoint ptr @.str.obj.343 to i64
   %t6304 = or i64 %t6303, 7
   %t6305 = call i64 @rt_make_record_type(i64 %t6304)
-  %t6306 = call i64 @rt_root(i64 %t6305)
+  %t6306 = call i64 @rt_root_slot(ptr @"emit.internal:%port-rtd-cell", i64 %t6305)
   store i64 %t6306, ptr @"emit.internal:%port-rtd-cell"
   %t6307 = load i64, ptr @"emit.internal:%port-rtd-cell"
   ret i64 %t6307
@@ -12550,7 +12552,7 @@ define i64 @"emit.internal:__init_1"() {
 entry:
   %t11 = ptrtoint ptr @"clo.emit.internal:code:list" to i64
   %t12 = or i64 %t11, 4
-  %t13 = call i64 @rt_root(i64 %t12)
+  %t13 = call i64 @rt_root_slot(ptr @"emit.internal:list", i64 %t12)
   store i64 %t13, ptr @"emit.internal:list"
   ret i64 17
 }
@@ -12559,7 +12561,7 @@ define i64 @"emit.internal:__init_2"() {
 entry:
   %t17 = ptrtoint ptr @"clo.emit.internal:code:caar" to i64
   %t18 = or i64 %t17, 4
-  %t19 = call i64 @rt_root(i64 %t18)
+  %t19 = call i64 @rt_root_slot(ptr @"emit.internal:caar", i64 %t18)
   store i64 %t19, ptr @"emit.internal:caar"
   ret i64 17
 }
@@ -12568,7 +12570,7 @@ define i64 @"emit.internal:__init_3"() {
 entry:
   %t23 = ptrtoint ptr @"clo.emit.internal:code:cadr" to i64
   %t24 = or i64 %t23, 4
-  %t25 = call i64 @rt_root(i64 %t24)
+  %t25 = call i64 @rt_root_slot(ptr @"emit.internal:cadr", i64 %t24)
   store i64 %t25, ptr @"emit.internal:cadr"
   ret i64 17
 }
@@ -12577,7 +12579,7 @@ define i64 @"emit.internal:__init_4"() {
 entry:
   %t29 = ptrtoint ptr @"clo.emit.internal:code:cdar" to i64
   %t30 = or i64 %t29, 4
-  %t31 = call i64 @rt_root(i64 %t30)
+  %t31 = call i64 @rt_root_slot(ptr @"emit.internal:cdar", i64 %t30)
   store i64 %t31, ptr @"emit.internal:cdar"
   ret i64 17
 }
@@ -12586,7 +12588,7 @@ define i64 @"emit.internal:__init_5"() {
 entry:
   %t35 = ptrtoint ptr @"clo.emit.internal:code:cddr" to i64
   %t36 = or i64 %t35, 4
-  %t37 = call i64 @rt_root(i64 %t36)
+  %t37 = call i64 @rt_root_slot(ptr @"emit.internal:cddr", i64 %t36)
   store i64 %t37, ptr @"emit.internal:cddr"
   ret i64 17
 }
@@ -12595,7 +12597,7 @@ define i64 @"emit.internal:__init_6"() {
 entry:
   %t46 = ptrtoint ptr @"clo.emit.internal:code:caaar" to i64
   %t47 = or i64 %t46, 4
-  %t48 = call i64 @rt_root(i64 %t47)
+  %t48 = call i64 @rt_root_slot(ptr @"emit.internal:caaar", i64 %t47)
   store i64 %t48, ptr @"emit.internal:caaar"
   ret i64 17
 }
@@ -12604,7 +12606,7 @@ define i64 @"emit.internal:__init_7"() {
 entry:
   %t57 = ptrtoint ptr @"clo.emit.internal:code:caadr" to i64
   %t58 = or i64 %t57, 4
-  %t59 = call i64 @rt_root(i64 %t58)
+  %t59 = call i64 @rt_root_slot(ptr @"emit.internal:caadr", i64 %t58)
   store i64 %t59, ptr @"emit.internal:caadr"
   ret i64 17
 }
@@ -12613,7 +12615,7 @@ define i64 @"emit.internal:__init_8"() {
 entry:
   %t68 = ptrtoint ptr @"clo.emit.internal:code:cadar" to i64
   %t69 = or i64 %t68, 4
-  %t70 = call i64 @rt_root(i64 %t69)
+  %t70 = call i64 @rt_root_slot(ptr @"emit.internal:cadar", i64 %t69)
   store i64 %t70, ptr @"emit.internal:cadar"
   ret i64 17
 }
@@ -12622,7 +12624,7 @@ define i64 @"emit.internal:__init_9"() {
 entry:
   %t79 = ptrtoint ptr @"clo.emit.internal:code:caddr" to i64
   %t80 = or i64 %t79, 4
-  %t81 = call i64 @rt_root(i64 %t80)
+  %t81 = call i64 @rt_root_slot(ptr @"emit.internal:caddr", i64 %t80)
   store i64 %t81, ptr @"emit.internal:caddr"
   ret i64 17
 }
@@ -12631,7 +12633,7 @@ define i64 @"emit.internal:__init_10"() {
 entry:
   %t90 = ptrtoint ptr @"clo.emit.internal:code:cdaar" to i64
   %t91 = or i64 %t90, 4
-  %t92 = call i64 @rt_root(i64 %t91)
+  %t92 = call i64 @rt_root_slot(ptr @"emit.internal:cdaar", i64 %t91)
   store i64 %t92, ptr @"emit.internal:cdaar"
   ret i64 17
 }
@@ -12640,7 +12642,7 @@ define i64 @"emit.internal:__init_11"() {
 entry:
   %t101 = ptrtoint ptr @"clo.emit.internal:code:cdadr" to i64
   %t102 = or i64 %t101, 4
-  %t103 = call i64 @rt_root(i64 %t102)
+  %t103 = call i64 @rt_root_slot(ptr @"emit.internal:cdadr", i64 %t102)
   store i64 %t103, ptr @"emit.internal:cdadr"
   ret i64 17
 }
@@ -12649,7 +12651,7 @@ define i64 @"emit.internal:__init_12"() {
 entry:
   %t112 = ptrtoint ptr @"clo.emit.internal:code:cddar" to i64
   %t113 = or i64 %t112, 4
-  %t114 = call i64 @rt_root(i64 %t113)
+  %t114 = call i64 @rt_root_slot(ptr @"emit.internal:cddar", i64 %t113)
   store i64 %t114, ptr @"emit.internal:cddar"
   ret i64 17
 }
@@ -12658,7 +12660,7 @@ define i64 @"emit.internal:__init_13"() {
 entry:
   %t123 = ptrtoint ptr @"clo.emit.internal:code:cdddr" to i64
   %t124 = or i64 %t123, 4
-  %t125 = call i64 @rt_root(i64 %t124)
+  %t125 = call i64 @rt_root_slot(ptr @"emit.internal:cdddr", i64 %t124)
   store i64 %t125, ptr @"emit.internal:cdddr"
   ret i64 17
 }
@@ -12667,7 +12669,7 @@ define i64 @"emit.internal:__init_14"() {
 entry:
   %t143 = ptrtoint ptr @"clo.emit.internal:code:length" to i64
   %t144 = or i64 %t143, 4
-  %t145 = call i64 @rt_root(i64 %t144)
+  %t145 = call i64 @rt_root_slot(ptr @"emit.internal:length", i64 %t144)
   store i64 %t145, ptr @"emit.internal:length"
   ret i64 17
 }
@@ -12676,7 +12678,7 @@ define i64 @"emit.internal:__init_15"() {
 entry:
   %t157 = ptrtoint ptr @"clo.emit.internal:code:reverse" to i64
   %t158 = or i64 %t157, 4
-  %t159 = call i64 @rt_root(i64 %t158)
+  %t159 = call i64 @rt_root_slot(ptr @"emit.internal:reverse", i64 %t158)
   store i64 %t159, ptr @"emit.internal:reverse"
   ret i64 17
 }
@@ -12685,7 +12687,7 @@ define i64 @"emit.internal:__init_16"() {
 entry:
   %t186 = ptrtoint ptr @"clo.emit.internal:code:filter" to i64
   %t187 = or i64 %t186, 4
-  %t188 = call i64 @rt_root(i64 %t187)
+  %t188 = call i64 @rt_root_slot(ptr @"emit.internal:filter", i64 %t187)
   store i64 %t188, ptr @"emit.internal:filter"
   ret i64 17
 }
@@ -12694,7 +12696,7 @@ define i64 @"emit.internal:__init_17"() {
 entry:
   %t205 = ptrtoint ptr @"clo.emit.internal:code:fold-right" to i64
   %t206 = or i64 %t205, 4
-  %t207 = call i64 @rt_root(i64 %t206)
+  %t207 = call i64 @rt_root_slot(ptr @"emit.internal:fold-right", i64 %t206)
   store i64 %t207, ptr @"emit.internal:fold-right"
   ret i64 17
 }
@@ -12703,7 +12705,7 @@ define i64 @"emit.internal:__init_18"() {
 entry:
   %t216 = ptrtoint ptr @"clo.emit.internal:code:cadddr" to i64
   %t217 = or i64 %t216, 4
-  %t218 = call i64 @rt_root(i64 %t217)
+  %t218 = call i64 @rt_root_slot(ptr @"emit.internal:cadddr", i64 %t217)
   store i64 %t218, ptr @"emit.internal:cadddr"
   ret i64 17
 }
@@ -12712,7 +12714,7 @@ define i64 @"emit.internal:__init_19"() {
 entry:
   %t255 = ptrtoint ptr @"clo.emit.internal:code:iota" to i64
   %t256 = or i64 %t255, 4
-  %t257 = call i64 @rt_root(i64 %t256)
+  %t257 = call i64 @rt_root_slot(ptr @"emit.internal:iota", i64 %t256)
   store i64 %t257, ptr @"emit.internal:iota"
   ret i64 17
 }
@@ -12721,7 +12723,7 @@ define i64 @"emit.internal:__init_20"() {
 entry:
   %t260 = ptrtoint ptr @"clo.emit.internal:code:void" to i64
   %t261 = or i64 %t260, 4
-  %t262 = call i64 @rt_root(i64 %t261)
+  %t262 = call i64 @rt_root_slot(ptr @"emit.internal:void", i64 %t261)
   store i64 %t262, ptr @"emit.internal:void"
   ret i64 17
 }
@@ -12730,7 +12732,7 @@ define i64 @"emit.internal:__init_21"() {
 entry:
   %t351 = ptrtoint ptr @"clo.emit.internal:code:%digit-in-radix" to i64
   %t352 = or i64 %t351, 4
-  %t353 = call i64 @rt_root(i64 %t352)
+  %t353 = call i64 @rt_root_slot(ptr @"emit.internal:%digit-in-radix", i64 %t352)
   store i64 %t353, ptr @"emit.internal:%digit-in-radix"
   ret i64 17
 }
@@ -12739,7 +12741,7 @@ define i64 @"emit.internal:__init_22"() {
 entry:
   %t402 = ptrtoint ptr @"clo.emit.internal:code:%radix-digits" to i64
   %t403 = or i64 %t402, 4
-  %t404 = call i64 @rt_root(i64 %t403)
+  %t404 = call i64 @rt_root_slot(ptr @"emit.internal:%radix-digits", i64 %t403)
   store i64 %t404, ptr @"emit.internal:%radix-digits"
   ret i64 17
 }
@@ -12748,14 +12750,14 @@ define i64 @"emit.internal:__init_23"() {
 entry:
   %t471 = ptrtoint ptr @"clo.emit.internal:code:%string->int" to i64
   %t472 = or i64 %t471, 4
-  %t473 = call i64 @rt_root(i64 %t472)
+  %t473 = call i64 @rt_root_slot(ptr @"emit.internal:%string->int", i64 %t472)
   store i64 %t473, ptr @"emit.internal:%string->int"
   ret i64 17
 }
 
 define i64 @"emit.internal:__init_24"() {
 entry:
-  %t474 = call i64 @rt_root(i64 2)
+  %t474 = call i64 @rt_root_slot(ptr @"emit.internal:*winds*", i64 2)
   store i64 %t474, ptr @"emit.internal:*winds*"
   ret i64 17
 }
@@ -12764,7 +12766,7 @@ define i64 @"emit.internal:__init_25"() {
 entry:
   %t499 = ptrtoint ptr @"clo.emit.internal:code:%unwind-to" to i64
   %t500 = or i64 %t499, 4
-  %t501 = call i64 @rt_root(i64 %t500)
+  %t501 = call i64 @rt_root_slot(ptr @"emit.internal:%unwind-to", i64 %t500)
   store i64 %t501, ptr @"emit.internal:%unwind-to"
   ret i64 17
 }
@@ -12773,7 +12775,7 @@ define i64 @"emit.internal:__init_26"() {
 entry:
   %t509 = ptrtoint ptr @"clo.emit.internal:code:unwind-all!" to i64
   %t510 = or i64 %t509, 4
-  %t511 = call i64 @rt_root(i64 %t510)
+  %t511 = call i64 @rt_root_slot(ptr @"emit.internal:unwind-all!", i64 %t510)
   store i64 %t511, ptr @"emit.internal:unwind-all!"
   ret i64 17
 }
@@ -12782,7 +12784,7 @@ define i64 @"emit.internal:__init_27"() {
 entry:
   %t622 = ptrtoint ptr @"clo.emit.internal:code:dynamic-wind" to i64
   %t623 = or i64 %t622, 4
-  %t624 = call i64 @rt_root(i64 %t623)
+  %t624 = call i64 @rt_root_slot(ptr @"emit.internal:dynamic-wind", i64 %t623)
   store i64 %t624, ptr @"emit.internal:dynamic-wind"
   ret i64 17
 }
@@ -12791,7 +12793,7 @@ define i64 @"emit.internal:__init_28"() {
 entry:
   %t662 = ptrtoint ptr @"clo.emit.internal:code:list->vector" to i64
   %t663 = or i64 %t662, 4
-  %t664 = call i64 @rt_root(i64 %t663)
+  %t664 = call i64 @rt_root_slot(ptr @"emit.internal:list->vector", i64 %t663)
   store i64 %t664, ptr @"emit.internal:list->vector"
   ret i64 17
 }
@@ -12800,7 +12802,7 @@ define i64 @"emit.internal:__init_29"() {
 entry:
   %t702 = ptrtoint ptr @"clo.emit.internal:code:list->bytevector" to i64
   %t703 = or i64 %t702, 4
-  %t704 = call i64 @rt_root(i64 %t703)
+  %t704 = call i64 @rt_root_slot(ptr @"emit.internal:list->bytevector", i64 %t703)
   store i64 %t704, ptr @"emit.internal:list->bytevector"
   ret i64 17
 }
@@ -12809,7 +12811,7 @@ define i64 @"emit.internal:__init_30"() {
 entry:
   %t731 = ptrtoint ptr @"clo.emit.internal:code:values" to i64
   %t732 = or i64 %t731, 4
-  %t733 = call i64 @rt_root(i64 %t732)
+  %t733 = call i64 @rt_root_slot(ptr @"emit.internal:values", i64 %t732)
   store i64 %t733, ptr @"emit.internal:values"
   ret i64 17
 }
@@ -12818,7 +12820,7 @@ define i64 @"emit.internal:__init_31"() {
 entry:
   %t775 = ptrtoint ptr @"clo.emit.internal:code:call-with-values" to i64
   %t776 = or i64 %t775, 4
-  %t777 = call i64 @rt_root(i64 %t776)
+  %t777 = call i64 @rt_root_slot(ptr @"emit.internal:call-with-values", i64 %t776)
   store i64 %t777, ptr @"emit.internal:call-with-values"
   ret i64 17
 }
@@ -12827,7 +12829,7 @@ define i64 @"emit.internal:__init_32"() {
 entry:
   %t827 = ptrtoint ptr @"clo.emit.internal:code:rd-ws?" to i64
   %t828 = or i64 %t827, 4
-  %t829 = call i64 @rt_root(i64 %t828)
+  %t829 = call i64 @rt_root_slot(ptr @"emit.internal:rd-ws?", i64 %t828)
   store i64 %t829, ptr @"emit.internal:rd-ws?"
   ret i64 17
 }
@@ -12836,7 +12838,7 @@ define i64 @"emit.internal:__init_33"() {
 entry:
   %t847 = ptrtoint ptr @"clo.emit.internal:code:rd-digit?" to i64
   %t848 = or i64 %t847, 4
-  %t849 = call i64 @rt_root(i64 %t848)
+  %t849 = call i64 @rt_root_slot(ptr @"emit.internal:rd-digit?", i64 %t848)
   store i64 %t849, ptr @"emit.internal:rd-digit?"
   ret i64 17
 }
@@ -12845,7 +12847,7 @@ define i64 @"emit.internal:__init_34"() {
 entry:
   %t906 = ptrtoint ptr @"clo.emit.internal:code:rd-delim?" to i64
   %t907 = or i64 %t906, 4
-  %t908 = call i64 @rt_root(i64 %t907)
+  %t908 = call i64 @rt_root_slot(ptr @"emit.internal:rd-delim?", i64 %t907)
   store i64 %t908, ptr @"emit.internal:rd-delim?"
   ret i64 17
 }
@@ -12854,7 +12856,7 @@ define i64 @"emit.internal:__init_35"() {
 entry:
   %t918 = ptrtoint ptr @"clo.emit.internal:code:rd-fail-code" to i64
   %t919 = or i64 %t918, 4
-  %t920 = call i64 @rt_root(i64 %t919)
+  %t920 = call i64 @rt_root_slot(ptr @"emit.internal:rd-fail-code", i64 %t919)
   store i64 %t920, ptr @"emit.internal:rd-fail-code"
   ret i64 17
 }
@@ -12863,7 +12865,7 @@ define i64 @"emit.internal:__init_36"() {
 entry:
   %t929 = ptrtoint ptr @"clo.emit.internal:code:rd-fail?" to i64
   %t930 = or i64 %t929, 4
-  %t931 = call i64 @rt_root(i64 %t930)
+  %t931 = call i64 @rt_root_slot(ptr @"emit.internal:rd-fail?", i64 %t930)
   store i64 %t931, ptr @"emit.internal:rd-fail?"
   ret i64 17
 }
@@ -12872,7 +12874,7 @@ define i64 @"emit.internal:__init_37"() {
 entry:
   %t949 = ptrtoint ptr @"clo.emit.internal:code:rd-fail-pos" to i64
   %t950 = or i64 %t949, 4
-  %t951 = call i64 @rt_root(i64 %t950)
+  %t951 = call i64 @rt_root_slot(ptr @"emit.internal:rd-fail-pos", i64 %t950)
   store i64 %t951, ptr @"emit.internal:rd-fail-pos"
   ret i64 17
 }
@@ -12881,14 +12883,14 @@ define i64 @"emit.internal:__init_38"() {
 entry:
   %t960 = ptrtoint ptr @"clo.emit.internal:code:rd-fail" to i64
   %t961 = or i64 %t960, 4
-  %t962 = call i64 @rt_root(i64 %t961)
+  %t962 = call i64 @rt_root_slot(ptr @"emit.internal:rd-fail", i64 %t961)
   store i64 %t962, ptr @"emit.internal:rd-fail"
   ret i64 17
 }
 
 define i64 @"emit.internal:__init_39"() {
 entry:
-  %t963 = call i64 @rt_root(i64 1)
+  %t963 = call i64 @rt_root_slot(ptr @"emit.internal:rd-more", i64 1)
   store i64 %t963, ptr @"emit.internal:rd-more"
   ret i64 17
 }
@@ -12897,7 +12899,7 @@ define i64 @"emit.internal:__init_40"() {
 entry:
   %t966 = ptrtoint ptr @"clo.emit.internal:code:rd-set-more!" to i64
   %t967 = or i64 %t966, 4
-  %t968 = call i64 @rt_root(i64 %t967)
+  %t968 = call i64 @rt_root_slot(ptr @"emit.internal:rd-set-more!", i64 %t967)
   store i64 %t968, ptr @"emit.internal:rd-set-more!"
   ret i64 17
 }
@@ -12906,7 +12908,7 @@ define i64 @"emit.internal:__init_41"() {
 entry:
   %t978 = ptrtoint ptr @"clo.emit.internal:code:rd-refill" to i64
   %t979 = or i64 %t978, 4
-  %t980 = call i64 @rt_root(i64 %t979)
+  %t980 = call i64 @rt_root_slot(ptr @"emit.internal:rd-refill", i64 %t979)
   store i64 %t980, ptr @"emit.internal:rd-refill"
   ret i64 17
 }
@@ -12915,7 +12917,7 @@ define i64 @"emit.internal:__init_42"() {
 entry:
   %t1004 = ptrtoint ptr @"clo.emit.internal:code:rd-view-past" to i64
   %t1005 = or i64 %t1004, 4
-  %t1006 = call i64 @rt_root(i64 %t1005)
+  %t1006 = call i64 @rt_root_slot(ptr @"emit.internal:rd-view-past", i64 %t1005)
   store i64 %t1006, ptr @"emit.internal:rd-view-past"
   ret i64 17
 }
@@ -12924,7 +12926,7 @@ define i64 @"emit.internal:__init_43"() {
 entry:
   %t1033 = ptrtoint ptr @"clo.emit.internal:code:rd-latest" to i64
   %t1034 = or i64 %t1033, 4
-  %t1035 = call i64 @rt_root(i64 %t1034)
+  %t1035 = call i64 @rt_root_slot(ptr @"emit.internal:rd-latest", i64 %t1034)
   store i64 %t1035, ptr @"emit.internal:rd-latest"
   ret i64 17
 }
@@ -12933,7 +12935,7 @@ define i64 @"emit.internal:__init_44"() {
 entry:
   %t1073 = ptrtoint ptr @"clo.emit.internal:code:rd-state" to i64
   %t1074 = or i64 %t1073, 4
-  %t1075 = call i64 @rt_root(i64 %t1074)
+  %t1075 = call i64 @rt_root_slot(ptr @"emit.internal:rd-state", i64 %t1074)
   store i64 %t1075, ptr @"emit.internal:rd-state"
   ret i64 17
 }
@@ -12942,7 +12944,7 @@ define i64 @"emit.internal:__init_45"() {
 entry:
   %t1101 = ptrtoint ptr @"clo.emit.internal:code:rd-state-from-cell" to i64
   %t1102 = or i64 %t1101, 4
-  %t1103 = call i64 @rt_root(i64 %t1102)
+  %t1103 = call i64 @rt_root_slot(ptr @"emit.internal:rd-state-from-cell", i64 %t1102)
   store i64 %t1103, ptr @"emit.internal:rd-state-from-cell"
   ret i64 17
 }
@@ -12951,7 +12953,7 @@ define i64 @"emit.internal:__init_46"() {
 entry:
   %t1112 = ptrtoint ptr @"clo.emit.internal:code:rd-state-child" to i64
   %t1113 = or i64 %t1112, 4
-  %t1114 = call i64 @rt_root(i64 %t1113)
+  %t1114 = call i64 @rt_root_slot(ptr @"emit.internal:rd-state-child", i64 %t1113)
   store i64 %t1114, ptr @"emit.internal:rd-state-child"
   ret i64 17
 }
@@ -12960,7 +12962,7 @@ define i64 @"emit.internal:__init_47"() {
 entry:
   %t1118 = ptrtoint ptr @"clo.emit.internal:code:rd-fold?" to i64
   %t1119 = or i64 %t1118, 4
-  %t1120 = call i64 @rt_root(i64 %t1119)
+  %t1120 = call i64 @rt_root_slot(ptr @"emit.internal:rd-fold?", i64 %t1119)
   store i64 %t1120, ptr @"emit.internal:rd-fold?"
   ret i64 17
 }
@@ -12969,7 +12971,7 @@ define i64 @"emit.internal:__init_48"() {
 entry:
   %t1124 = ptrtoint ptr @"clo.emit.internal:code:rd-set-fold!" to i64
   %t1125 = or i64 %t1124, 4
-  %t1126 = call i64 @rt_root(i64 %t1125)
+  %t1126 = call i64 @rt_root_slot(ptr @"emit.internal:rd-set-fold!", i64 %t1125)
   store i64 %t1126, ptr @"emit.internal:rd-set-fold!"
   ret i64 17
 }
@@ -12978,7 +12980,7 @@ define i64 @"emit.internal:__init_49"() {
 entry:
   %t1216 = ptrtoint ptr @"clo.emit.internal:code:rd-match-at?" to i64
   %t1217 = or i64 %t1216, 4
-  %t1218 = call i64 @rt_root(i64 %t1217)
+  %t1218 = call i64 @rt_root_slot(ptr @"emit.internal:rd-match-at?", i64 %t1217)
   store i64 %t1218, ptr @"emit.internal:rd-match-at?"
   ret i64 17
 }
@@ -12987,7 +12989,7 @@ define i64 @"emit.internal:__init_50"() {
 entry:
   %t1253 = ptrtoint ptr @"clo.emit.internal:code:rd-directive-end" to i64
   %t1254 = or i64 %t1253, 4
-  %t1255 = call i64 @rt_root(i64 %t1254)
+  %t1255 = call i64 @rt_root_slot(ptr @"emit.internal:rd-directive-end", i64 %t1254)
   store i64 %t1255, ptr @"emit.internal:rd-directive-end"
   ret i64 17
 }
@@ -12996,7 +12998,7 @@ define i64 @"emit.internal:__init_51"() {
 entry:
   %t1311 = ptrtoint ptr @"clo.emit.internal:code:rd-skip-line" to i64
   %t1312 = or i64 %t1311, 4
-  %t1313 = call i64 @rt_root(i64 %t1312)
+  %t1313 = call i64 @rt_root_slot(ptr @"emit.internal:rd-skip-line", i64 %t1312)
   store i64 %t1313, ptr @"emit.internal:rd-skip-line"
   ret i64 17
 }
@@ -13005,7 +13007,7 @@ define i64 @"emit.internal:__init_52"() {
 entry:
   %t1357 = ptrtoint ptr @"clo.emit.internal:code:rd-block-open?" to i64
   %t1358 = or i64 %t1357, 4
-  %t1359 = call i64 @rt_root(i64 %t1358)
+  %t1359 = call i64 @rt_root_slot(ptr @"emit.internal:rd-block-open?", i64 %t1358)
   store i64 %t1359, ptr @"emit.internal:rd-block-open?"
   ret i64 17
 }
@@ -13014,7 +13016,7 @@ define i64 @"emit.internal:__init_53"() {
 entry:
   %t1517 = ptrtoint ptr @"clo.emit.internal:code:rd-skip-block" to i64
   %t1518 = or i64 %t1517, 4
-  %t1519 = call i64 @rt_root(i64 %t1518)
+  %t1519 = call i64 @rt_root_slot(ptr @"emit.internal:rd-skip-block", i64 %t1518)
   store i64 %t1519, ptr @"emit.internal:rd-skip-block"
   ret i64 17
 }
@@ -13023,7 +13025,7 @@ define i64 @"emit.internal:__init_54"() {
 entry:
   %t1696 = ptrtoint ptr @"clo.emit.internal:code:rd-skip-ws" to i64
   %t1697 = or i64 %t1696, 4
-  %t1698 = call i64 @rt_root(i64 %t1697)
+  %t1698 = call i64 @rt_root_slot(ptr @"emit.internal:rd-skip-ws", i64 %t1697)
   store i64 %t1698, ptr @"emit.internal:rd-skip-ws"
   ret i64 17
 }
@@ -13032,7 +13034,7 @@ define i64 @"emit.internal:__init_55"() {
 entry:
   %t1744 = ptrtoint ptr @"clo.emit.internal:code:rd-token-end" to i64
   %t1745 = or i64 %t1744, 4
-  %t1746 = call i64 @rt_root(i64 %t1745)
+  %t1746 = call i64 @rt_root_slot(ptr @"emit.internal:rd-token-end", i64 %t1745)
   store i64 %t1746, ptr @"emit.internal:rd-token-end"
   ret i64 17
 }
@@ -13041,7 +13043,7 @@ define i64 @"emit.internal:__init_56"() {
 entry:
   %t1778 = ptrtoint ptr @"clo.emit.internal:code:rd-all-digits?" to i64
   %t1779 = or i64 %t1778, 4
-  %t1780 = call i64 @rt_root(i64 %t1779)
+  %t1780 = call i64 @rt_root_slot(ptr @"emit.internal:rd-all-digits?", i64 %t1779)
   store i64 %t1780, ptr @"emit.internal:rd-all-digits?"
   ret i64 17
 }
@@ -13050,7 +13052,7 @@ define i64 @"emit.internal:__init_57"() {
 entry:
   %t1838 = ptrtoint ptr @"clo.emit.internal:code:rd-numeric?" to i64
   %t1839 = or i64 %t1838, 4
-  %t1840 = call i64 @rt_root(i64 %t1839)
+  %t1840 = call i64 @rt_root_slot(ptr @"emit.internal:rd-numeric?", i64 %t1839)
   store i64 %t1840, ptr @"emit.internal:rd-numeric?"
   ret i64 17
 }
@@ -13059,7 +13061,7 @@ define i64 @"emit.internal:__init_58"() {
 entry:
   %t1891 = ptrtoint ptr @"clo.emit.internal:code:rd-digits" to i64
   %t1892 = or i64 %t1891, 4
-  %t1893 = call i64 @rt_root(i64 %t1892)
+  %t1893 = call i64 @rt_root_slot(ptr @"emit.internal:rd-digits", i64 %t1892)
   store i64 %t1893, ptr @"emit.internal:rd-digits"
   ret i64 17
 }
@@ -13068,7 +13070,7 @@ define i64 @"emit.internal:__init_59"() {
 entry:
   %t1944 = ptrtoint ptr @"clo.emit.internal:code:rd-digits-neg" to i64
   %t1945 = or i64 %t1944, 4
-  %t1946 = call i64 @rt_root(i64 %t1945)
+  %t1946 = call i64 @rt_root_slot(ptr @"emit.internal:rd-digits-neg", i64 %t1945)
   store i64 %t1946, ptr @"emit.internal:rd-digits-neg"
   ret i64 17
 }
@@ -13077,7 +13079,7 @@ define i64 @"emit.internal:__init_60"() {
 entry:
   %t1985 = ptrtoint ptr @"clo.emit.internal:code:rd-parse-int" to i64
   %t1986 = or i64 %t1985, 4
-  %t1987 = call i64 @rt_root(i64 %t1986)
+  %t1987 = call i64 @rt_root_slot(ptr @"emit.internal:rd-parse-int", i64 %t1986)
   store i64 %t1987, ptr @"emit.internal:rd-parse-int"
   ret i64 17
 }
@@ -13086,7 +13088,7 @@ define i64 @"emit.internal:__init_61"() {
 entry:
   %t1997 = ptrtoint ptr @"clo.emit.internal:code:rd-dotchar?" to i64
   %t1998 = or i64 %t1997, 4
-  %t1999 = call i64 @rt_root(i64 %t1998)
+  %t1999 = call i64 @rt_root_slot(ptr @"emit.internal:rd-dotchar?", i64 %t1998)
   store i64 %t1999, ptr @"emit.internal:rd-dotchar?"
   ret i64 17
 }
@@ -13095,7 +13097,7 @@ define i64 @"emit.internal:__init_62"() {
 entry:
   %t2017 = ptrtoint ptr @"clo.emit.internal:code:rd-exp-char?" to i64
   %t2018 = or i64 %t2017, 4
-  %t2019 = call i64 @rt_root(i64 %t2018)
+  %t2019 = call i64 @rt_root_slot(ptr @"emit.internal:rd-exp-char?", i64 %t2018)
   store i64 %t2019, ptr @"emit.internal:rd-exp-char?"
   ret i64 17
 }
@@ -13104,7 +13106,7 @@ define i64 @"emit.internal:__init_63"() {
 entry:
   %t2037 = ptrtoint ptr @"clo.emit.internal:code:rd-sign-char?" to i64
   %t2038 = or i64 %t2037, 4
-  %t2039 = call i64 @rt_root(i64 %t2038)
+  %t2039 = call i64 @rt_root_slot(ptr @"emit.internal:rd-sign-char?", i64 %t2038)
   store i64 %t2039, ptr @"emit.internal:rd-sign-char?"
   ret i64 17
 }
@@ -13113,7 +13115,7 @@ define i64 @"emit.internal:__init_64"() {
 entry:
   %t2072 = ptrtoint ptr @"clo.emit.internal:code:rd-scan-digits" to i64
   %t2073 = or i64 %t2072, 4
-  %t2074 = call i64 @rt_root(i64 %t2073)
+  %t2074 = call i64 @rt_root_slot(ptr @"emit.internal:rd-scan-digits", i64 %t2073)
   store i64 %t2074, ptr @"emit.internal:rd-scan-digits"
   ret i64 17
 }
@@ -13122,7 +13124,7 @@ define i64 @"emit.internal:__init_65"() {
 entry:
   %t2263 = ptrtoint ptr @"clo.emit.internal:code:rd-flonum?" to i64
   %t2264 = or i64 %t2263, 4
-  %t2265 = call i64 @rt_root(i64 %t2264)
+  %t2265 = call i64 @rt_root_slot(ptr @"emit.internal:rd-flonum?", i64 %t2264)
   store i64 %t2265, ptr @"emit.internal:rd-flonum?"
   ret i64 17
 }
@@ -13131,7 +13133,7 @@ define i64 @"emit.internal:__init_66"() {
 entry:
   %t2333 = ptrtoint ptr @"clo.emit.internal:code:rd-ci=?" to i64
   %t2334 = or i64 %t2333, 4
-  %t2335 = call i64 @rt_root(i64 %t2334)
+  %t2335 = call i64 @rt_root_slot(ptr @"emit.internal:rd-ci=?", i64 %t2334)
   store i64 %t2335, ptr @"emit.internal:rd-ci=?"
   ret i64 17
 }
@@ -13140,7 +13142,7 @@ define i64 @"emit.internal:__init_67"() {
 entry:
   %t2373 = ptrtoint ptr @"clo.emit.internal:code:rd-nonfinite" to i64
   %t2374 = or i64 %t2373, 4
-  %t2375 = call i64 @rt_root(i64 %t2374)
+  %t2375 = call i64 @rt_root_slot(ptr @"emit.internal:rd-nonfinite", i64 %t2374)
   store i64 %t2375, ptr @"emit.internal:rd-nonfinite"
   ret i64 17
 }
@@ -13149,7 +13151,7 @@ define i64 @"emit.internal:__init_68"() {
 entry:
   %t2446 = ptrtoint ptr @"clo.emit.internal:code:rd-radix-letter" to i64
   %t2447 = or i64 %t2446, 4
-  %t2448 = call i64 @rt_root(i64 %t2447)
+  %t2448 = call i64 @rt_root_slot(ptr @"emit.internal:rd-radix-letter", i64 %t2447)
   store i64 %t2448, ptr @"emit.internal:rd-radix-letter"
   ret i64 17
 }
@@ -13158,7 +13160,7 @@ define i64 @"emit.internal:__init_69"() {
 entry:
   %t2485 = ptrtoint ptr @"clo.emit.internal:code:rd-exactness-letter" to i64
   %t2486 = or i64 %t2485, 4
-  %t2487 = call i64 @rt_root(i64 %t2486)
+  %t2487 = call i64 @rt_root_slot(ptr @"emit.internal:rd-exactness-letter", i64 %t2486)
   store i64 %t2487, ptr @"emit.internal:rd-exactness-letter"
   ret i64 17
 }
@@ -13167,7 +13169,7 @@ define i64 @"emit.internal:__init_70"() {
 entry:
   %t2588 = ptrtoint ptr @"clo.emit.internal:code:rd-scan-prefixes" to i64
   %t2589 = or i64 %t2588, 4
-  %t2590 = call i64 @rt_root(i64 %t2589)
+  %t2590 = call i64 @rt_root_slot(ptr @"emit.internal:rd-scan-prefixes", i64 %t2589)
   store i64 %t2590, ptr @"emit.internal:rd-scan-prefixes"
   ret i64 17
 }
@@ -13176,7 +13178,7 @@ define i64 @"emit.internal:__init_71"() {
 entry:
   %t2623 = ptrtoint ptr @"clo.emit.internal:code:rd-radix-scan" to i64
   %t2624 = or i64 %t2623, 4
-  %t2625 = call i64 @rt_root(i64 %t2624)
+  %t2625 = call i64 @rt_root_slot(ptr @"emit.internal:rd-radix-scan", i64 %t2624)
   store i64 %t2625, ptr @"emit.internal:rd-radix-scan"
   ret i64 17
 }
@@ -13185,7 +13187,7 @@ define i64 @"emit.internal:__init_72"() {
 entry:
   %t2722 = ptrtoint ptr @"clo.emit.internal:code:rd-rational-body?" to i64
   %t2723 = or i64 %t2722, 4
-  %t2724 = call i64 @rt_root(i64 %t2723)
+  %t2724 = call i64 @rt_root_slot(ptr @"emit.internal:rd-rational-body?", i64 %t2723)
   store i64 %t2724, ptr @"emit.internal:rd-rational-body?"
   ret i64 17
 }
@@ -13194,7 +13196,7 @@ define i64 @"emit.internal:__init_73"() {
 entry:
   %t2753 = ptrtoint ptr @"clo.emit.internal:code:rd-exactness-apply" to i64
   %t2754 = or i64 %t2753, 4
-  %t2755 = call i64 @rt_root(i64 %t2754)
+  %t2755 = call i64 @rt_root_slot(ptr @"emit.internal:rd-exactness-apply", i64 %t2754)
   store i64 %t2755, ptr @"emit.internal:rd-exactness-apply"
   ret i64 17
 }
@@ -13203,7 +13205,7 @@ define i64 @"emit.internal:__init_74"() {
 entry:
   %t2847 = ptrtoint ptr @"clo.emit.internal:code:rd-body-number" to i64
   %t2848 = or i64 %t2847, 4
-  %t2849 = call i64 @rt_root(i64 %t2848)
+  %t2849 = call i64 @rt_root_slot(ptr @"emit.internal:rd-body-number", i64 %t2848)
   store i64 %t2849, ptr @"emit.internal:rd-body-number"
   ret i64 17
 }
@@ -13212,7 +13214,7 @@ define i64 @"emit.internal:__init_75"() {
 entry:
   %t2981 = ptrtoint ptr @"clo.emit.internal:code:rd-number" to i64
   %t2982 = or i64 %t2981, 4
-  %t2983 = call i64 @rt_root(i64 %t2982)
+  %t2983 = call i64 @rt_root_slot(ptr @"emit.internal:rd-number", i64 %t2982)
   store i64 %t2983, ptr @"emit.internal:rd-number"
   ret i64 17
 }
@@ -13221,7 +13223,7 @@ define i64 @"emit.internal:__init_76"() {
 entry:
   %t3016 = ptrtoint ptr @"clo.emit.internal:code:rd-number-start?" to i64
   %t3017 = or i64 %t3016, 4
-  %t3018 = call i64 @rt_root(i64 %t3017)
+  %t3018 = call i64 @rt_root_slot(ptr @"emit.internal:rd-number-start?", i64 %t3017)
   store i64 %t3018, ptr @"emit.internal:rd-number-start?"
   ret i64 17
 }
@@ -13230,7 +13232,7 @@ define i64 @"emit.internal:__init_77"() {
 entry:
   %t3031 = ptrtoint ptr @"clo.emit.internal:code:rd-number-reason?" to i64
   %t3032 = or i64 %t3031, 4
-  %t3033 = call i64 @rt_root(i64 %t3032)
+  %t3033 = call i64 @rt_root_slot(ptr @"emit.internal:rd-number-reason?", i64 %t3032)
   store i64 %t3033, ptr @"emit.internal:rd-number-reason?"
   ret i64 17
 }
@@ -13239,7 +13241,7 @@ define i64 @"emit.internal:__init_78"() {
 entry:
   %t3062 = ptrtoint ptr @"clo.emit.internal:code:rd-fold-char" to i64
   %t3063 = or i64 %t3062, 4
-  %t3064 = call i64 @rt_root(i64 %t3063)
+  %t3064 = call i64 @rt_root_slot(ptr @"emit.internal:rd-fold-char", i64 %t3063)
   store i64 %t3064, ptr @"emit.internal:rd-fold-char"
   ret i64 17
 }
@@ -13248,7 +13250,7 @@ define i64 @"emit.internal:__init_79"() {
 entry:
   %t3115 = ptrtoint ptr @"clo.emit.internal:code:rd-fold-token" to i64
   %t3116 = or i64 %t3115, 4
-  %t3117 = call i64 @rt_root(i64 %t3116)
+  %t3117 = call i64 @rt_root_slot(ptr @"emit.internal:rd-fold-token", i64 %t3116)
   store i64 %t3117, ptr @"emit.internal:rd-fold-token"
   ret i64 17
 }
@@ -13257,7 +13259,7 @@ define i64 @"emit.internal:__init_80"() {
 entry:
   %t3192 = ptrtoint ptr @"clo.emit.internal:code:rd-atom" to i64
   %t3193 = or i64 %t3192, 4
-  %t3194 = call i64 @rt_root(i64 %t3193)
+  %t3194 = call i64 @rt_root_slot(ptr @"emit.internal:rd-atom", i64 %t3193)
   store i64 %t3194, ptr @"emit.internal:rd-atom"
   ret i64 17
 }
@@ -13266,7 +13268,7 @@ define i64 @"emit.internal:__init_81"() {
 entry:
   %t3245 = ptrtoint ptr @"clo.emit.internal:code:rd-token-at" to i64
   %t3246 = or i64 %t3245, 4
-  %t3247 = call i64 @rt_root(i64 %t3246)
+  %t3247 = call i64 @rt_root_slot(ptr @"emit.internal:rd-token-at", i64 %t3246)
   store i64 %t3247, ptr @"emit.internal:rd-token-at"
   ret i64 17
 }
@@ -13275,7 +13277,7 @@ define i64 @"emit.internal:__init_82"() {
 entry:
   %t3325 = ptrtoint ptr @"clo.emit.internal:code:rd-hex-digit" to i64
   %t3326 = or i64 %t3325, 4
-  %t3327 = call i64 @rt_root(i64 %t3326)
+  %t3327 = call i64 @rt_root_slot(ptr @"emit.internal:rd-hex-digit", i64 %t3326)
   store i64 %t3327, ptr @"emit.internal:rd-hex-digit"
   ret i64 17
 }
@@ -13284,7 +13286,7 @@ define i64 @"emit.internal:__init_83"() {
 entry:
   %t3381 = ptrtoint ptr @"clo.emit.internal:code:rd-hex-digit?" to i64
   %t3382 = or i64 %t3381, 4
-  %t3383 = call i64 @rt_root(i64 %t3382)
+  %t3383 = call i64 @rt_root_slot(ptr @"emit.internal:rd-hex-digit?", i64 %t3382)
   store i64 %t3383, ptr @"emit.internal:rd-hex-digit?"
   ret i64 17
 }
@@ -13293,7 +13295,7 @@ define i64 @"emit.internal:__init_84"() {
 entry:
   %t3465 = ptrtoint ptr @"clo.emit.internal:code:rd-hex" to i64
   %t3466 = or i64 %t3465, 4
-  %t3467 = call i64 @rt_root(i64 %t3466)
+  %t3467 = call i64 @rt_root_slot(ptr @"emit.internal:rd-hex", i64 %t3466)
   store i64 %t3467, ptr @"emit.internal:rd-hex"
   ret i64 17
 }
@@ -13302,7 +13304,7 @@ define i64 @"emit.internal:__init_85"() {
 entry:
   %t3515 = ptrtoint ptr @"clo.emit.internal:code:rd-str-esc" to i64
   %t3516 = or i64 %t3515, 4
-  %t3517 = call i64 @rt_root(i64 %t3516)
+  %t3517 = call i64 @rt_root_slot(ptr @"emit.internal:rd-str-esc", i64 %t3516)
   store i64 %t3517, ptr @"emit.internal:rd-str-esc"
   ret i64 17
 }
@@ -13311,7 +13313,7 @@ define i64 @"emit.internal:__init_86"() {
 entry:
   %t3574 = ptrtoint ptr @"clo.emit.internal:code:rd-intraline" to i64
   %t3575 = or i64 %t3574, 4
-  %t3576 = call i64 @rt_root(i64 %t3575)
+  %t3576 = call i64 @rt_root_slot(ptr @"emit.internal:rd-intraline", i64 %t3575)
   store i64 %t3576, ptr @"emit.internal:rd-intraline"
   ret i64 17
 }
@@ -13320,7 +13322,7 @@ define i64 @"emit.internal:__init_87"() {
 entry:
   %t3687 = ptrtoint ptr @"clo.emit.internal:code:rd-line-continuation" to i64
   %t3688 = or i64 %t3687, 4
-  %t3689 = call i64 @rt_root(i64 %t3688)
+  %t3689 = call i64 @rt_root_slot(ptr @"emit.internal:rd-line-continuation", i64 %t3688)
   store i64 %t3689, ptr @"emit.internal:rd-line-continuation"
   ret i64 17
 }
@@ -13329,7 +13331,7 @@ define i64 @"emit.internal:__init_88"() {
 entry:
   %t3873 = ptrtoint ptr @"clo.emit.internal:code:rd-string" to i64
   %t3874 = or i64 %t3873, 4
-  %t3875 = call i64 @rt_root(i64 %t3874)
+  %t3875 = call i64 @rt_root_slot(ptr @"emit.internal:rd-string", i64 %t3874)
   store i64 %t3875, ptr @"emit.internal:rd-string"
   ret i64 17
 }
@@ -13338,7 +13340,7 @@ define i64 @"emit.internal:__init_89"() {
 entry:
   %t3904 = ptrtoint ptr @"clo.emit.internal:code:rd-label-find" to i64
   %t3905 = or i64 %t3904, 4
-  %t3906 = call i64 @rt_root(i64 %t3905)
+  %t3906 = call i64 @rt_root_slot(ptr @"emit.internal:rd-label-find", i64 %t3905)
   store i64 %t3906, ptr @"emit.internal:rd-label-find"
   ret i64 17
 }
@@ -13347,7 +13349,7 @@ define i64 @"emit.internal:__init_90"() {
 entry:
   %t3928 = ptrtoint ptr @"clo.emit.internal:code:rd-label-add!" to i64
   %t3929 = or i64 %t3928, 4
-  %t3930 = call i64 @rt_root(i64 %t3929)
+  %t3930 = call i64 @rt_root_slot(ptr @"emit.internal:rd-label-add!", i64 %t3929)
   store i64 %t3930, ptr @"emit.internal:rd-label-add!"
   ret i64 17
 }
@@ -13356,7 +13358,7 @@ define i64 @"emit.internal:__init_91"() {
 entry:
   %t3945 = ptrtoint ptr @"clo.emit.internal:code:rd-placeholder" to i64
   %t3946 = or i64 %t3945, 4
-  %t3947 = call i64 @rt_root(i64 %t3946)
+  %t3947 = call i64 @rt_root_slot(ptr @"emit.internal:rd-placeholder", i64 %t3946)
   store i64 %t3947, ptr @"emit.internal:rd-placeholder"
   ret i64 17
 }
@@ -13365,7 +13367,7 @@ define i64 @"emit.internal:__init_92"() {
 entry:
   %t3963 = ptrtoint ptr @"clo.emit.internal:code:rd-placeholder?" to i64
   %t3964 = or i64 %t3963, 4
-  %t3965 = call i64 @rt_root(i64 %t3964)
+  %t3965 = call i64 @rt_root_slot(ptr @"emit.internal:rd-placeholder?", i64 %t3964)
   store i64 %t3965, ptr @"emit.internal:rd-placeholder?"
   ret i64 17
 }
@@ -13374,7 +13376,7 @@ define i64 @"emit.internal:__init_93"() {
 entry:
   %t3968 = ptrtoint ptr @"clo.emit.internal:code:rd-placeholder-entry" to i64
   %t3969 = or i64 %t3968, 4
-  %t3970 = call i64 @rt_root(i64 %t3969)
+  %t3970 = call i64 @rt_root_slot(ptr @"emit.internal:rd-placeholder-entry", i64 %t3969)
   store i64 %t3970, ptr @"emit.internal:rd-placeholder-entry"
   ret i64 17
 }
@@ -13383,7 +13385,7 @@ define i64 @"emit.internal:__init_94"() {
 entry:
   %t3984 = ptrtoint ptr @"clo.emit.internal:code:rd-seen?" to i64
   %t3985 = or i64 %t3984, 4
-  %t3986 = call i64 @rt_root(i64 %t3985)
+  %t3986 = call i64 @rt_root_slot(ptr @"emit.internal:rd-seen?", i64 %t3985)
   store i64 %t3986, ptr @"emit.internal:rd-seen?"
   ret i64 17
 }
@@ -13392,7 +13394,7 @@ define i64 @"emit.internal:__init_95"() {
 entry:
   %t4032 = ptrtoint ptr @"clo.emit.internal:code:rd-label-scan" to i64
   %t4033 = or i64 %t4032, 4
-  %t4034 = call i64 @rt_root(i64 %t4033)
+  %t4034 = call i64 @rt_root_slot(ptr @"emit.internal:rd-label-scan", i64 %t4033)
   store i64 %t4034, ptr @"emit.internal:rd-label-scan"
   ret i64 17
 }
@@ -13401,7 +13403,7 @@ define i64 @"emit.internal:__init_96"() {
 entry:
   %t4153 = ptrtoint ptr @"clo.emit.internal:code:rd-resolve" to i64
   %t4154 = or i64 %t4153, 4
-  %t4155 = call i64 @rt_root(i64 %t4154)
+  %t4155 = call i64 @rt_root_slot(ptr @"emit.internal:rd-resolve", i64 %t4154)
   store i64 %t4155, ptr @"emit.internal:rd-resolve"
   ret i64 17
 }
@@ -13410,7 +13412,7 @@ define i64 @"emit.internal:__init_97"() {
 entry:
   %t4178 = ptrtoint ptr @"clo.emit.internal:code:rd-finish" to i64
   %t4179 = or i64 %t4178, 4
-  %t4180 = call i64 @rt_root(i64 %t4179)
+  %t4180 = call i64 @rt_root_slot(ptr @"emit.internal:rd-finish", i64 %t4179)
   store i64 %t4180, ptr @"emit.internal:rd-finish"
   ret i64 17
 }
@@ -13419,7 +13421,7 @@ define i64 @"emit.internal:__init_98"() {
 entry:
   %t4461 = ptrtoint ptr @"clo.emit.internal:code:rd-label" to i64
   %t4462 = or i64 %t4461, 4
-  %t4463 = call i64 @rt_root(i64 %t4462)
+  %t4463 = call i64 @rt_root_slot(ptr @"emit.internal:rd-label", i64 %t4462)
   store i64 %t4463, ptr @"emit.internal:rd-label"
   ret i64 17
 }
@@ -13428,7 +13430,7 @@ define i64 @"emit.internal:__init_99"() {
 entry:
   %t4902 = ptrtoint ptr @"clo.emit.internal:code:rd-hash" to i64
   %t4903 = or i64 %t4902, 4
-  %t4904 = call i64 @rt_root(i64 %t4903)
+  %t4904 = call i64 @rt_root_slot(ptr @"emit.internal:rd-hash", i64 %t4903)
   store i64 %t4904, ptr @"emit.internal:rd-hash"
   ret i64 17
 }
@@ -13437,7 +13439,7 @@ define i64 @"emit.internal:__init_100"() {
 entry:
   %t4971 = ptrtoint ptr @"clo.emit.internal:code:rd-char-name" to i64
   %t4972 = or i64 %t4971, 4
-  %t4973 = call i64 @rt_root(i64 %t4972)
+  %t4973 = call i64 @rt_root_slot(ptr @"emit.internal:rd-char-name", i64 %t4972)
   store i64 %t4973, ptr @"emit.internal:rd-char-name"
   ret i64 17
 }
@@ -13446,7 +13448,7 @@ define i64 @"emit.internal:__init_101"() {
 entry:
   %t5050 = ptrtoint ptr @"clo.emit.internal:code:rd-char-hex" to i64
   %t5051 = or i64 %t5050, 4
-  %t5052 = call i64 @rt_root(i64 %t5051)
+  %t5052 = call i64 @rt_root_slot(ptr @"emit.internal:rd-char-hex", i64 %t5051)
   store i64 %t5052, ptr @"emit.internal:rd-char-hex"
   ret i64 17
 }
@@ -13455,7 +13457,7 @@ define i64 @"emit.internal:__init_102"() {
 entry:
   %t5178 = ptrtoint ptr @"clo.emit.internal:code:rd-char" to i64
   %t5179 = or i64 %t5178, 4
-  %t5180 = call i64 @rt_root(i64 %t5179)
+  %t5180 = call i64 @rt_root_slot(ptr @"emit.internal:rd-char", i64 %t5179)
   store i64 %t5180, ptr @"emit.internal:rd-char"
   ret i64 17
 }
@@ -13464,7 +13466,7 @@ define i64 @"emit.internal:__init_103"() {
 entry:
   %t5345 = ptrtoint ptr @"clo.emit.internal:code:rd-bar" to i64
   %t5346 = or i64 %t5345, 4
-  %t5347 = call i64 @rt_root(i64 %t5346)
+  %t5347 = call i64 @rt_root_slot(ptr @"emit.internal:rd-bar", i64 %t5346)
   store i64 %t5347, ptr @"emit.internal:rd-bar"
   ret i64 17
 }
@@ -13473,7 +13475,7 @@ define i64 @"emit.internal:__init_104"() {
 entry:
   %t5382 = ptrtoint ptr @"clo.emit.internal:code:rd-quote" to i64
   %t5383 = or i64 %t5382, 4
-  %t5384 = call i64 @rt_root(i64 %t5383)
+  %t5384 = call i64 @rt_root_slot(ptr @"emit.internal:rd-quote", i64 %t5383)
   store i64 %t5384, ptr @"emit.internal:rd-quote"
   ret i64 17
 }
@@ -13482,7 +13484,7 @@ define i64 @"emit.internal:__init_105"() {
 entry:
   %t5419 = ptrtoint ptr @"clo.emit.internal:code:rd-quasi" to i64
   %t5420 = or i64 %t5419, 4
-  %t5421 = call i64 @rt_root(i64 %t5420)
+  %t5421 = call i64 @rt_root_slot(ptr @"emit.internal:rd-quasi", i64 %t5420)
   store i64 %t5421, ptr @"emit.internal:rd-quasi"
   ret i64 17
 }
@@ -13491,7 +13493,7 @@ define i64 @"emit.internal:__init_106"() {
 entry:
   %t5515 = ptrtoint ptr @"clo.emit.internal:code:rd-unquote" to i64
   %t5516 = or i64 %t5515, 4
-  %t5517 = call i64 @rt_root(i64 %t5516)
+  %t5517 = call i64 @rt_root_slot(ptr @"emit.internal:rd-unquote", i64 %t5516)
   store i64 %t5517, ptr @"emit.internal:rd-unquote"
   ret i64 17
 }
@@ -13500,7 +13502,7 @@ define i64 @"emit.internal:__init_107"() {
 entry:
   %t5558 = ptrtoint ptr @"clo.emit.internal:code:rd-dot?" to i64
   %t5559 = or i64 %t5558, 4
-  %t5560 = call i64 @rt_root(i64 %t5559)
+  %t5560 = call i64 @rt_root_slot(ptr @"emit.internal:rd-dot?", i64 %t5559)
   store i64 %t5560, ptr @"emit.internal:rd-dot?"
   ret i64 17
 }
@@ -13509,7 +13511,7 @@ define i64 @"emit.internal:__init_108"() {
 entry:
   %t5573 = ptrtoint ptr @"clo.emit.internal:code:rd-append-reverse" to i64
   %t5574 = or i64 %t5573, 4
-  %t5575 = call i64 @rt_root(i64 %t5574)
+  %t5575 = call i64 @rt_root_slot(ptr @"emit.internal:rd-append-reverse", i64 %t5574)
   store i64 %t5575, ptr @"emit.internal:rd-append-reverse"
   ret i64 17
 }
@@ -13518,7 +13520,7 @@ define i64 @"emit.internal:__init_109"() {
 entry:
   %t5619 = ptrtoint ptr @"clo.emit.internal:code:rd-datum-comment?" to i64
   %t5620 = or i64 %t5619, 4
-  %t5621 = call i64 @rt_root(i64 %t5620)
+  %t5621 = call i64 @rt_root_slot(ptr @"emit.internal:rd-datum-comment?", i64 %t5620)
   store i64 %t5621, ptr @"emit.internal:rd-datum-comment?"
   ret i64 17
 }
@@ -13527,7 +13529,7 @@ define i64 @"emit.internal:__init_110"() {
 entry:
   %t5845 = ptrtoint ptr @"clo.emit.internal:code:rd-list" to i64
   %t5846 = or i64 %t5845, 4
-  %t5847 = call i64 @rt_root(i64 %t5846)
+  %t5847 = call i64 @rt_root_slot(ptr @"emit.internal:rd-list", i64 %t5846)
   store i64 %t5847, ptr @"emit.internal:rd-list"
   ret i64 17
 }
@@ -13536,7 +13538,7 @@ define i64 @"emit.internal:__init_111"() {
 entry:
   %t6000 = ptrtoint ptr @"clo.emit.internal:code:rd-list-close" to i64
   %t6001 = or i64 %t6000, 4
-  %t6002 = call i64 @rt_root(i64 %t6001)
+  %t6002 = call i64 @rt_root_slot(ptr @"emit.internal:rd-list-close", i64 %t6001)
   store i64 %t6002, ptr @"emit.internal:rd-list-close"
   ret i64 17
 }
@@ -13545,14 +13547,14 @@ define i64 @"emit.internal:__init_112"() {
 entry:
   %t6295 = ptrtoint ptr @"clo.emit.internal:code:rd-datum" to i64
   %t6296 = or i64 %t6295, 4
-  %t6297 = call i64 @rt_root(i64 %t6296)
+  %t6297 = call i64 @rt_root_slot(ptr @"emit.internal:rd-datum", i64 %t6296)
   store i64 %t6297, ptr @"emit.internal:rd-datum"
   ret i64 17
 }
 
 define i64 @"emit.internal:__init_113"() {
 entry:
-  %t6298 = call i64 @rt_root(i64 1)
+  %t6298 = call i64 @rt_root_slot(ptr @"emit.internal:%port-rtd-cell", i64 1)
   store i64 %t6298, ptr @"emit.internal:%port-rtd-cell"
   ret i64 17
 }
@@ -13561,7 +13563,7 @@ define i64 @"emit.internal:__init_114"() {
 entry:
   %t6308 = ptrtoint ptr @"clo.emit.internal:code:%port-rtd" to i64
   %t6309 = or i64 %t6308, 4
-  %t6310 = call i64 @rt_root(i64 %t6309)
+  %t6310 = call i64 @rt_root_slot(ptr @"emit.internal:%port-rtd", i64 %t6309)
   store i64 %t6310, ptr @"emit.internal:%port-rtd"
   ret i64 17
 }
@@ -13570,7 +13572,7 @@ define i64 @"emit.internal:__init_115"() {
 entry:
   %t6337 = ptrtoint ptr @"clo.emit.internal:code:%make-port" to i64
   %t6338 = or i64 %t6337, 4
-  %t6339 = call i64 @rt_root(i64 %t6338)
+  %t6339 = call i64 @rt_root_slot(ptr @"emit.internal:%make-port", i64 %t6338)
   store i64 %t6339, ptr @"emit.internal:%make-port"
   ret i64 17
 }
@@ -13579,7 +13581,7 @@ define i64 @"emit.internal:__init_116"() {
 entry:
   %t6354 = ptrtoint ptr @"clo.emit.internal:code:%make-binary-port" to i64
   %t6355 = or i64 %t6354, 4
-  %t6356 = call i64 @rt_root(i64 %t6355)
+  %t6356 = call i64 @rt_root_slot(ptr @"emit.internal:%make-binary-port", i64 %t6355)
   store i64 %t6356, ptr @"emit.internal:%make-binary-port"
   ret i64 17
 }
@@ -13588,7 +13590,7 @@ define i64 @"emit.internal:__init_117"() {
 entry:
   %t6359 = ptrtoint ptr @"clo.emit.internal:code:%port-buf" to i64
   %t6360 = or i64 %t6359, 4
-  %t6361 = call i64 @rt_root(i64 %t6360)
+  %t6361 = call i64 @rt_root_slot(ptr @"emit.internal:%port-buf", i64 %t6360)
   store i64 %t6361, ptr @"emit.internal:%port-buf"
   ret i64 17
 }
@@ -13597,7 +13599,7 @@ define i64 @"emit.internal:__init_118"() {
 entry:
   %t6367 = ptrtoint ptr @"clo.emit.internal:code:%port-more" to i64
   %t6368 = or i64 %t6367, 4
-  %t6369 = call i64 @rt_root(i64 %t6368)
+  %t6369 = call i64 @rt_root_slot(ptr @"emit.internal:%port-more", i64 %t6368)
   store i64 %t6369, ptr @"emit.internal:%port-more"
   ret i64 17
 }
@@ -13606,7 +13608,7 @@ define i64 @"emit.internal:__init_119"() {
 entry:
   %t6432 = ptrtoint ptr @"clo.emit.internal:code:%file-source" to i64
   %t6433 = or i64 %t6432, 4
-  %t6434 = call i64 @rt_root(i64 %t6433)
+  %t6434 = call i64 @rt_root_slot(ptr @"emit.internal:%file-source", i64 %t6433)
   store i64 %t6434, ptr @"emit.internal:%file-source"
   ret i64 17
 }
@@ -13615,7 +13617,7 @@ define i64 @"emit.internal:__init_120"() {
 entry:
   %t6498 = ptrtoint ptr @"clo.emit.internal:code:%port-compact!" to i64
   %t6499 = or i64 %t6498, 4
-  %t6500 = call i64 @rt_root(i64 %t6499)
+  %t6500 = call i64 @rt_root_slot(ptr @"emit.internal:%port-compact!", i64 %t6499)
   store i64 %t6500, ptr @"emit.internal:%port-compact!"
   ret i64 17
 }
