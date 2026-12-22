@@ -3603,10 +3603,12 @@ bounds: 8,077 and 7,970 bytes per definition and 1,627 per expression on macOS, 
 x86_64 under Rosetta 7,365 and 7,418 per definition against the same-host base's 7,845 and 7,713.
 `build/emit` grows by about 96 KB (2.6%); built executables do not change.
 
-The issue also reported a hello-world delay of about 4 ms, which this does not change. Bisected
+The issue also reported a hello-world delay of about 4 ms, which this does not fix. Bisected
 over release builds it arrives with 0.25.0 (0.081 s on 0.24.0, 0.084 s on 0.25.0) and is user
 time on the JIT side, under either memory policy; the program's own compile, admit and
-materialize steps are no slower. Its cause was not found and it stays open on #295.
+materialize steps are no slower. 0.26.0 adds about 1.4 ms more of the same kind (0.083 s to
+0.085 s, installed builds), equally under `EMIT_JIT_MEMORY=pages`, so not from the region
+chain. The cause was not found and it stays open on #295.
 
 ---
 

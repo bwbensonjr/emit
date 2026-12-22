@@ -184,7 +184,16 @@ What the probes rule out:
 - Page faults and system time, which barely move.
 - The front end: compiling hello-world to IR (`--emit`) is 0.6 ms slower, about the cost of the larger binary's startup.
 
-The other 3 ms are user time in the JIT path. Yet the verbose JIT line reports the program's own compile, admit and materialize steps as no slower (compile 47.4 ms on 0.24.0, 44.3 ms on 0.25.0). The host's JIT setup changed by one explicit `setSupportConcurrentCompilation(false)` and the policy switch. Everything else between the tags is the prelude (+230 lines) and the runtime (+376 lines), which every run links and initializes: the baked set's native object grew from 536,200 to 541,584 bytes. A one-run profile is too coarse to split a 3 ms difference within an 80 ms run, so no contained cause was found. The candidate measures 0.084 s, the same as 0.25.0, so this change neither adds to the delay nor removes it. The startup scope stays open on #295.
+The other 3 ms are user time in the JIT path. Yet the verbose JIT line reports the program's own compile, admit and materialize steps as no slower (compile 47.4 ms on 0.24.0, 44.3 ms on 0.25.0). The host's JIT setup changed by one explicit `setSupportConcurrentCompilation(false)` and the policy switch. Everything else between the tags is the prelude (+230 lines) and the runtime (+376 lines), which every run links and initializes: the baked set's native object grew from 536,200 to 541,584 bytes. A one-run profile is too coarse to split a 3 ms difference within an 80 ms run, so no contained cause was found. The startup scope stays open on #295.
+
+*Corrected after the final build.* A sentence here said the candidate measured 0.084 s, the same as 0.25.0, so the change neither added to the delay nor removed it. Those two figures came from different sessions. Compared directly, with both versions installed by `make install` and run from a directory with no project manifest, ten alternating pairs:
+
+| command | median (s) | min | max | samples |
+|---|---:|---:|---:|---|
+| hello-O2@0.25.0 | 0.083 | 0.082 | 0.087 | 0.086 0.083 0.087 0.082 0.083 0.087 0.082 0.083 0.084 0.082 |
+| hello-O2@0.26.0 | 0.085 | 0.084 | 0.088 | 0.084 0.088 0.085 0.085 0.085 0.084 0.087 0.085 0.087 0.085 |
+
+Means over 50 runs, in two rounds: 0.25.0 81.0 and 81.6 ms wall (user 76.0 and 76.5 ms); 0.26.0 82.4 and 82.4 ms (user 77.4 and 77.3 ms), and the same 82.3 and 82.5 ms under `EMIT_JIT_MEMORY=pages`, which skips the early region reservation. `--emit` is 13.1 against 13.2 ms. So 0.26.0 adds about 1.4 ms of user time on the JIT side. It is not the region chain, and it follows the same pattern as the 0.25.0 delay: a release that grows the runtime and prelude starts later.
 
 ## Retention after pass A (#291)
 

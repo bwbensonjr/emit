@@ -1,6 +1,61 @@
-# Emit performance from 0.21.1 to 0.25.0
+# Emit performance from 0.21.1 to 0.26.0
 
-The first sweep (0.21.2) produced most of the gains on the original runtime benchmarks. The second sweep (0.22.0 to 0.23.0) mostly sped up compiling large quoted data, entering forms in long REPL sessions, and repeatedly evaluating literals or joining strings. Releases 0.23.1 through 0.25.0 changed no generated code, so compiled executables run exactly as fast as in 0.23.0. Those releases made compiling many definitions 26 times faster and a late REPL form about 5 times faster. They also added one regression of 4 to 7% in some `emit run` workloads ([#295](https://github.com/bwbensonjr/emit/issues/295)).
+The first sweep (0.21.2) produced most of the gains on the original runtime benchmarks. The second sweep (0.22.0 to 0.23.0) mostly sped up compiling large quoted data, entering forms in long REPL sessions, and repeatedly evaluating literals or joining strings. Releases 0.23.1 through 0.25.0 changed no generated code, so compiled executables run exactly as fast as in 0.23.0. Those releases made compiling many definitions 26 times faster and a late REPL form about 5 times faster. They also added one regression of 4 to 7% in some `emit run` workloads ([#295](https://github.com/bwbensonjr/emit/issues/295)). 0.26.0 removes that regression and two memory problems: `read` no longer keeps every datum's reader state, and binary output files no longer sit whole in memory.
+
+## 0.26.0 compared with 0.25.0
+
+Measured on 2026-12-22 on the same Apple M3 (macOS 26.6.2, libgc 8.2.12), before 0.26.0 was released. Both versions were installed with `make install` on Homebrew LLVM 23.1.4: 0.25.0 from its release tarball and 0.26.0 from the `retention-output-and-jit-fixes` change. Commands ran from a directory with no project manifest. [Raw results](performance-gains-results.md#0260-run-2026-12-22)
+
+### Runtime benchmarks
+
+Each value is the median wall-clock time in seconds for a compiled executable, with one warm-up run per build and then eight rounds in rotated order, as in the 0.25.0 section. Every run matched the expected output.
+
+| Workload | 0.25.0 | 0.26.0 | Change |
+|---|---:|---:|---:|
+| `(fold + 0 list)` | 0.147 | 0.146 | -0.6% |
+| Escaping `call/cc`, long run | 0.511 | 0.509 | -0.3% |
+| Escaping `call/cc`, short run | 0.054 | 0.054 | -0.1% |
+| `assq` and structural equality | 1.331 | 1.350 | +1.4% |
+| N-queens | 0.072 | 0.072 | +0.4% |
+| List allocation, `map`, and `reverse` | 0.458 | 0.460 | +0.6% |
+| Flonum loop | 0.701 | 0.701 | -0.1% |
+| String processing | 0.544 | 0.538 | -1.1% |
+| Hash table | 0.093 | 0.092 | -0.9% |
+| Vector sieve | 0.142 | 0.142 | -0.1% |
+| Fibonacci | 0.192 | 0.194 | +0.8% |
+| Takeuchi | 0.038 | 0.038 | -1.1% |
+| `fold` with a lambda | 0.156 | 0.155 | -0.6% |
+
+0.26.0 changes generated code in one place: a store to a library global calls `rt_root_slot` instead of `rt_root` ([#291](https://github.com/bwbensonjr/emit/issues/291)). None of these workloads depends on it, and every difference falls inside the overlapping run-to-run ranges. Executables grow by 48 to 384 bytes. The flonum loop's shrinks from 55,664 to 39,200 bytes only because its code and strings now fit one fewer 16 KiB page. Every executable's zero-filled data grows by 4,224 bytes, the larger buffer that lets an uncaught error's report carry its whole message ([#293](https://github.com/bwbensonjr/emit/issues/293)).
+
+### `emit run`
+
+Timed by the archived `bench/alternate.py`: ten alternating pairs after two warm-ups.
+
+| Workload | 0.25.0 | 0.26.0 | Change |
+|---|---:|---:|---:|
+| Read a 200,000-token corpus under `emit run -O2` | 0.195 s | 0.187 s | 4% less time |
+| String processing under `emit run -O2` | 0.916 s | 0.861 s | 6% less time |
+| Hello-world under `emit run -O2` | 0.083 s | 0.085 s | 2 ms more |
+
+The packing JIT memory manager of 0.25.0 placed code about 8.8 GiB from the runtime, out of an arm64 direct branch's reach, so every call into the runtime went through a stub. 0.26.0 places JIT code in 8 MiB regions within reach ([P43](../PERFORMANCE.md#p43--packed-jit-code-ran-slower-than-page-per-module-code)), which removes [#295](https://github.com/bwbensonjr/emit/issues/295)'s regression. The corpus is now within 2% of `EMIT_JIT_MEMORY=pages`. Startup is not fixed. Hello-world was 4 ms slower in 0.25.0 than in 0.24.0, and 0.26.0 adds about 1.4 ms more: user time spent in the JIT path, the same under either memory layout, while compiling to IR is no slower. That scope stays open on #295.
+
+### Memory and binary output
+
+Executables built by each version. Live heap is libgc's last `In-use heap` figure, and peak memory is the maximum resident set size. Single-run times are at `/usr/bin/time`'s 0.01 s resolution. The `write-u8` row used ten alternating pairs.
+
+| Workload | 0.25.0 | 0.26.0 | Change |
+|---|---:|---:|---|
+| `read` from a fresh string port 2,000,000 times, peak memory | 133,376 KiB | 3,408 KiB | 39x less |
+| The same loop, live heap at the end | 32,784 KiB | 16 KiB | Constant in the count |
+| A library setter called 2,000,000 times with a fresh pair, peak memory | 86,976 KiB | 3,344 KiB | 26x less |
+| 10 million stores to a library global | 0.050 s | 0.024 s | 2x faster |
+| Write 8,000 blocks of 4 KB, flushing after each | 61.48 s | 0.03 s | Linear in the blocks, not quadratic |
+| Write a 256 MB binary file, peak memory | 528,832 KiB | 3,344 KiB | Constant in the file size |
+| 10 million `write-u8` calls to a binary file | 0.221 s | 0.184 s | 17% less time |
+| Bytes written but never flushed or closed | lost | in the file | At return, `exit`, or an uncaught error |
+
+Every global store kept its value in a root table that was never trimmed, and `read` assigns a reader global on every call ([P42](../PERFORMANCE.md#p42--every-global-assignment-was-rooted-forever)). A binary output file port kept every byte in memory and rewrote the whole file on each flush ([#290](https://github.com/bwbensonjr/emit/issues/290)); it now writes through a stdio stream, as a textual port does.
 
 ## 0.25.0 compared with 0.23.0
 

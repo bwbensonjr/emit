@@ -31,7 +31,8 @@
   within branch range. On the reader corpus `emit run -O2` takes 0.183 s, against 0.190 s on
   0.25.0, and the string benchmark 0.839 s against 0.893 s, within 2% of
   `EMIT_JIT_MEMORY=pages`. The hello-world startup delay that #295 also reports, about 4 ms since
-  0.25.0, was bisected but not fixed; it stays open on #295.
+  0.25.0, was bisected but not fixed, and this release adds about 1.4 ms more of the same kind;
+  it stays open on #295.
 
 ## 0.25.0
 

@@ -40,12 +40,12 @@
 ## 6. Release record
 
 - [x] 6.1 Bump `VERSION` to 0.26.0 and add the `CHANGELOG.md` section: BREAKING (a binary output port holds a descriptor), the #291 leak, the #290 rewrite and exit fix, whole trap messages (#293), and the #295 result with its numbers. Word the #295 entry by outcome: `Fixes #295` only if 3.5 fixed the startup delay. Otherwise say the remaining scope stays open on #295, without a closing keyword (`openspec-and-gh-workflow-traps`). Verify with `tools/release-handoff.sh preflight`.
-- [ ] 6.2 Add the 0.26.0 rows to `docs/performance/performance-gains.md`: the reader corpus and `str` under `emit run`, the read loop's memory, and binary output flush time and memory, using the same rotated-run method as its 0.25.0 section. Verify that the raw samples are added to `performance-gains-results.md`.
+- [x] 6.2 Add the 0.26.0 rows to `docs/performance/performance-gains.md`: the reader corpus and `str` under `emit run`, the read loop's memory, and binary output flush time and memory, using the same rotated-run method as its 0.25.0 section. Verify that the raw samples are added to `performance-gains-results.md`.
 
 ## 7. Integration
 
 - [x] 7.1 On the final tree, run `bash tools/test.sh full`, `bash tools/test.sh units`, `bash tools/test.sh source`, and the classified reference suites. Record suite counts and durations in `measurements.md`. Verify that every suite passes. Known #117 `lli` failures are reported as such, not as passes.
-- [ ] 7.2 Run `make format-check` on the touched Scheme sources and `openspec validate retention-output-and-jit-fixes --strict`. Verify that both are clean.
+- [x] 7.2 Run `make format-check` on the touched Scheme sources and `openspec validate retention-output-and-jit-fixes --strict`. Verify that both are clean.
 
 ## Workflow follow-up
 
