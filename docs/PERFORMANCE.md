@@ -3513,6 +3513,103 @@ surfaced while timing, and both were fixed: a port compacted only when an operat
 exact end of its text, which a file's chunks seldom give, and the buffer stepped and indexed every
 codepoint eagerly where an ASCII string keeps no index.
 
+## P42 — Every global assignment was rooted forever
+
+**Related performance issue** [#291](https://github.com/bwbensonjr/emit/issues/291).
+
+**Status:** ☑ done · **Kind:** memory · **OpenSpec change:** `retention-output-and-jit-fixes`
+(evidence: its [`measurements.md`](../openspec/changes/archive/2026-12-22-retention-output-and-jit-fixes/measurements.md)).
+
+**Symptom.** A program that called `read` 2,000,000 times peaked at 133 MB, against 3.4 MB for
+the same loop calling `read-char`, and its live heap grew by about 16 bytes per call. A library
+setter called in a loop with a fresh pair peaked at 45 MB after 1,000,000 calls and 87 MB after
+2,000,000. Nothing the program kept explained either.
+
+**Cause.** A global slot lives in JIT memory or in an executable's data, which the collector does
+not scan, so the `global-set!` lowering passed every stored value to `rt_root`, which appended it
+to an uncollectable root table. Nothing ever removed an entry, so every value a global ever held
+stayed alive, and the table itself grew by 8 bytes per store. `read` assigns the reader's
+`rd-more` global twice per call, and a library's own globals are persistent on every execution
+path, so the leak reached ordinary programs, not only the REPL it was written for.
+
+**Fix.** The lowering now calls `rt_root_slot(slot, v)` with the global's address. An
+open-addressed index from slot address to root-table entry, doubling at half full, gives each
+global one entry, and a store overwrites it. A replaced value is garbage once nothing else holds
+it, and the table grows with the number of globals. `rt_root` stays for code compiled by 0.25.0
+and earlier. The generated IR changes in exactly one way: each `rt_root(v)` call becomes
+`rt_root_slot(slot, v)` with the same value and the same store after it.
+
+**Measured.** macOS arm64 (Apple M3), LLVM 23.1.4, `emit build` executables, live heap from
+`GC_PRINT_STATS` and peak RSS:
+
+| program, 2,000,000 calls | 0.25.0 live | 0.25.0 peak | now live | now peak |
+|---|---:|---:|---:|---:|
+| `read` from a fresh string port | 32,784 KiB | 133,376 KiB | 16 KiB | 3,408 KiB |
+| `read-from-string` | 16,404 KiB | 65,808 KiB | 16 KiB | 3,408 KiB |
+| library setter with a fresh pair | 36,655 KiB | 86,976 KiB | 4 KiB | 3,344 KiB |
+| `read-char` control | 16 KiB | 3,376 KiB | 13 KiB | 3,408 KiB |
+
+Overwriting an entry is cheaper than appending one. 10,000,000 stores to a library global take
+0.024 s built against 0.050 s, and 0.137 s against 0.158 s under `emit run -O2`. The reader corpus
+is unchanged built (0.076 s against 0.075 s median, with the same CPU time and the same 17
+collections) and 4% faster under `emit run`, together with P43.
+
+## P43 — Packed JIT code ran slower than page-per-module code
+
+**Related performance issue** [#295](https://github.com/bwbensonjr/emit/issues/295). The
+packing memory manager it corrects is [P40](#p40--each-repl-form-held-whole-pages-of-jit-memory).
+
+**Status:** ☑ done · **Kind:** speed · **OpenSpec change:** `retention-output-and-jit-fixes`
+(evidence: its [`measurements.md`](../openspec/changes/archive/2026-12-22-retention-output-and-jit-fixes/measurements.md)).
+
+**Symptom.** `emit run -O2` was 4 to 7% slower on 0.25.0 than on 0.23.3 on the reader corpus and
+the string benchmark, and `EMIT_JIT_MEMORY=pages`, the stock memory manager, recovered most of
+it: the corpus took 0.190 s packed and 0.179 s with pages, and `str` 0.893 s and 0.847 s.
+
+**Cause.** The packing manager took one 1 GiB reservation, which the kernel placed about 8.8 GiB
+from the host image on macOS arm64. An arm64 direct branch reaches ±128 MiB, so JITLink routed
+every call from JIT code into the runtime through a stub, a load and an indirect branch. The stock
+manager maps each graph on its own, and the kernel puts those small mappings just above the host,
+within reach. A temporary build with a 16 MiB reservation, which landed at +116 MiB, ran `str` at
+page speed; a `sample` profile could not show the stubs, which are anonymous JIT addresses like
+their callers.
+
+**Fix.** No 1 GiB range near the host is free: within 128 MiB lie the dylibs, malloc zones, the
+collector's heap and `libLLVM` from about +170 MiB, and Darwin honors an `mmap` hint only when its
+range is free. `src/jit-memory.h` now keeps a chain of 8 MiB regions, each of four 2 MiB slots in
+the old order (read-only, read-write, code, other), so compact unwind's forward 32-bit offsets
+still hold. A region is kept where the kernel puts it when its code slot is within 120 MiB of a
+runtime function, and is otherwise placed at the first honored hint, walking away from that
+function in 2 MiB steps. A graph goes to the newest region with room; one larger than a slot gets
+a region sized to fit. `emit run` and `emit repl` reserve the first region before compiling,
+because a long compile grows the collector's heap into the nearby gaps first. A region that cannot
+be placed within reach still works, through stubs. `EMIT_VERBOSITY=verbose` reports
+`regions N, M within branch reach of the host` at exit.
+
+**Measured.** macOS arm64 (Apple M3), LLVM 23.1.4, `emit run -O2`, ten alternating pairs after
+two warm-ups, median seconds:
+
+| program | 0.25.0 packed | 0.25.0 pages | now packed | now pages |
+|---|---:|---:|---:|---:|
+| reader corpus | 0.190 | 0.179 | 0.183 | 0.181 |
+| `str` | 0.893 | 0.847 | 0.839 | 0.851 |
+| hello-world | 0.080 | 0.079 | 0.084 | 0.084 |
+
+Packed code is now within the 2% of page-per-module code that the `compiler-embedding` requirement
+asks: 1.1% slower on the corpus and 1.4% faster on `str`. In 60 of 60 runs the first region was
+within reach, its code slot 112 to 114 MiB from `rt_make_string`. A 20,000-definition REPL session
+spilled into a second region out of reach and still ran correctly. REPL memory stays within P40's
+bounds: 8,077 and 7,970 bytes per definition and 1,627 per expression on macOS, and on Linux
+x86_64 under Rosetta 7,365 and 7,418 per definition against the same-host base's 7,845 and 7,713.
+`build/emit` grows by about 96 KB (2.6%); built executables do not change.
+
+The issue also reported a hello-world delay of about 4 ms, which this does not fix. Bisected
+over release builds it arrives with 0.25.0 (0.081 s on 0.24.0, 0.084 s on 0.25.0) and is user
+time on the JIT side, under either memory policy; the program's own compile, admit and
+materialize steps are no slower. 0.26.0 adds about 1.4 ms more of the same kind (0.083 s to
+0.085 s, installed builds), equally under `EMIT_JIT_MEMORY=pages`, so not from the region
+chain. The cause was not found and it stays open on #295.
+
 ---
 
 ## Maintaining this file

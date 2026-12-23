@@ -555,12 +555,14 @@ two arities.
 A binary port is the same port record with slot 7 set and a bytevector in slot 2 in place of
 a string, so `binary-port?` and `textual-port?` test one field, and every byte procedure is
 Scheme in the prelude. Slot 0 stays `#f` on a binary port, so a textual port-directed write to
-one is refused by the runtime. Four `%`-ops supply what Scheme cannot:
+one is refused by the runtime. These `%`-ops supply what Scheme cannot:
 
 | op | does | failure |
 |---|---|---|
 | `%read-file-bytes` | a file's bytes as a bytevector, with no decoding | `#f`, raised as a file error by `open-binary-input-file` |
-| `%write-file-bytes` | replaces a file's contents with a bytevector prefix | `#f`, raised as a file error by `open-binary-output-file` |
+| `%port-write-u8` | one byte to a binary output file port's stream, with `putc_unlocked` | `#f`, raised as a file error by `write-u8` |
+| `%port-write-bytes` | a bytevector range to that stream, with one `fwrite` | `#f`, raised as a file error by `write-bytevector` |
+| `%write-file-bytes` | replaces a file's contents with a bytevector prefix; kept for code compiled by 0.25.0 and earlier, and no longer called by the prelude | `#f` |
 | `%string->utf8` | a copy of a string's bytes (Emit strings are UTF-8) | the wrong-type trap |
 | `%utf8->string` | a string from well-formed UTF-8 | a catchable error naming the first malformed byte |
 
@@ -569,9 +571,19 @@ one is refused by the runtime. Four `%`-ops supply what Scheme cannot:
 64 KiB comes back whole as a bytevector and holds no descriptor, and any other file is read 64 KiB
 at a time, with no decoding, and its descriptor closes at end of input, at `close-port`, or by the
 collector. `read-bytevector` and `read-bytevector!` refill until they hold the bytes asked for, so
-a result is short only at end of input, and each returns a copy, never the buffer itself. A binary
-output file port accumulates in memory and writes the whole buffer to the file on every
-`flush-output-port` and on close; the file is created at open, so an unwritable path fails there.
+a result is short only at end of input, and each returns a copy, never the buffer itself.
+
+A binary output file port writes through a file sink, as a textual output file port does
+(change: `retention-output-and-jit-fixes`, issue #290). `open-binary-output-file` opens the
+file with `%port-open-output-file`, which creates and truncates it, so an unwritable path fails
+there as a file error, and the port keeps the runtime handle in slot 4. `write-u8` and
+`write-bytevector` hand bytes to the handle's stdio stream through `%port-write-u8` and
+`%port-write-bytes`, and memory held for the port does not grow with the file. A flush calls
+`%port-flush` and writes only bytes not yet written, so flushing after every block is linear.
+`close-port` calls `%port-close`. The port holds its descriptor until `close-port` or process
+exit. Bytes written but neither flushed nor closed reach the file at normal exit, by the last
+form, `exit`, or an uncaught error, because the C library flushes open streams then; like a
+textual port's, they are not written on `emergency-exit`.
 
 `char-ready?` and `u8-ready?` answer `#t` on a string or bytevector port and on a file read whole:
 those hold their whole input, so no read blocks. On a port that reads on demand they are `#t` when

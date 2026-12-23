@@ -51,6 +51,8 @@ declare i64 @rt_make_vector_1(i64)
 declare i64 @rt_make_bytevector_1(i64)
 declare i64 @rt_port_write_string_from(i64, i64, i64)
 declare i64 @rt_port_write_string_range(i64, i64, i64, i64)
+declare i64 @rt_port_write_u8(i64, i64)
+declare i64 @rt_port_write_bytes(i64, i64, i64, i64)
 declare i64 @rt_string_copy_from(i64, i64)
 declare i64 @rt_eq_p(i64, i64)
 declare i64 @rt_eqv_p(i64, i64)
@@ -125,7 +127,7 @@ declare i64 @rt_repl_mode()
 declare i64 @rt_repl_input()
 declare i64 @rt_repl_state_ref()
 declare i64 @rt_repl_state_set(i64)
-declare i64 @rt_root(i64)
+declare i64 @rt_root_slot(ptr, i64)
 declare i64 @rt_display(i64)
 declare i64 @rt_write_val(i64)
 declare i64 @rt_write_simple_val(i64)
@@ -2842,7 +2844,7 @@ define i64 @"emit.base:__init_1"() {
 entry:
   %t17 = ptrtoint ptr @"clo.emit.base:code:fold-left" to i64
   %t18 = or i64 %t17, 4
-  %t19 = call i64 @rt_root(i64 %t18)
+  %t19 = call i64 @rt_root_slot(ptr @"emit.base:fold-left", i64 %t18)
   store i64 %t19, ptr @"emit.base:fold-left"
   ret i64 17
 }
@@ -2851,7 +2853,7 @@ define i64 @"emit.base:__init_2"() {
 entry:
   %t37 = ptrtoint ptr @"clo.emit.base:code:andmap" to i64
   %t38 = or i64 %t37, 4
-  %t39 = call i64 @rt_root(i64 %t38)
+  %t39 = call i64 @rt_root_slot(ptr @"emit.base:andmap", i64 %t38)
   store i64 %t39, ptr @"emit.base:andmap"
   ret i64 17
 }
@@ -2860,7 +2862,7 @@ define i64 @"emit.base:__init_3"() {
 entry:
   %t57 = ptrtoint ptr @"clo.emit.base:code:memp" to i64
   %t58 = or i64 %t57, 4
-  %t59 = call i64 @rt_root(i64 %t58)
+  %t59 = call i64 @rt_root_slot(ptr @"emit.base:memp", i64 %t58)
   store i64 %t59, ptr @"emit.base:memp"
   ret i64 17
 }
@@ -2869,7 +2871,7 @@ define i64 @"emit.base:__init_4"() {
 entry:
   %t81 = ptrtoint ptr @"clo.emit.base:code:list-head" to i64
   %t82 = or i64 %t81, 4
-  %t83 = call i64 @rt_root(i64 %t82)
+  %t83 = call i64 @rt_root_slot(ptr @"emit.base:list-head", i64 %t82)
   store i64 %t83, ptr @"emit.base:list-head"
   ret i64 17
 }
@@ -2878,7 +2880,7 @@ define i64 @"emit.base:__init_5"() {
 entry:
   %t100 = ptrtoint ptr @"clo.emit.base:code:%raise-kinded" to i64
   %t101 = or i64 %t100, 4
-  %t102 = call i64 @rt_root(i64 %t101)
+  %t102 = call i64 @rt_root_slot(ptr @"emit.base:%raise-kinded", i64 %t101)
   store i64 %t102, ptr @"emit.base:%raise-kinded"
   ret i64 17
 }
@@ -2887,7 +2889,7 @@ define i64 @"emit.base:__init_6"() {
 entry:
   %t133 = ptrtoint ptr @"clo.emit.base:code:%read-error" to i64
   %t134 = or i64 %t133, 4
-  %t135 = call i64 @rt_root(i64 %t134)
+  %t135 = call i64 @rt_root_slot(ptr @"emit.base:%read-error", i64 %t134)
   store i64 %t135, ptr @"emit.base:%read-error"
   ret i64 17
 }
@@ -2896,21 +2898,21 @@ define i64 @"emit.base:__init_7"() {
 entry:
   %t197 = ptrtoint ptr @"clo.emit.base:code:with-parameters" to i64
   %t198 = or i64 %t197, 4
-  %t199 = call i64 @rt_root(i64 %t198)
+  %t199 = call i64 @rt_root_slot(ptr @"emit.base:with-parameters", i64 %t198)
   store i64 %t199, ptr @"emit.base:with-parameters"
   ret i64 17
 }
 
 define i64 @"emit.base:__init_8"() {
 entry:
-  %t200 = call i64 @rt_root(i64 64)
+  %t200 = call i64 @rt_root_slot(ptr @"emit.base:%ht-initial-buckets", i64 64)
   store i64 %t200, ptr @"emit.base:%ht-initial-buckets"
   ret i64 17
 }
 
 define i64 @"emit.base:__init_9"() {
 entry:
-  %t201 = call i64 @rt_root(i64 24)
+  %t201 = call i64 @rt_root_slot(ptr @"emit.base:%ht-load-factor", i64 24)
   store i64 %t201, ptr @"emit.base:%ht-load-factor"
   ret i64 17
 }
@@ -2919,7 +2921,7 @@ define i64 @"emit.base:__init_10"() {
 entry:
   %t208 = ptrtoint ptr @"clo.emit.base:code:make-hash-table" to i64
   %t209 = or i64 %t208, 4
-  %t210 = call i64 @rt_root(i64 %t209)
+  %t210 = call i64 @rt_root_slot(ptr @"emit.base:make-hash-table", i64 %t209)
   store i64 %t210, ptr @"emit.base:make-hash-table"
   ret i64 17
 }
@@ -2928,7 +2930,7 @@ define i64 @"emit.base:__init_11"() {
 entry:
   %t217 = ptrtoint ptr @"clo.emit.base:code:make-eq-hash-table" to i64
   %t218 = or i64 %t217, 4
-  %t219 = call i64 @rt_root(i64 %t218)
+  %t219 = call i64 @rt_root_slot(ptr @"emit.base:make-eq-hash-table", i64 %t218)
   store i64 %t219, ptr @"emit.base:make-eq-hash-table"
   ret i64 17
 }
@@ -2937,7 +2939,7 @@ define i64 @"emit.base:__init_12"() {
 entry:
   %t222 = ptrtoint ptr @"clo.emit.base:code:hash-table?" to i64
   %t223 = or i64 %t222, 4
-  %t224 = call i64 @rt_root(i64 %t223)
+  %t224 = call i64 @rt_root_slot(ptr @"emit.base:hash-table?", i64 %t223)
   store i64 %t224, ptr @"emit.base:hash-table?"
   ret i64 17
 }
@@ -2946,7 +2948,7 @@ define i64 @"emit.base:__init_13"() {
 entry:
   %t228 = ptrtoint ptr @"clo.emit.base:code:%ht-count" to i64
   %t229 = or i64 %t228, 4
-  %t230 = call i64 @rt_root(i64 %t229)
+  %t230 = call i64 @rt_root_slot(ptr @"emit.base:%ht-count", i64 %t229)
   store i64 %t230, ptr @"emit.base:%ht-count"
   ret i64 17
 }
@@ -2955,7 +2957,7 @@ define i64 @"emit.base:__init_14"() {
 entry:
   %t234 = ptrtoint ptr @"clo.emit.base:code:%ht-buckets" to i64
   %t235 = or i64 %t234, 4
-  %t236 = call i64 @rt_root(i64 %t235)
+  %t236 = call i64 @rt_root_slot(ptr @"emit.base:%ht-buckets", i64 %t235)
   store i64 %t236, ptr @"emit.base:%ht-buckets"
   ret i64 17
 }
@@ -2964,7 +2966,7 @@ define i64 @"emit.base:__init_15"() {
 entry:
   %t240 = ptrtoint ptr @"clo.emit.base:code:%ht-identity?" to i64
   %t241 = or i64 %t240, 4
-  %t242 = call i64 @rt_root(i64 %t241)
+  %t242 = call i64 @rt_root_slot(ptr @"emit.base:%ht-identity?", i64 %t241)
   store i64 %t242, ptr @"emit.base:%ht-identity?"
   ret i64 17
 }
@@ -2973,7 +2975,7 @@ define i64 @"emit.base:__init_16"() {
 entry:
   %t246 = ptrtoint ptr @"clo.emit.base:code:%ht-set-count!" to i64
   %t247 = or i64 %t246, 4
-  %t248 = call i64 @rt_root(i64 %t247)
+  %t248 = call i64 @rt_root_slot(ptr @"emit.base:%ht-set-count!", i64 %t247)
   store i64 %t248, ptr @"emit.base:%ht-set-count!"
   ret i64 17
 }
@@ -2982,7 +2984,7 @@ define i64 @"emit.base:__init_17"() {
 entry:
   %t252 = ptrtoint ptr @"clo.emit.base:code:%ht-set-buckets!" to i64
   %t253 = or i64 %t252, 4
-  %t254 = call i64 @rt_root(i64 %t253)
+  %t254 = call i64 @rt_root_slot(ptr @"emit.base:%ht-set-buckets!", i64 %t253)
   store i64 %t254, ptr @"emit.base:%ht-set-buckets!"
   ret i64 17
 }
@@ -2991,7 +2993,7 @@ define i64 @"emit.base:__init_18"() {
 entry:
   %t265 = ptrtoint ptr @"clo.emit.base:code:%ht-hash" to i64
   %t266 = or i64 %t265, 4
-  %t267 = call i64 @rt_root(i64 %t266)
+  %t267 = call i64 @rt_root_slot(ptr @"emit.base:%ht-hash", i64 %t266)
   store i64 %t267, ptr @"emit.base:%ht-hash"
   ret i64 17
 }
@@ -3000,7 +3002,7 @@ define i64 @"emit.base:__init_19"() {
 entry:
   %t278 = ptrtoint ptr @"clo.emit.base:code:%ht-key=?" to i64
   %t279 = or i64 %t278, 4
-  %t280 = call i64 @rt_root(i64 %t279)
+  %t280 = call i64 @rt_root_slot(ptr @"emit.base:%ht-key=?", i64 %t279)
   store i64 %t280, ptr @"emit.base:%ht-key=?"
   ret i64 17
 }
@@ -3009,7 +3011,7 @@ define i64 @"emit.base:__init_20"() {
 entry:
   %t289 = ptrtoint ptr @"clo.emit.base:code:%ht-index" to i64
   %t290 = or i64 %t289, 4
-  %t291 = call i64 @rt_root(i64 %t290)
+  %t291 = call i64 @rt_root_slot(ptr @"emit.base:%ht-index", i64 %t290)
   store i64 %t291, ptr @"emit.base:%ht-index"
   ret i64 17
 }
@@ -3018,7 +3020,7 @@ define i64 @"emit.base:__init_21"() {
 entry:
   %t312 = ptrtoint ptr @"clo.emit.base:code:%ht-assoc" to i64
   %t313 = or i64 %t312, 4
-  %t314 = call i64 @rt_root(i64 %t313)
+  %t314 = call i64 @rt_root_slot(ptr @"emit.base:%ht-assoc", i64 %t313)
   store i64 %t314, ptr @"emit.base:%ht-assoc"
   ret i64 17
 }
@@ -3027,7 +3029,7 @@ define i64 @"emit.base:__init_22"() {
 entry:
   %t337 = ptrtoint ptr @"clo.emit.base:code:%ht-remove" to i64
   %t338 = or i64 %t337, 4
-  %t339 = call i64 @rt_root(i64 %t338)
+  %t339 = call i64 @rt_root_slot(ptr @"emit.base:%ht-remove", i64 %t338)
   store i64 %t339, ptr @"emit.base:%ht-remove"
   ret i64 17
 }
@@ -3036,7 +3038,7 @@ define i64 @"emit.base:__init_23"() {
 entry:
   %t363 = ptrtoint ptr @"clo.emit.base:code:hash-table-ref/default" to i64
   %t364 = or i64 %t363, 4
-  %t365 = call i64 @rt_root(i64 %t364)
+  %t365 = call i64 @rt_root_slot(ptr @"emit.base:hash-table-ref/default", i64 %t364)
   store i64 %t365, ptr @"emit.base:hash-table-ref/default"
   ret i64 17
 }
@@ -3045,7 +3047,7 @@ define i64 @"emit.base:__init_24"() {
 entry:
   %t388 = ptrtoint ptr @"clo.emit.base:code:hash-table-contains?" to i64
   %t389 = or i64 %t388, 4
-  %t390 = call i64 @rt_root(i64 %t389)
+  %t390 = call i64 @rt_root_slot(ptr @"emit.base:hash-table-contains?", i64 %t389)
   store i64 %t390, ptr @"emit.base:hash-table-contains?"
   ret i64 17
 }
@@ -3054,7 +3056,7 @@ define i64 @"emit.base:__init_25"() {
 entry:
   %t418 = ptrtoint ptr @"clo.emit.base:code:hash-table-ref" to i64
   %t419 = or i64 %t418, 4
-  %t420 = call i64 @rt_root(i64 %t419)
+  %t420 = call i64 @rt_root_slot(ptr @"emit.base:hash-table-ref", i64 %t419)
   store i64 %t420, ptr @"emit.base:hash-table-ref"
   ret i64 17
 }
@@ -3063,7 +3065,7 @@ define i64 @"emit.base:__init_26"() {
 entry:
   %t504 = ptrtoint ptr @"clo.emit.base:code:hash-table-set!" to i64
   %t505 = or i64 %t504, 4
-  %t506 = call i64 @rt_root(i64 %t505)
+  %t506 = call i64 @rt_root_slot(ptr @"emit.base:hash-table-set!", i64 %t505)
   store i64 %t506, ptr @"emit.base:hash-table-set!"
   ret i64 17
 }
@@ -3072,7 +3074,7 @@ define i64 @"emit.base:__init_27"() {
 entry:
   %t556 = ptrtoint ptr @"clo.emit.base:code:hash-table-delete!" to i64
   %t557 = or i64 %t556, 4
-  %t558 = call i64 @rt_root(i64 %t557)
+  %t558 = call i64 @rt_root_slot(ptr @"emit.base:hash-table-delete!", i64 %t557)
   store i64 %t558, ptr @"emit.base:hash-table-delete!"
   ret i64 17
 }
@@ -3081,7 +3083,7 @@ define i64 @"emit.base:__init_28"() {
 entry:
   %t672 = ptrtoint ptr @"clo.emit.base:code:%ht-grow!" to i64
   %t673 = or i64 %t672, 4
-  %t674 = call i64 @rt_root(i64 %t673)
+  %t674 = call i64 @rt_root_slot(ptr @"emit.base:%ht-grow!", i64 %t673)
   store i64 %t674, ptr @"emit.base:%ht-grow!"
   ret i64 17
 }
@@ -3090,7 +3092,7 @@ define i64 @"emit.base:__init_29"() {
 entry:
   %t682 = ptrtoint ptr @"clo.emit.base:code:hash-table-size" to i64
   %t683 = or i64 %t682, 4
-  %t684 = call i64 @rt_root(i64 %t683)
+  %t684 = call i64 @rt_root_slot(ptr @"emit.base:hash-table-size", i64 %t683)
   store i64 %t684, ptr @"emit.base:hash-table-size"
   ret i64 17
 }
@@ -3099,7 +3101,7 @@ define i64 @"emit.base:__init_30"() {
 entry:
   %t701 = ptrtoint ptr @"clo.emit.base:code:%ht-fold-buckets" to i64
   %t702 = or i64 %t701, 4
-  %t703 = call i64 @rt_root(i64 %t702)
+  %t703 = call i64 @rt_root_slot(ptr @"emit.base:%ht-fold-buckets", i64 %t702)
   store i64 %t703, ptr @"emit.base:%ht-fold-buckets"
   ret i64 17
 }
@@ -3108,7 +3110,7 @@ define i64 @"emit.base:__init_31"() {
 entry:
   %t751 = ptrtoint ptr @"clo.emit.base:code:hash-table->alist" to i64
   %t752 = or i64 %t751, 4
-  %t753 = call i64 @rt_root(i64 %t752)
+  %t753 = call i64 @rt_root_slot(ptr @"emit.base:hash-table->alist", i64 %t752)
   store i64 %t753, ptr @"emit.base:hash-table->alist"
   ret i64 17
 }
@@ -3117,7 +3119,7 @@ define i64 @"emit.base:__init_32"() {
 entry:
   %t767 = ptrtoint ptr @"clo.emit.base:code:hash-table-keys" to i64
   %t768 = or i64 %t767, 4
-  %t769 = call i64 @rt_root(i64 %t768)
+  %t769 = call i64 @rt_root_slot(ptr @"emit.base:hash-table-keys", i64 %t768)
   store i64 %t769, ptr @"emit.base:hash-table-keys"
   ret i64 17
 }
@@ -3126,7 +3128,7 @@ define i64 @"emit.base:__init_33"() {
 entry:
   %t783 = ptrtoint ptr @"clo.emit.base:code:hash-table-values" to i64
   %t784 = or i64 %t783, 4
-  %t785 = call i64 @rt_root(i64 %t784)
+  %t785 = call i64 @rt_root_slot(ptr @"emit.base:hash-table-values", i64 %t784)
   store i64 %t785, ptr @"emit.base:hash-table-values"
   ret i64 17
 }
@@ -3135,7 +3137,7 @@ define i64 @"emit.base:__init_34"() {
 entry:
   %t1168 = ptrtoint ptr @"clo.emit.base:code:rd-report" to i64
   %t1169 = or i64 %t1168, 4
-  %t1170 = call i64 @rt_root(i64 %t1169)
+  %t1170 = call i64 @rt_root_slot(ptr @"emit.base:rd-report", i64 %t1169)
   store i64 %t1170, ptr @"emit.base:rd-report"
   ret i64 17
 }
@@ -3144,7 +3146,7 @@ define i64 @"emit.base:__init_35"() {
 entry:
   %t1194 = ptrtoint ptr @"clo.emit.base:code:read-from-string" to i64
   %t1195 = or i64 %t1194, 4
-  %t1196 = call i64 @rt_root(i64 %t1195)
+  %t1196 = call i64 @rt_root_slot(ptr @"emit.base:read-from-string", i64 %t1195)
   store i64 %t1196, ptr @"emit.base:read-from-string"
   ret i64 17
 }
@@ -3153,7 +3155,7 @@ define i64 @"emit.base:__init_36"() {
 entry:
   %t1204 = ptrtoint ptr @"clo.emit.base:code:read-all-from-string" to i64
   %t1205 = or i64 %t1204, 4
-  %t1206 = call i64 @rt_root(i64 %t1205)
+  %t1206 = call i64 @rt_root_slot(ptr @"emit.base:read-all-from-string", i64 %t1205)
   store i64 %t1206, ptr @"emit.base:read-all-from-string"
   ret i64 17
 }
@@ -3162,7 +3164,7 @@ define i64 @"emit.base:__init_37"() {
 entry:
   %t1214 = ptrtoint ptr @"clo.emit.base:code:read-all-from-string-ci" to i64
   %t1215 = or i64 %t1214, 4
-  %t1216 = call i64 @rt_root(i64 %t1215)
+  %t1216 = call i64 @rt_root_slot(ptr @"emit.base:read-all-from-string-ci", i64 %t1215)
   store i64 %t1216, ptr @"emit.base:read-all-from-string-ci"
   ret i64 17
 }
@@ -3171,7 +3173,7 @@ define i64 @"emit.base:__init_38"() {
 entry:
   %t1224 = ptrtoint ptr @"clo.emit.base:code:read-all-from-source" to i64
   %t1225 = or i64 %t1224, 4
-  %t1226 = call i64 @rt_root(i64 %t1225)
+  %t1226 = call i64 @rt_root_slot(ptr @"emit.base:read-all-from-source", i64 %t1225)
   store i64 %t1226, ptr @"emit.base:read-all-from-source"
   ret i64 17
 }
@@ -3180,7 +3182,7 @@ define i64 @"emit.base:__init_39"() {
 entry:
   %t1234 = ptrtoint ptr @"clo.emit.base:code:read-all-from-source-ci" to i64
   %t1235 = or i64 %t1234, 4
-  %t1236 = call i64 @rt_root(i64 %t1235)
+  %t1236 = call i64 @rt_root_slot(ptr @"emit.base:read-all-from-source-ci", i64 %t1235)
   store i64 %t1236, ptr @"emit.base:read-all-from-source-ci"
   ret i64 17
 }
@@ -3189,7 +3191,7 @@ define i64 @"emit.base:__init_40"() {
 entry:
   %t1353 = ptrtoint ptr @"clo.emit.base:code:rd-all" to i64
   %t1354 = or i64 %t1353, 4
-  %t1355 = call i64 @rt_root(i64 %t1354)
+  %t1355 = call i64 @rt_root_slot(ptr @"emit.base:rd-all", i64 %t1354)
   store i64 %t1355, ptr @"emit.base:rd-all"
   ret i64 17
 }
@@ -3198,7 +3200,7 @@ define i64 @"emit.base:__init_41"() {
 entry:
   %t1358 = ptrtoint ptr @"clo.emit.base:code:port-closed?" to i64
   %t1359 = or i64 %t1358, 4
-  %t1360 = call i64 @rt_root(i64 %t1359)
+  %t1360 = call i64 @rt_root_slot(ptr @"emit.base:port-closed?", i64 %t1359)
   store i64 %t1360, ptr @"emit.base:port-closed?"
   ret i64 17
 }

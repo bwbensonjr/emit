@@ -457,5 +457,45 @@ expect "a completed load leaves no stale form location" doneload.out \
 '!trap: car: not a pair: got a fixnum
 '
 
+# --- an error's message is reported whole (issue #293) ------------------------------
+# The report used to stop at 127 bytes, message included, so a read error under `load`
+# from a long path lost what went wrong.  The path is relative and over 200 characters.
+# `load` needs a host (emit run or emit repl), so there is no built executable here.
+deep="$(printf 'x%.0s' $(seq 1 100))/$(printf 'y%.0s' $(seq 1 100))"
+mkdir -p "$deep"
+printf '(list 1 #<bar> 2)\n' > "$deep/bad.scm"
+printf '(import (scheme base) (scheme load))\n(load "%s/bad.scm")\n' "$deep" > longpath.scm
+"$EMIT" run "${LIBS[@]}" longpath.scm > /dev/null 2> longpath.run.err
+longmsg="load: $deep/bad.scm:1:9: read: unrecognized syntax #<bar>"
+if [ "$(head -1 longpath.run.err)" = "$longmsg" ]; then
+  ok "a load error from a 201-character path keeps the path, the position, and the message"
+else bad "long-path load report"; head -1 longpath.run.err >&2; fi
+printf '(load "%s/bad.scm")\n(+ 1 2)\n' "$deep" | repl longpath-repl
+if [ "$(grep '^!trap:' longpath-repl.out)" = "!trap: $longmsg" ] \
+    && [ "$(tail -1 longpath-repl.out)" = 3 ]; then
+  ok "the REPL's !trap: line carries the same whole message and the session survives"
+else bad "long-path load in the REPL"; cat longpath-repl.out >&2; fi
+
+printf '(import (scheme base))\n(error (make-string 1000 #\\m))\n' > longmsg.scm
+run_and_build longmsg longmsg.scm
+if [ "$(head -1 longmsg.bin.err)" = "$(printf 'm%.0s' $(seq 1 1000))" ]; then
+  ok "a 1,000-character message is reported whole"
+else bad "long message"; head -c 200 longmsg.bin.err >&2; fi
+
+cat > cyclic.scm <<'EOF'
+(import (scheme base))
+(define x (list 1 2 3))
+(set-cdr! (cddr x) x)
+(error "boom" x)
+EOF
+run_and_build cyclic cyclic.scm
+first="$(head -1 cyclic.bin.err)"
+case "$first" in
+  "boom (1 2 3 1 2 3"*"...") ok "a cyclic irritant still ends, in ..., within its budget (${#first} bytes)";;
+  *) bad "cyclic irritant report"; head -1 cyclic.bin.err >&2;;
+esac
+if [ "${#first}" -le $((5 + 128)) ]; then ok "the irritant budget is 128 bytes past the message"
+else bad "irritant budget: ${#first} bytes"; fi
+
 say "runtime diagnostics: $pass passed, $fail failed"
 [ "$fail" = 0 ]

@@ -2721,6 +2721,26 @@
       "legacy": []
     },
     {
+      "id": "global-roots",
+      "label": "assigning a global keeps only its current value alive: setter and read loops, survival (#291)",
+      "command": [
+        "bash",
+        "test/global-roots-tests.sh"
+      ],
+      "profiles": [
+        "full"
+      ],
+      "categories": [
+        "runtime"
+      ],
+      "isolation": "workspace",
+      "chez": false,
+      "coverage": [
+        "global-roots"
+      ],
+      "legacy": []
+    },
+    {
       "id": "fixnum-tagging",
       "label": "negative and boundary fixnums in C runtime arithmetic, undefined behavior trapped (#188)",
       "command": [
@@ -3027,6 +3047,29 @@
       "chez": true,
       "coverage": [
         "static-error-context-units-chez"
+      ],
+      "legacy": []
+    },
+    {
+      "id": "global-roots-units-chez",
+      "label": "global stores root one value per global: the lowering calls rt_root_slot (#291)",
+      "command": [
+        "chez",
+        "--libdirs",
+        "src",
+        "--script",
+        "test/global-roots-units.ss"
+      ],
+      "profiles": [
+        "units"
+      ],
+      "categories": [
+        "compiler"
+      ],
+      "isolation": "readonly",
+      "chez": true,
+      "coverage": [
+        "global-roots-units-chez"
       ],
       "legacy": []
     },

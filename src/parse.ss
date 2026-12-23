@@ -47,15 +47,16 @@
     %utf8->string %port-open-output-file %port-open-output-string %port-output-storage
     %port-get-output-string %port-flush %port-close %set-current-output! %write-string
     %display-port %write-port %write-simple-port %write-shared-port %newline-port
-    %write-char-port %write-string-port %write-string-from %write-string-range %hash
-    %eq-hash %make-hash-table %hash-table? %hash-table-spine %make-record-type
-    %make-record %record-ref %record-set! %record-of-type? %record? %list->mv %mv?
-    %mv->list %no-prelude? %dump-level %stderr-write %command-line %platform-features
-    %get-environment-variable %get-environment-variables %current-jiffy %current-second
-    %process-exit %process-emergency-exit repl-mode repl-input repl-state-ref
-    repl-state-set! %error-abort %raise %run-guarded %make-error-object %escape-frame
-    %escape-to %escape-live? %error-object? %error-object-message
-    %error-object-irritants
+    %write-char-port %write-string-port %write-string-from %write-string-range
+    ;; change: retention-output-and-jit-fixes -- binary output through a file sink.
+    %port-write-u8 %port-write-bytes %hash %eq-hash %make-hash-table %hash-table?
+    %hash-table-spine %make-record-type %make-record %record-ref %record-set!
+    %record-of-type? %record? %list->mv %mv? %mv->list %no-prelude? %dump-level
+    %stderr-write %command-line %platform-features %get-environment-variable
+    %get-environment-variables %current-jiffy %current-second %process-exit
+    %process-emergency-exit repl-mode repl-input repl-state-ref repl-state-set!
+    %error-abort %raise %run-guarded %make-error-object %escape-frame %escape-to
+    %escape-live? %error-object? %error-object-message %error-object-irritants
     ;; change: catchable-errors-with-kinds -- the error object's kind
     ;; (constructor and private accessor), the one-time installation of
     ;; the Scheme raiser a runtime trap is handed to plus the cell it
