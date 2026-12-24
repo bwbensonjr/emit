@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.26.1
+
+### Changes
+
+- Known non-tail calls to fixed-arity library procedures use bounded caller storage for excess
+  arguments. Tail calls and other paths that need heap storage retain it. Fixes #264.
+- Eligible direct self-tail loops carry a flonum accumulator as a native double. The checked
+  entry and numeric fallback preserve ordinary procedure and arithmetic behavior. Fixes #257.
+
 ## 0.26.0
 
 ### BREAKING

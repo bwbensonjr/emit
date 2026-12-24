@@ -2717,7 +2717,7 @@ in `openspec/changes/archive/2026-12-18-immutable-literals-and-hot-path-sweep/me
 
 **Related performance issue** [#264](https://github.com/bwbensonjr/emit/issues/264).
 
-**Status:** ☐ open (found implementing `fix-arity-stack-and-scheme-time`, issue #215)
+**Status:** implemented by `eliminate-call-boundary-allocations`.
 
 **Symptom.** Library, REPL, and baked units compile at the pinned closure arity `K` = 8, so a call
 passing nine or more arguments spills the excess into a heap-allocated overflow vector
@@ -2747,6 +2747,14 @@ motivated #215 runs once per merge, not per element. **Cost:** med: an emitter c
 call path and a compiler regeneration.
 
 ---
+
+**Current paired comparison (2026-12-23).** Ten million separately compiled non-tail calls
+with a varying checksum make ten million one-word heap requests at baseline and zero with
+caller-owned storage. On Apple M3 with the ordinary `-O2 -flto` build, the median elapsed
+time fell 39.09% and 43.04% across two ten-pair sessions. The eight-argument and other
+controls had no repeated regression above 5%. The nine-argument executable shrank by
+32 bytes. The checked stack slot is bounded per activation and cleared after use.
+
 
 ## P28 — Compile time grows faster than linearly with the size of one body
 
@@ -3291,7 +3299,7 @@ same IR. P26's input calls are cheaper by this allocation, but they still build 
 
 **Related performance issue** [#257](https://github.com/bwbensonjr/emit/issues/257).
 
-**Status:** ☐ open · **Kind:** speed · **Value:** med · **Cost:** high · **OpenSpec change:** —
+**Status:** implemented by `eliminate-call-boundary-allocations`.
 
 **Symptom.** `flo`, a 20M-iteration accumulation loop, is 4.3x Chez. In the profile, `rt_add`,
 `rt_mul`, and `rt_flonum_p` are separate frames, and every iteration allocates.
@@ -3315,6 +3323,17 @@ and two `rt_mul` call sites on its generic paths, because `(+ i 0.5)` mixes a fi
 It still allocates the boxed accumulator every iteration (`rt_alloc_refill` is the out-of-line
 refill). Unboxed loop parameters would remove both. It is still worth doing, and still the
 costliest item here.
+
+**Current paired comparison (2026-12-23).** Against the caller-storage compiler, the
+checked local loop improved `flo` median elapsed time by 16.59% and 18.50% across two
+ten-pair sessions. The accumulator contributes zero boxes on the eligible back edge.
+The 20-million-step program drops from 100,000,003 to 80,000,003 flonum boxes. Mixed
+argument arithmetic and the callback result still account for four boxes per iteration.
+The literal-step loop drops from one million boxes to one box at its exit. Its extra
+384 text bytes cross a 16 KiB Mach-O segment boundary, while the primary executable
+grows by eight total bytes on the measured build. The common self-compile median
+was 2.97 s with both fixes and 2.97 s before either fix.
+
 
 ---
 

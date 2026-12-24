@@ -3051,6 +3051,29 @@
       "legacy": []
     },
     {
+      "id": "flonum-loop-units-chez",
+      "label": "Loop-carried flonum eligibility",
+      "command": [
+        "chez",
+        "--libdirs",
+        "src",
+        "--script",
+        "test/flonum-loop-units.ss"
+      ],
+      "profiles": [
+        "units"
+      ],
+      "categories": [
+        "compiler"
+      ],
+      "isolation": "readonly",
+      "chez": true,
+      "coverage": [
+        "flonum-loop-units-chez"
+      ],
+      "legacy": []
+    },
+    {
       "id": "global-roots-units-chez",
       "label": "global stores root one value per global: the lowering calls rt_root_slot (#291)",
       "command": [

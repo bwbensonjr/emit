@@ -20,6 +20,7 @@
 
 ;; --- output state (reset per program) ---
 (define emit-lines '())
+(define call-spill-words 0)
 (define (emit! s) (set! emit-lines (cons s emit-lines)))
 (define temp-n 0)
 (define lbl-n 0)
@@ -827,6 +828,21 @@
                               lines))])
     (join-strings v 0 (vector-length v))))
 
+(define (start-function)
+  (set! emit-lines '())
+  (set! call-spill-words 0)
+  (start-bb "entry"))
+
+(define (function-lines)
+  (let ([lines (reverse emit-lines)])
+    (lines->string (if (zero? call-spill-words)
+                       lines
+                       (cons (car lines)
+                             (cons (string-append "%callspill = alloca i64, i64 "
+                                                  (number->string call-spill-words)
+                                                  ", align 8")
+                                   (cdr lines)))))))
+
 ;; LLVM global operand for a code label (change: module-artifacts-vertical-slice).
 ;; A program-unit label ("code_N") is a legal unquoted identifier and stays
 ;; `@code_N` (byte-identical to before modules).  A unit-qualified label carries a
@@ -926,7 +942,7 @@
     [(known-app ,label ,f ,args) ; direct call, known callee (B-general)
       (let* ([aops (map-lr (lambda (a) (ev a env cp tc?)) args)]
              [fop (ev f env cp tc?)])
-        (emit-known-app label fop aops #f tc?))]))
+        (emit-direct-app label aops #f tc? fop (fixed-import-call? label f aops)))]))
 
 (define (et e env cp tc?)
   (match e
@@ -951,7 +967,7 @@
     [(known-app ,label ,f ,args) ; known callee in tail position
       (let* ([aops (map-lr (lambda (a) (ev a env cp tc?)) args)]
              [fop (ev f env cp tc?)])
-        (emit-known-app label fop aops #t tc?))]
+        (emit-direct-app label aops #t tc? fop #f))]
     [else (emit! (string-append "ret i64 " (ev e env cp tc?)))]))
 
 (define (ev-if a b c env cp tc?)
@@ -982,7 +998,9 @@
             (string-append r " = phi i64 [ " bv ", %" bbb " ], [ " cv ", %" bbc " ]"))
           r)))))
 
-(define (et-if a b c env cp tc?)
+(define (et-if a b c env cp tc?) (emit-tail-if a b c env cp tc? et))
+
+(define (emit-tail-if a b c env cp tc? tail)
   (let* ([tv (ev a env cp tc?)] ; operands-order fixed (see ev-if)
          [tl (fresh-bb "then")]
          [el (fresh-bb "else")]
@@ -990,9 +1008,9 @@
     (emit! (string-append cmp " = icmp ne i64 " tv ", 1"))
     (emit! (string-append "br i1 " cmp ", label %" tl ", label %" el))
     (start-bb tl)
-    (et b env cp tc?)
+    (tail b env cp tc?)
     (start-bb el)
-    (et c env cp tc?)))
+    (tail c env cp tc?)))
 
 (define (load-free cp i)
   (let* ([b (fresh-temp)] [p (fresh-temp)] [g (fresh-temp)] [v (fresh-temp)])
@@ -1131,9 +1149,8 @@
 ;;         any guarded leaf is not actually a flonum at run time.
 ;; The runtime rt_* primitives stay the single definition of numeric semantics: the
 ;; slow arm is exactly today's code, so results are identical for every input.  The
-;; region NEVER fires for flonum-free code (flonum-region-root? is #f), so the
-;; compiler's own IR and non-flonum demos are byte-identical (make regen stays
-;; clean); D4: loop-carried flonums still cross the tailcc back-edge boxed.
+;; region never fires for flonum-free expressions. Ordinary calls still
+;; receive boxed arguments. A checked flonum loop has its own local back edge.
 
 ;; *fset*: local names proven/assumed flonum in the current scope (the fixpoint's
 ;; flonum-stable params of the enclosing code block).  Empty for flonum-free code,
@@ -1331,10 +1348,11 @@
     (S body)
     acc))
 
-(define (compute-flonum-params fixed body label)
-  (let ([selfargs (collect-self-app-args body label)])
+(define (compute-flonum-params fixed selfargs)
+  (let ([arity (length fixed)])
     (if
-      (null? selfargs)
+      (or (null? selfargs)
+          (not (andmap (lambda (args) (= (length args) arity)) selfargs)))
       '()
       (letrec ([all-flo-at?
                  (lambda (sas i f)
@@ -1351,6 +1369,310 @@
                             (+ i 1)
                             (if (all-flo-at? selfargs i f) (cons (car ps) acc) acc))))])
             (if (= (length f2) (length f)) f2 (loop f2))))))))
+
+;; Lowered locals have unique identities. Skip quoted data while checking
+;; whether the live accumulator would need its boxed representation.
+(define (loop-mentions? e name)
+  (match e
+    [(const ,d) #f]
+    [(local ,x) (eq? x name)]
+    [else (and (pair? e)
+               (or (loop-mentions? (car e) name) (loop-mentions? (cdr e) name)))]))
+
+(define (loop-captures? e name)
+  (match e
+    [(const ,d) #f]
+    [(make-closure ,label ,caps) (loop-mentions? caps name)]
+    [(closure-block ,entries ,body) (or (loop-mentions? (map caddr entries) name)
+                                        (loop-captures? body name))]
+    [else (and (pair? e)
+               (or (loop-captures? (car e) name) (loop-captures? (cdr e) name)))]))
+
+;; Return the number of safe tail edges, or #f if the accumulator escapes on
+;; the way to an edge. The count must equal the number of self-apps anywhere
+;; in the body, so an ordinary (including non-tail) self-call cannot slip in.
+(define (loop-tail-edges e name label index)
+  (define (edges t) (loop-tail-edges t name label index))
+  (match e
+    [(if ,a ,b ,c) (and (not (loop-mentions? a name))
+                        (let ([left (edges b)] [right (edges c)])
+                          (and left right (+ left right))))]
+    [(seq ,a ,b) (and (not (loop-mentions? a name)) (edges b))]
+    [(let ,binds ,body) (and (not (loop-mentions? (map cadr binds) name)) (edges body))]
+    [(self-app ,l ,args)
+      (and (string=? l label)
+           (let check ([xs args] [i 0])
+             (or (null? xs)
+                 (and (or (= i index) (not (loop-mentions? (car xs) name)))
+                      (check (cdr xs) (+ i 1)))))
+           1)]
+    [else 0]))
+
+;; The double expression can contain opaque boxed operands, but those
+;; operands cannot themselves use the unboxed parameter.
+(define (loop-f64-expr? e name)
+  (define (safe? x)
+    (if (flo-src? x (list name)) (loop-f64-expr? x name) (not (loop-mentions? x name))))
+  (and (flo-src? e (list name))
+       (match e
+         [(const ,d) #t]
+         [(local ,x) #t]
+         [(primcall %exact->inexact ,a) (safe? a)]
+         [(primcall ,op ,a ,b) (and (safe? a) (safe? b))]
+         [else #f])))
+
+;; Choose an accumulator with a numeric recurrence and a flonum result on
+;; every edge, assuming the (checked) incoming accumulator is a flonum.
+(define (flonum-loop-index fixed body label selfargs)
+  (let ([arity (length fixed)] [n (length selfargs)])
+    (and (> n 0)
+         (andmap (lambda (args) (= (length args) arity)) selfargs)
+         (let loop ([xs fixed] [i 0])
+           (and (pair? xs)
+                (let* ([name (car xs)]
+                       [updates (map (lambda (args) (list-ref args i)) selfargs)])
+                  (if (and (andmap (lambda (e) (loop-f64-expr? e name)) updates)
+                           (memp (lambda (e)
+                                   (and (loop-mentions? e name)
+                                        (not (equal? e (list 'local name)))))
+                                 updates)
+                           (not (loop-captures? body name))
+                           (equal? n (loop-tail-edges body name label i)))
+                      i
+                      (loop (cdr xs) (+ i 1)))))))))
+
+;; A double carries its original boxed operand when one exists. Keep that
+;; operand across unchanged iterations and on zero-trip exits.
+(define (box-loop-flonum value)
+  (let ([d (car value)] [original (cdr value)])
+    (define (box)
+      (let ([v (fresh-temp)])
+        (emit! (string-append v " = call i64 @rt_make_flonum(double " d ")"))
+        v))
+    (if (string=? original "0")
+        (box)
+        (let* ([test (fresh-temp)]
+               [alloc (fresh-bb "loopbox")]
+               [merge (fresh-bb "loopboxed")]
+               [incoming current-bb])
+          (emit! (string-append test " = icmp eq i64 " original ", 0"))
+          (emit! (string-append "br i1 " test ", label %" alloc ", label %" merge))
+          (start-bb alloc)
+          (let* ([v (box)] [result (fresh-temp)])
+            (emit! (string-append "br label %" merge))
+            (start-bb merge)
+            (emit! (string-append result
+                                  " = phi i64 [ "
+                                  original
+                                  ", %"
+                                  incoming
+                                  " ], [ "
+                                  v
+                                  ", %"
+                                  alloc
+                                  " ]"))
+            result)))))
+
+(define (emit-flonum-test v)
+  (let* ([p (fresh-temp)] [c (fresh-temp)])
+    (emit! (string-append p " = call i64 @rt_flonum_p(i64 " v ")"))
+    (emit! (string-append c " = icmp ne i64 " p ", 1"))
+    c))
+
+(define (emit-f64-arith op a b)
+  (let ([t (fresh-temp)] [instr (case op [(%+) "fadd"] [(%-) "fsub"] [(%*) "fmul"])])
+    (emit! (string-append t " = " instr " double " a ", " b))
+    t))
+
+;; Evaluate the unknown operand before entering this diamond. A mixed
+;; arithmetic result is inexact, so fixnum conversion matches to_double in
+;; the runtime. On other tags the same primitive receives the already
+;; evaluated operands. If it returns, inexact contagion guarantees a flonum.
+(define (emit-loop-mixed-arith op flo boxed first?)
+  (let* ([flonum (fresh-bb "loopoperandflo")]
+         [test-fix (fresh-bb "loopoperandtag")]
+         [fixnum (fresh-bb "loopoperandfix")]
+         [fallback (fresh-bb "loopoperandslow")]
+         [native (fresh-bb "looparith")]
+         [merge (fresh-bb "looparithdone")]
+         [guard (emit-flonum-test boxed)])
+    (emit! (string-append "br i1 " guard ", label %" flonum ", label %" test-fix))
+    (start-bb flonum)
+    (let ([as-flo (unbox-flonum boxed)])
+      (emit! (string-append "br label %" native))
+      (start-bb test-fix)
+      (let* ([tag (fresh-temp)] [isfix (fresh-temp)])
+        (emit! (string-append tag " = and i64 " boxed ", 7"))
+        (emit! (string-append isfix " = icmp eq i64 " tag ", 0"))
+        (emit! (string-append "br i1 " isfix ", label %" fixnum ", label %" fallback)))
+      (start-bb fixnum)
+      (let* ([unfix (fresh-temp)] [as-fix (fresh-temp)])
+        (emit! (string-append unfix " = ashr i64 " boxed ", 3"))
+        (emit! (string-append as-fix " = sitofp i64 " unfix " to double"))
+        (emit! (string-append "br label %" native))
+        (start-bb native)
+        (let ([operand (fresh-temp)])
+          (emit! (string-append operand
+                                " = phi double [ "
+                                as-flo
+                                ", %"
+                                flonum
+                                " ], [ "
+                                as-fix
+                                ", %"
+                                fixnum
+                                " ]"))
+          (let ([fast (if first?
+                          (emit-f64-arith op (car flo) operand)
+                          (emit-f64-arith op operand (car flo)))])
+            (emit! (string-append "br label %" merge))
+            (start-bb fallback)
+            (let* ([old (box-loop-flonum flo)]
+                   [v (fresh-temp)]
+                   [runtime (cadr (assq op inline-arith-table))])
+              (emit! (string-append v
+                                    " = call i64 @"
+                                    runtime
+                                    "(i64 "
+                                    (if first? old boxed)
+                                    ", i64 "
+                                    (if first? boxed old)
+                                    ")"))
+              (let* ([slow (unbox-flonum v)] [slow-bb current-bb] [out (fresh-temp)])
+                (emit! (string-append "br label %" merge))
+                (start-bb merge)
+                (emit! (string-append out
+                                      " = phi double [ "
+                                      fast
+                                      ", %"
+                                      native
+                                      " ], [ "
+                                      slow
+                                      ", %"
+                                      slow-bb
+                                      " ]"))
+                out))))))))
+
+(define (emit-loop-f64 expr env name)
+  (define (float? e) (flo-src? e (list name)))
+  (define (value e) (if (float? e) (emit-loop-f64 e env name) (ev e env "%self" #t)))
+  (define (node e leaves)
+    (let ([saved (and leaves (assoc e leaves))])
+      (if saved
+          (cdr saved)
+          (match e
+            [(local ,x) (cdr (assq x env))]
+            [(const ,d) (cons (ir-double d) (ev e env "%self" #t))]
+            [(primcall %exact->inexact ,a)
+              (if (float? a)
+                  (emit-loop-f64 a env name)
+                  (let* ([v (ev e env "%self" #t)] [d (unbox-flonum v)]) (cons d v)))]
+            [(primcall ,op ,a ,b)
+              (let* ([x (if leaves (node a leaves) (value a))]
+                     [y (if leaves (node b leaves) (value b))])
+                (cond
+                  [(and (pair? x) (pair? y)) (cons (emit-f64-arith op (car x) (car y))
+                                                   "0")]
+                  [(pair? x) (cons (emit-loop-mixed-arith op x y #t) "0")]
+                  [(pair? y) (cons (emit-loop-mixed-arith op y x #f) "0")]
+                  [else (emit-primcall op (list x y))]))]))))
+  ;; Match the existing region emitter's evaluation order, even for nested
+  ;; arithmetic with operands whose evaluation has effects or raises.
+  (match expr
+    [(primcall ,op . ,args)
+      (if (flonum-region-root? op args *fset*)
+          (let* ([leaves (region-leaf-list expr)] [ops (map-lr value leaves)])
+            (node expr (map cons leaves ops)))
+          (node expr #f))]
+    [else (node expr #f)]))
+
+(define (emit-loop-phi name type initial entry updates)
+  (define (incoming value block) (string-append "[ " value ", %" block " ]"))
+  (emit! (string-append
+           name
+           " = phi "
+           type
+           " "
+           (comma-join (cons (incoming initial entry)
+                             (map (lambda (edge) (incoming (car edge) (cdr edge)))
+                                  updates))))))
+
+;; The ordinary entry checks arity before dispatching on the incoming
+;; accumulator. The generic body handles other Scheme values. Each local edge
+;; computes all next arguments in the old environment before writing any phi
+;; incoming value. Other ordinary tail calls still go through et and musttail.
+(define (emit-flonum-loop fixed ops body index)
+  (let* ([acc (list-ref fixed index)]
+         [orig (list-ref ops index)]
+         [flo-entry (fresh-bb "loopinit")]
+         [header (fresh-bb "floloop")]
+         [generic (fresh-bb "loopgeneric")]
+         [guard (emit-flonum-test orig)]
+         [vars (map-lr (lambda (x)
+                         (if (eq? x acc)
+                             (let* ([d (fresh-temp)] [v (fresh-temp)]) (cons d v))
+                             (fresh-temp)))
+                       fixed)]
+         [edges '()])
+    (define (tail e env)
+      (match e
+        [(if ,a ,b ,c)
+          (emit-tail-if a b c env "%self" #t (lambda (e env cp tc?) (tail e env)))]
+        [(seq ,a ,b) (ev a env "%self" #t) (tail b env)]
+        [(let ,binds ,inner)
+          (let* ([vals (map-lr (lambda (b) (ev (cadr b) env "%self" #t)) binds)]
+                 [env2 (append (map cons (map car binds) vals) env)])
+            (tail inner env2))]
+        [(self-app ,label ,args) (let ([next (map-lr2 (lambda (x arg)
+                                                        (if (eq? x acc)
+                                                            (emit-loop-f64 arg env acc)
+                                                            (ev arg env "%self" #t)))
+                                                      fixed
+                                                      args)])
+                                   (set! edges (cons (cons current-bb next) edges))
+                                   (emit! (string-append "br label %" header)))]
+        [else (if (loop-mentions? e acc)
+                  (if (loop-f64-expr? e acc)
+                      (let* ([v (emit-loop-f64 e env acc)] [out (box-loop-flonum v)])
+                        (emit! (string-append "ret i64 " out)))
+                      (let ([v (box-loop-flonum (cdr (assq acc env)))])
+                        (et e (cons (cons acc v) env) "%self" #t)))
+                  (et e env "%self" #t))]))
+    (emit! (string-append "br i1 " guard ", label %" flo-entry ", label %" generic))
+    (start-bb flo-entry)
+    (let* ([initial (unbox-flonum orig)]
+           [entry-lines (begin (emit! (string-append "br label %" header)) emit-lines)])
+      ;; Discover all predecessor labels after emitting their argument expressions.
+      ;; Insert the phis before the body without changing temporary numbering.
+      (set! emit-lines '())
+      (set! current-bb header)
+      (tail body (map cons fixed vars))
+      (let ([body-lines emit-lines] [ordered (reverse edges)])
+        (set! emit-lines entry-lines)
+        (start-bb header)
+        (for-each
+          (lambda (i)
+            (let ([var (list-ref vars i)]
+                  [incoming
+                    (map (lambda (edge) (cons (list-ref (cdr edge) i) (car edge)))
+                         ordered)])
+              (if (= i index)
+                  (begin
+                    (emit-loop-phi (car var)
+                                   "double"
+                                   initial
+                                   flo-entry
+                                   (map (lambda (p) (cons (caar p) (cdr p))) incoming))
+                    (emit-loop-phi (cdr var)
+                                   "i64"
+                                   orig
+                                   flo-entry
+                                   (map (lambda (p) (cons (cdar p) (cdr p))) incoming)))
+                  (emit-loop-phi var "i64" (list-ref ops i) flo-entry incoming))))
+          (iota (length fixed)))
+        (set! emit-lines (append body-lines emit-lines))))
+    (start-bb generic)
+    (et body (map cons fixed ops) "%self" #t)))
 
 ;; Callback registration carries this unit's bridge, since closure calls use
 ;; fastcc and the unit's positional register budget.
@@ -1605,22 +1927,40 @@
           #f)
         (begin (emit! (string-append r " = call fastcc i64" fp "(" callargs ")")) r))))
 
-;; spill i64 operands into a fresh GC-allocated array; returns a ptr operand.
+(define (emit-spill-stores p ops)
+  (let loop ([i 0] [os ops])
+    (unless (null? os)
+      (let ([g (fresh-temp)])
+        (emit!
+          (string-append g " = getelementptr i64, ptr " p ", i64 " (number->string i)))
+        (emit! (string-append "store i64 " (car os) ", ptr " g)))
+      (loop (+ i 1) (cdr os)))))
+
+;; Spill i64 operands into a fresh GC-allocated array.
 (define (emit-spill ops)
-  (let* ([p (fresh-temp)] [len (length ops)]) ; ptr result: no inttoptr needed
-    (emit!
-      (string-append p " = call ptr @rt_alloc_words(i64 " (number->string len) ")"))
-    (let loop ([i 0] [os ops])
-      (unless (null? os)
-        (let ([g (fresh-temp)])
-          (emit! (string-append g
-                                " = getelementptr i64, ptr "
-                                p
-                                ", i64 "
-                                (number->string i)))
-          (emit! (string-append "store i64 " (car os) ", ptr " g)))
-        (loop (+ i 1) (cdr os))))
+  (let ([p (fresh-temp)])
+    (emit! (string-append p
+                          " = call ptr @rt_alloc_words(i64 "
+                          (number->string (length ops))
+                          ")"))
+    (emit-spill-stores p ops)
     p))
+
+;; The fixed import entry loads all excess words before running user code.
+;; Its pointer never leaves the prologue. All argument evaluation finishes
+;; before filling the caller slot, so nested calls can reuse the same slot.
+;; The Boehm collector scans the live caller frame. Clear used words with
+;; volatile stores after the call so they cannot retain dead roots. Tail
+;; calls and callees without the fixed import proof use the heap instead.
+(define (fixed-import-call? label f ops)
+  (let ([n (length ops)])
+    (and (> n *arity*)
+         (<= (- n *arity*) 8)
+         (match f
+           [(global-ref ,sym)
+             (let ([p (assq sym *import-calls*)])
+               (and p (not (cadddr p)) (= n (caddr p)) (string=? label (cadr p))))]
+           [else #f]))))
 
 ;; indirect closure call with argc+overflow CC: self, argc (actual count),
 ;; a0..a{K-1} (padded), overflow (excess args beyond K, else null).
@@ -1653,11 +1993,17 @@
 ;; and inline it, which is where most of the win comes from.  Same slot/overflow
 ;; layout as emit-app.  A leading space before the label operand keeps
 ;; `call fastcc i64 @code_N(...)` well-formed.
-(define (emit-direct-app label aops tail? tc? selfop)
+(define (emit-direct-app label aops tail? tc? selfop caller-spill?)
   (let* ([n (length aops)]
          [k *arity*]
          [slots (if (>= n k) (list-head aops k) (append aops (make-list (- k n) "0")))]
-         [overflow (if (> n k) (emit-spill (list-tail aops k)) "null")]
+         [overflow
+           (cond
+             [caller-spill? (set! call-spill-words (max call-spill-words (- n k)))
+                            (emit-spill-stores "%callspill" (list-tail aops k))
+                            "%callspill"]
+             [(> n k) (emit-spill (list-tail aops k))]
+             [else "null"])]
          [callargs (comma-join (append (list (string-append "i64 " selfop)
                                              (string-append "i64 " (number->string n)))
                                        (map (lambda (o) (string-append "i64 " o)) slots)
@@ -1682,13 +2028,19 @@
                                 "("
                                 callargs
                                 ")"))
+          (when caller-spill?
+            (let loop ([i 0])
+              (when (< i (- n k))
+                (let ([g (fresh-temp)])
+                  (emit! (string-append g
+                                        " = getelementptr i64, ptr %callspill, i64 "
+                                        (number->string i)))
+                  (emit! (string-append "store volatile i64 0, ptr " g)))
+                (loop (+ i 1)))))
           r))))
 
 (define (emit-self-app label aops tail? tc? cp)
-  (emit-direct-app label aops tail? tc? cp))
-
-(define (emit-known-app label fop aops tail? tc?)
-  (emit-direct-app label aops tail? tc? fop))
+  (emit-direct-app label aops tail? tc? cp #f))
 
 ;; (apply f a1 .. aN lst): flatten the N leading args and the elements of lst
 ;; into a runtime argv, load the K positional slots, and point overflow past K.
@@ -2007,8 +2359,8 @@
 ;; P36): rt_build_rest reads it once, immediately, and keeps nothing.  The Scheme
 ;; thread's stack is scanned by the collector, so the staged values stay visible while
 ;; rt_build_rest allocates the list.  The slot is dead before any tail call and never
-;; passed to one, so the body's musttail calls are unaffected.  emit-spill still
-;; heap-allocates the overflow vector of a CALL, which the callee may read later.
+;; passed to one, so the body's musttail calls are unaffected. A variadic callee
+;; still receives heap overflow storage for excess arguments.
 (define (emit-rest-spill k) ; in the entry block, before anything else
   (when (> k 0)
     (emit!
@@ -2100,8 +2452,6 @@
 ;; list around it, so no list is built.  ANALYSIS-LABEL remains the ordinary label so every
 ;; entry uses the same self-call facts for flonum-region selection.
 (define (emit-code-entry label analysis-label fixed rest body0 k mode)
-  (set! emit-lines '())
-  (set! current-bb "entry")
   (let* ([f (length fixed)]
          [argdecls
            (comma-join
@@ -2109,12 +2459,12 @@
                (list "i64 %self" "i64 %argc")
                (map (lambda (i) (string-append "i64 %a" (number->string i))) (iota k))
                (list "ptr %overflow")))])
-    (start-bb "entry")
+    (start-function)
     (when (and rest (not mode)) (emit-rest-spill k))
     (unless mode (emit-arity-check f rest))
     (unless mode (emit-binary-entry fixed rest body0 k))
     ;; Fixed parameter i < K arrives in slot %a<i>; one at i >= K arrives in the
-    ;; caller's heap overflow vector at index i-K (issue #215).  The arity check above
+    ;; caller's overflow vector at index i-K (issue #215).  The arity check above
     ;; (or the minimum entry's static proof) guarantees argc >= f, so the vector is
     ;; non-null and long enough whenever a load runs, and loading here, before any
     ;; call, keeps the values safe from a later tail call reusing the slots.  let*:
@@ -2130,19 +2480,25 @@
                           env0)
                     env0)]
            [body (if (eq? mode 'optional) (optional-entry-body rest body0) body0)]
-           [saved-fset *fset*])
+           [saved-fset *fset*]
+           [selfargs (collect-self-app-args body analysis-label)]
+           [loop-index (and (not rest)
+                            (<= f k)
+                            (flonum-loop-index fixed body analysis-label selfargs))])
       ;; flonum-stable params of THIS code block drive f64 region selection in
       ;; its body (change: flonum-unboxing).  Empty for flonum-free code, so
       ;; emission is unchanged there.  Save/restore keeps each def independent.
-      (set! *fset* (compute-flonum-params fixed body analysis-label))
-      (et body env "%self" #t)
+      (set! *fset* (compute-flonum-params fixed selfargs))
+      (if loop-index
+          (emit-flonum-loop fixed ops body loop-index)
+          (et body env "%self" #t))
       (set! *fset* saved-fset))
     (string-append "define fastcc i64 "
                    (label-operand label)
                    "("
                    argdecls
                    ") {\n"
-                   (lines->string (reverse emit-lines))
+                   (function-lines)
                    "}\n\n")))
 
 ;; The optional entry's body (design D7): with the rest name bound to the one extra
@@ -2192,13 +2548,9 @@
         (string-append ordinary minimum optional))]))
 
 (define (emit-entry entry)
-  (set! emit-lines '())
-  (set! current-bb "entry")
-  (start-bb "entry")
+  (start-function)
   (et entry '() #f #f) ; ccc, no closure, regular calls
-  (string-append "define i64 @scheme_entry() {\n"
-                 (lines->string (reverse emit-lines))
-                 "}\n"))
+  (string-append "define i64 @scheme_entry() {\n" (function-lines) "}\n"))
 
 (define (emit-program prog)
   (reset-emit!)
@@ -2361,15 +2713,9 @@
          labels)))
 
 (define (emit-named-entry entry name) ; ccc thunk @name returning the value
-  (set! emit-lines '())
-  (set! current-bb "entry")
-  (start-bb "entry")
+  (start-function)
   (et entry '() #f #f)
-  (string-append "define i64 @"
-                 name
-                 "() {\n"
-                 (lines->string (reverse emit-lines))
-                 "}\n\n"))
+  (string-append "define i64 @" name "() {\n" (function-lines) "}\n\n"))
 
 ;; Emit ONE module holding a whole session's worth of forms: every form's code
 ;; defs, one @__repl_N thunk per form, a single definition of each persistent
@@ -2518,16 +2864,12 @@
 ;; transitively-imported library is initialized before the dependent that uses it.
 ;; The one-shot @"L:__inited" guard makes a diamond's shared unit run once.
 (define (emit-entry/inits entry init-libs)
-  (set! emit-lines '())
-  (set! current-bb "entry")
-  (start-bb "entry")
+  (start-function)
   (for-each
     (lambda (lib) (emit! (string-append "call i64 @\"" (mangle lib "__init") "\"()")))
     init-libs)
   (et entry '() #f #f)
-  (string-append "define i64 @scheme_entry() {\n"
-                 (lines->string (reverse emit-lines))
-                 "}\n"))
+  (string-append "define i64 @scheme_entry() {\n" (function-lines) "}\n"))
 
 ;; A program module that imports libraries.  Like emit-program, but pins the
 ;; closure arity K to repl-arity (the shared cross-module closure ABI, matching

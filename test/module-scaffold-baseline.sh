@@ -1031,6 +1031,12 @@ REF=test/module-scaffold-baseline.sha256
 # Full independent Chez/native parity still compares raw core IR, not normalized
 # bodies. Captures and analysis are recorded in the change's task observations.
 
+# eliminate-call-boundary-allocations (#257): all 84 before/after captures
+# retain their function sets. After normalizing temporary, block, and private
+# constant names, the only body changes are five baked definitions and six
+# demo-specific definitions that gain a checked flonum loop. Their generic
+# bodies match the previous bodies after the same normalization.
+
 # The shipped Chez-free front half emits the exact IR the JIT path would run.
 ensure_runner () {
   make emit >/dev/null 2>&1 || { echo "fatal: could not build emit"; exit 1; }
