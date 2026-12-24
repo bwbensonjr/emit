@@ -1,0 +1,1187 @@
+comparison	workload	starting_side	phase	pair	side	iterations	wall_seconds	cpu_seconds
+caller	alloc	after	calibration		before	2	1.127512	1.207950
+caller	alloc	after	warmup		after	2	1.015517	1.141441
+caller	alloc	after	warmup		before	2	1.063120	1.168614
+caller	alloc	after	sample	0	after	2	1.009374	1.135014
+caller	alloc	after	sample	0	before	2	0.992548	1.128350
+caller	alloc	after	sample	1	before	2	0.959671	1.101320
+caller	alloc	after	sample	1	after	2	0.952083	1.108353
+caller	alloc	after	sample	2	after	2	0.958985	1.100846
+caller	alloc	after	sample	2	before	2	0.939874	1.070134
+caller	alloc	after	sample	3	before	2	0.946115	1.068293
+caller	alloc	after	sample	3	after	2	0.957551	1.096196
+caller	alloc	after	sample	4	after	2	0.957129	1.099307
+caller	alloc	after	sample	4	before	2	0.950221	1.087594
+caller	alloc	after	sample	5	before	2	0.969940	1.108832
+caller	alloc	after	sample	5	after	2	0.967657	1.108509
+caller	alloc	after	sample	6	after	2	0.974258	1.122826
+caller	alloc	after	sample	6	before	2	0.965061	1.106890
+caller	alloc	after	sample	7	before	2	0.957662	1.099816
+caller	alloc	after	sample	7	after	2	0.953296	1.097588
+caller	alloc	after	sample	8	after	2	0.965792	1.110509
+caller	alloc	after	sample	8	before	2	0.938805	1.073674
+caller	alloc	after	sample	9	before	2	0.964188	1.108195
+caller	alloc	after	sample	9	after	2	0.962838	1.121057
+caller	alloc	before	calibration		before	2	0.957029	1.098218
+caller	alloc	before	warmup		before	2	0.956467	1.094026
+caller	alloc	before	warmup		after	2	0.940720	1.048852
+caller	alloc	before	sample	0	before	2	0.965151	1.105805
+caller	alloc	before	sample	0	after	2	0.985351	1.126992
+caller	alloc	before	sample	1	after	2	0.951826	1.121256
+caller	alloc	before	sample	1	before	2	0.932871	1.050902
+caller	alloc	before	sample	2	before	2	0.964873	1.104691
+caller	alloc	before	sample	2	after	2	0.949372	1.090414
+caller	alloc	before	sample	3	after	2	0.950282	1.082601
+caller	alloc	before	sample	3	before	2	0.967167	1.108320
+caller	alloc	before	sample	4	before	2	0.949978	1.111284
+caller	alloc	before	sample	4	after	2	0.934292	1.083828
+caller	alloc	before	sample	5	after	2	0.934561	1.086385
+caller	alloc	before	sample	5	before	2	0.945324	1.085462
+caller	alloc	before	sample	6	before	2	0.976441	1.122472
+caller	alloc	before	sample	6	after	2	0.960490	1.132478
+caller	alloc	before	sample	7	after	2	0.954971	1.095914
+caller	alloc	before	sample	7	before	2	0.985506	1.227251
+caller	alloc	before	sample	8	before	2	0.950851	1.102202
+caller	alloc	before	sample	8	after	2	0.949663	1.103408
+caller	alloc	before	sample	9	after	2	0.958817	1.099808
+caller	alloc	before	sample	9	before	2	0.956366	1.190436
+caller	arity-8	after	calibration		before	1	0.037064	0.036210
+caller	arity-8	after	calibration		before	15	0.552636	0.541764
+caller	arity-8	after	warmup		after	15	0.561030	0.550378
+caller	arity-8	after	warmup		before	15	0.561677	0.548455
+caller	arity-8	after	sample	0	after	15	0.550835	0.540304
+caller	arity-8	after	sample	0	before	15	0.557915	0.547135
+caller	arity-8	after	sample	1	before	15	0.547232	0.536423
+caller	arity-8	after	sample	1	after	15	0.552876	0.541839
+caller	arity-8	after	sample	2	after	15	0.548985	0.537701
+caller	arity-8	after	sample	2	before	15	0.559103	0.547903
+caller	arity-8	after	sample	3	before	15	0.542735	0.527086
+caller	arity-8	after	sample	3	after	15	0.540526	0.529162
+caller	arity-8	after	sample	4	after	15	0.536887	0.525978
+caller	arity-8	after	sample	4	before	15	0.563104	0.551332
+caller	arity-8	after	sample	5	before	15	0.561350	0.549736
+caller	arity-8	after	sample	5	after	15	0.557830	0.540832
+caller	arity-8	after	sample	6	after	15	0.553537	0.541608
+caller	arity-8	after	sample	6	before	15	0.551423	0.533530
+caller	arity-8	after	sample	7	before	15	0.553389	0.539938
+caller	arity-8	after	sample	7	after	15	0.552470	0.539429
+caller	arity-8	after	sample	8	after	15	0.557967	0.545342
+caller	arity-8	after	sample	8	before	15	0.555086	0.542231
+caller	arity-8	after	sample	9	before	15	0.583822	0.570471
+caller	arity-8	after	sample	9	after	15	0.560877	0.547897
+caller	arity-8	before	calibration		before	1	0.196247	0.038453
+caller	arity-8	before	calibration		before	3	0.109953	0.107616
+caller	arity-8	before	calibration		before	18	0.649049	0.636198
+caller	arity-8	before	warmup		before	18	0.650655	0.637002
+caller	arity-8	before	warmup		after	18	0.842340	0.662186
+caller	arity-8	before	sample	0	before	18	0.661193	0.648108
+caller	arity-8	before	sample	0	after	18	0.729207	0.658636
+caller	arity-8	before	sample	1	after	18	0.975103	0.683323
+caller	arity-8	before	sample	1	before	18	0.674668	0.659718
+caller	arity-8	before	sample	2	before	18	0.682470	0.668522
+caller	arity-8	before	sample	2	after	18	0.680428	0.666514
+caller	arity-8	before	sample	3	after	18	0.663371	0.649209
+caller	arity-8	before	sample	3	before	18	0.664343	0.650751
+caller	arity-8	before	sample	4	before	18	0.665502	0.651308
+caller	arity-8	before	sample	4	after	18	0.679728	0.665376
+caller	arity-8	before	sample	5	after	18	0.652503	0.639455
+caller	arity-8	before	sample	5	before	18	0.676387	0.663164
+caller	arity-8	before	sample	6	before	18	0.682066	0.668850
+caller	arity-8	before	sample	6	after	18	0.665576	0.652187
+caller	arity-8	before	sample	7	after	18	0.673336	0.658352
+caller	arity-8	before	sample	7	before	18	0.686095	0.672279
+caller	arity-8	before	sample	8	before	18	0.663019	0.648821
+caller	arity-8	before	sample	8	after	18	0.700624	0.686194
+caller	arity-8	before	sample	9	after	18	0.686407	0.672339
+caller	arity-8	before	sample	9	before	18	0.684486	0.669090
+caller	arity-9	after	calibration		before	1	0.068826	0.106845
+caller	arity-9	after	calibration		before	8	0.537205	0.783768
+caller	arity-9	after	warmup		after	8	0.307686	0.301807
+caller	arity-9	after	warmup		before	8	0.537480	0.782781
+caller	arity-9	after	sample	0	after	8	0.307314	0.301327
+caller	arity-9	after	sample	0	before	8	0.541240	0.793342
+caller	arity-9	after	sample	1	before	8	0.539456	0.777289
+caller	arity-9	after	sample	1	after	8	0.303612	0.297666
+caller	arity-9	after	sample	2	after	8	0.307894	0.301839
+caller	arity-9	after	sample	2	before	8	0.539074	0.788672
+caller	arity-9	after	sample	3	before	8	0.539616	0.785114
+caller	arity-9	after	sample	3	after	8	0.306965	0.300031
+caller	arity-9	after	sample	4	after	8	0.302663	0.296731
+caller	arity-9	after	sample	4	before	8	0.545548	0.846993
+caller	arity-9	after	sample	5	before	8	0.553138	0.882447
+caller	arity-9	after	sample	5	after	8	0.308927	0.303035
+caller	arity-9	after	sample	6	after	8	0.305413	0.299654
+caller	arity-9	after	sample	6	before	8	0.539208	0.781652
+caller	arity-9	after	sample	7	before	8	0.539279	0.787014
+caller	arity-9	after	sample	7	after	8	0.321387	0.315674
+caller	arity-9	after	sample	8	after	8	0.312575	0.306979
+caller	arity-9	after	sample	8	before	8	0.544733	0.801005
+caller	arity-9	after	sample	9	before	8	0.540549	0.790029
+caller	arity-9	after	sample	9	after	8	0.310558	0.304587
+caller	arity-9	before	calibration		before	1	0.246906	0.126591
+caller	arity-9	before	calibration		before	3	0.212549	0.341873
+caller	arity-9	before	calibration		before	9	0.634922	1.048244
+caller	arity-9	before	warmup		before	9	0.598046	0.855546
+caller	arity-9	before	warmup		after	9	0.514903	0.366171
+caller	arity-9	before	sample	0	before	9	0.573172	0.720063
+caller	arity-9	before	sample	0	after	9	0.363618	0.354146
+caller	arity-9	before	sample	1	after	9	0.360952	0.352559
+caller	arity-9	before	sample	1	before	9	0.572268	0.719755
+caller	arity-9	before	sample	2	before	9	0.570264	0.716416
+caller	arity-9	before	sample	2	after	9	0.359725	0.351025
+caller	arity-9	before	sample	3	after	9	0.358973	0.350214
+caller	arity-9	before	sample	3	before	9	0.568915	0.713313
+caller	arity-9	before	sample	4	before	9	0.572522	0.727256
+caller	arity-9	before	sample	4	after	9	0.360407	0.350935
+caller	arity-9	before	sample	5	after	9	0.364900	0.352119
+caller	arity-9	before	sample	5	before	9	0.606804	0.873616
+caller	arity-9	before	sample	6	before	9	0.633830	1.008319
+caller	arity-9	before	sample	6	after	9	0.353134	0.345875
+caller	arity-9	before	sample	7	after	9	0.354840	0.348110
+caller	arity-9	before	sample	7	before	9	0.636148	1.005305
+caller	arity-9	before	sample	8	before	9	0.627426	0.997479
+caller	arity-9	before	sample	8	after	9	0.348136	0.341056
+caller	arity-9	before	sample	9	after	9	0.349570	0.342992
+caller	arity-9	before	sample	9	before	9	0.625529	1.010403
+caller	fib	after	calibration		before	1	0.195301	0.194198
+caller	fib	after	calibration		before	3	0.603444	0.599674
+caller	fib	after	warmup		after	3	0.577866	0.574208
+caller	fib	after	warmup		before	3	0.570635	0.567204
+caller	fib	after	sample	0	after	3	0.570256	0.567169
+caller	fib	after	sample	0	before	3	0.589363	0.586014
+caller	fib	after	sample	1	before	3	0.585196	0.581922
+caller	fib	after	sample	1	after	3	0.577572	0.574371
+caller	fib	after	sample	2	after	3	0.569366	0.566120
+caller	fib	after	sample	2	before	3	0.565723	0.562389
+caller	fib	after	sample	3	before	3	0.570233	0.566927
+caller	fib	after	sample	3	after	3	0.578354	0.574590
+caller	fib	after	sample	4	after	3	0.573777	0.570221
+caller	fib	after	sample	4	before	3	0.595379	0.591205
+caller	fib	after	sample	5	before	3	0.582495	0.578996
+caller	fib	after	sample	5	after	3	0.585134	0.581681
+caller	fib	after	sample	6	after	3	0.580146	0.576512
+caller	fib	after	sample	6	before	3	0.576915	0.572665
+caller	fib	after	sample	7	before	3	0.576576	0.573357
+caller	fib	after	sample	7	after	3	0.579136	0.575332
+caller	fib	after	sample	8	after	3	0.579099	0.575566
+caller	fib	after	sample	8	before	3	0.578115	0.574509
+caller	fib	after	sample	9	before	3	0.608532	0.604881
+caller	fib	after	sample	9	after	3	0.590758	0.587163
+caller	fib	before	calibration		before	1	0.360199	0.199522
+caller	fib	before	calibration		before	2	0.393430	0.391186
+caller	fib	before	calibration		before	4	0.784522	0.779861
+caller	fib	before	warmup		before	4	0.799445	0.795356
+caller	fib	before	warmup		after	4	0.927171	0.786648
+caller	fib	before	sample	0	before	4	0.785329	0.781632
+caller	fib	before	sample	0	after	4	0.800088	0.796311
+caller	fib	before	sample	1	after	4	0.793216	0.788858
+caller	fib	before	sample	1	before	4	0.797845	0.794266
+caller	fib	before	sample	2	before	4	0.788230	0.784498
+caller	fib	before	sample	2	after	4	0.794895	0.791020
+caller	fib	before	sample	3	after	4	0.766391	0.762286
+caller	fib	before	sample	3	before	4	0.792947	0.788913
+caller	fib	before	sample	4	before	4	0.777903	0.774176
+caller	fib	before	sample	4	after	4	0.781350	0.777395
+caller	fib	before	sample	5	after	4	0.787333	0.783362
+caller	fib	before	sample	5	before	4	0.766354	0.762463
+caller	fib	before	sample	6	before	4	0.773100	0.769174
+caller	fib	before	sample	6	after	4	0.776205	0.772463
+caller	fib	before	sample	7	after	4	0.796892	0.792631
+caller	fib	before	sample	7	before	4	0.769749	0.766052
+caller	fib	before	sample	8	before	4	0.774484	0.770760
+caller	fib	before	sample	8	after	4	0.772307	0.768757
+caller	fib	before	sample	9	after	4	0.784123	0.780707
+caller	fib	before	sample	9	before	4	0.766202	0.762698
+caller	hello	after	calibration		before	1	0.003635	0.002510
+caller	hello	after	calibration		before	100	0.279330	0.202939
+caller	hello	after	calibration		before	200	0.554637	0.404319
+caller	hello	after	warmup		after	200	0.552368	0.403676
+caller	hello	after	warmup		before	200	0.576162	0.421696
+caller	hello	after	sample	0	after	200	0.569469	0.418457
+caller	hello	after	sample	0	before	200	0.558179	0.406127
+caller	hello	after	sample	1	before	200	0.553584	0.403173
+caller	hello	after	sample	1	after	200	0.551441	0.402565
+caller	hello	after	sample	2	after	200	0.576071	0.415703
+caller	hello	after	sample	2	before	200	0.557124	0.404087
+caller	hello	after	sample	3	before	200	0.558172	0.406027
+caller	hello	after	sample	3	after	200	0.585486	0.423888
+caller	hello	after	sample	4	after	200	0.553218	0.402301
+caller	hello	after	sample	4	before	200	0.555847	0.403338
+caller	hello	after	sample	5	before	200	0.561217	0.409778
+caller	hello	after	sample	5	after	200	0.562013	0.409383
+caller	hello	after	sample	6	after	200	0.558829	0.406982
+caller	hello	after	sample	6	before	200	0.556644	0.407402
+caller	hello	after	sample	7	before	200	0.573467	0.414310
+caller	hello	after	sample	7	after	200	0.558895	0.405825
+caller	hello	after	sample	8	after	200	0.554319	0.405539
+caller	hello	after	sample	8	before	200	0.555653	0.404805
+caller	hello	after	sample	9	before	200	0.552019	0.400967
+caller	hello	after	sample	9	after	200	0.551748	0.401098
+caller	hello	before	calibration		before	1	0.192532	0.005638
+caller	hello	before	calibration		before	3	0.012129	0.009248
+caller	hello	before	calibration		before	138	0.370288	0.276462
+caller	hello	before	calibration		before	276	0.732159	0.549924
+caller	hello	before	warmup		before	276	0.737137	0.547040
+caller	hello	before	warmup		after	276	0.890498	0.557372
+caller	hello	before	sample	0	before	276	0.732303	0.546810
+caller	hello	before	sample	0	after	276	0.726523	0.542518
+caller	hello	before	sample	1	after	276	0.721430	0.541667
+caller	hello	before	sample	1	before	276	0.723478	0.542526
+caller	hello	before	sample	2	before	276	0.724266	0.543781
+caller	hello	before	sample	2	after	276	0.721143	0.540893
+caller	hello	before	sample	3	after	276	0.715745	0.538308
+caller	hello	before	sample	3	before	276	0.719458	0.540344
+caller	hello	before	sample	4	before	276	0.720223	0.541843
+caller	hello	before	sample	4	after	276	0.714752	0.535716
+caller	hello	before	sample	5	after	276	0.707360	0.533566
+caller	hello	before	sample	5	before	276	0.710331	0.535678
+caller	hello	before	sample	6	before	276	0.723077	0.540865
+caller	hello	before	sample	6	after	276	0.715909	0.538605
+caller	hello	before	sample	7	after	276	0.754431	0.561009
+caller	hello	before	sample	7	before	276	0.721217	0.542660
+caller	hello	before	sample	8	before	276	0.715402	0.537470
+caller	hello	before	sample	8	after	276	0.712369	0.537652
+caller	hello	before	sample	9	after	276	0.714650	0.536680
+caller	hello	before	sample	9	before	276	0.718149	0.542649
+caller	mixed	after	calibration		before	1	0.012855	0.021214
+caller	mixed	after	calibration		before	43	0.471895	0.708424
+caller	mixed	after	calibration		before	86	0.932032	1.376572
+caller	mixed	after	warmup		after	86	0.932080	1.390896
+caller	mixed	after	warmup		before	86	0.930953	1.379188
+caller	mixed	after	sample	0	after	86	0.947896	1.463663
+caller	mixed	after	sample	0	before	86	0.929750	1.364756
+caller	mixed	after	sample	1	before	86	0.930842	1.368222
+caller	mixed	after	sample	1	after	86	0.920784	1.346709
+caller	mixed	after	sample	2	after	86	0.945770	1.442720
+caller	mixed	after	sample	2	before	86	0.966965	1.568128
+caller	mixed	after	sample	3	before	86	0.917496	1.364065
+caller	mixed	after	sample	3	after	86	0.956714	1.519396
+caller	mixed	after	sample	4	after	86	0.878798	1.250730
+caller	mixed	after	sample	4	before	86	0.878595	1.225573
+caller	mixed	after	sample	5	before	86	0.881420	1.258287
+caller	mixed	after	sample	5	after	86	0.877859	1.243798
+caller	mixed	after	sample	6	after	86	0.909027	1.328178
+caller	mixed	after	sample	6	before	86	0.960703	1.490817
+caller	mixed	after	sample	7	before	86	0.914971	1.362090
+caller	mixed	after	sample	7	after	86	0.947387	1.464801
+caller	mixed	after	sample	8	after	86	0.867846	1.214806
+caller	mixed	after	sample	8	before	86	0.890066	1.258942
+caller	mixed	after	sample	9	before	86	0.878566	1.248051
+caller	mixed	after	sample	9	after	86	0.922226	1.412011
+caller	mixed	before	calibration		before	1	0.189454	0.024847
+caller	mixed	before	calibration		before	3	0.036472	0.061933
+caller	mixed	before	calibration		before	48	0.530933	0.810439
+caller	mixed	before	warmup		before	48	0.540541	0.864596
+caller	mixed	before	warmup		after	48	0.677815	0.813841
+caller	mixed	before	sample	0	before	48	0.530396	0.840283
+caller	mixed	before	sample	0	after	48	0.540050	0.823591
+caller	mixed	before	sample	1	after	48	0.517285	0.800510
+caller	mixed	before	sample	1	before	48	0.541399	0.888075
+caller	mixed	before	sample	2	before	48	0.551640	0.957487
+caller	mixed	before	sample	2	after	48	0.525980	0.833296
+caller	mixed	before	sample	3	after	48	0.525698	0.806978
+caller	mixed	before	sample	3	before	48	0.542744	0.888117
+caller	mixed	before	sample	4	before	48	0.552139	0.938779
+caller	mixed	before	sample	4	after	48	0.560464	0.964476
+caller	mixed	before	sample	5	after	48	0.557990	0.972746
+caller	mixed	before	sample	5	before	48	0.565716	0.982990
+caller	mixed	before	sample	6	before	48	0.554581	0.942285
+caller	mixed	before	sample	6	after	48	0.565926	0.951510
+caller	mixed	before	sample	7	after	48	0.561664	0.993372
+caller	mixed	before	sample	7	before	48	0.574900	1.070212
+caller	mixed	before	sample	8	before	48	0.560514	0.977458
+caller	mixed	before	sample	8	after	48	0.565428	0.979493
+caller	mixed	before	sample	9	after	48	0.549761	0.914456
+caller	mixed	before	sample	9	before	48	0.580154	1.086882
+loop	alloc	after	calibration		before	2	0.966676	1.109082
+loop	alloc	after	warmup		after	2	0.942174	1.088877
+loop	alloc	after	warmup		before	2	0.956776	1.098315
+loop	alloc	after	sample	0	after	2	0.935635	1.079503
+loop	alloc	after	sample	0	before	2	0.946546	1.090243
+loop	alloc	after	sample	1	before	2	0.929910	1.050337
+loop	alloc	after	sample	1	after	2	0.912087	1.047940
+loop	alloc	after	sample	2	after	2	0.925560	1.069788
+loop	alloc	after	sample	2	before	2	0.939506	1.084228
+loop	alloc	after	sample	3	before	2	0.934555	1.072796
+loop	alloc	after	sample	3	after	2	0.923435	1.062740
+loop	alloc	after	sample	4	after	2	0.940062	1.067525
+loop	alloc	after	sample	4	before	2	0.944161	1.083590
+loop	alloc	after	sample	5	before	2	0.946893	1.089239
+loop	alloc	after	sample	5	after	2	0.939824	1.085814
+loop	alloc	after	sample	6	after	2	0.942946	1.102798
+loop	alloc	after	sample	6	before	2	0.950381	1.092780
+loop	alloc	after	sample	7	before	2	0.944978	1.086515
+loop	alloc	after	sample	7	after	2	0.925266	1.068711
+loop	alloc	after	sample	8	after	2	0.921843	1.064916
+loop	alloc	after	sample	8	before	2	0.952056	1.097701
+loop	alloc	after	sample	9	before	2	0.944572	1.088529
+loop	alloc	after	sample	9	after	2	0.916950	1.040870
+loop	alloc	before	calibration		before	2	0.950625	1.170511
+loop	alloc	before	warmup		before	2	0.939105	1.078139
+loop	alloc	before	warmup		after	2	0.926152	1.077058
+loop	alloc	before	sample	0	before	2	0.940556	1.076829
+loop	alloc	before	sample	0	after	2	0.940498	1.085208
+loop	alloc	before	sample	1	after	2	0.945520	1.181416
+loop	alloc	before	sample	1	before	2	0.946774	1.088789
+loop	alloc	before	sample	2	before	2	0.952321	1.092290
+loop	alloc	before	sample	2	after	2	0.915666	1.035881
+loop	alloc	before	sample	3	after	2	0.933932	1.081603
+loop	alloc	before	sample	3	before	2	0.948362	1.088024
+loop	alloc	before	sample	4	before	2	0.954516	1.091092
+loop	alloc	before	sample	4	after	2	0.916748	1.039127
+loop	alloc	before	sample	5	after	2	0.914963	1.035807
+loop	alloc	before	sample	5	before	2	0.957613	1.097557
+loop	alloc	before	sample	6	before	2	0.948797	1.167066
+loop	alloc	before	sample	6	after	2	0.913594	1.056770
+loop	alloc	before	sample	7	after	2	0.971927	1.115241
+loop	alloc	before	sample	7	before	2	0.947601	1.139723
+loop	alloc	before	sample	8	before	2	0.957670	1.097639
+loop	alloc	before	sample	8	after	2	0.940363	1.082627
+loop	alloc	before	sample	9	after	2	0.916288	1.044925
+loop	alloc	before	sample	9	before	2	0.947592	1.085086
+loop	arity-8	after	calibration		before	1	0.037326	0.036296
+loop	arity-8	after	calibration		before	15	0.561866	0.548945
+loop	arity-8	after	warmup		after	15	0.548733	0.535887
+loop	arity-8	after	warmup		before	15	0.577102	0.563008
+loop	arity-8	after	sample	0	after	15	0.564636	0.551237
+loop	arity-8	after	sample	0	before	15	0.560798	0.547987
+loop	arity-8	after	sample	1	before	15	0.555362	0.541512
+loop	arity-8	after	sample	1	after	15	0.564702	0.551621
+loop	arity-8	after	sample	2	after	15	0.562449	0.549470
+loop	arity-8	after	sample	2	before	15	0.567465	0.553496
+loop	arity-8	after	sample	3	before	15	0.553762	0.540047
+loop	arity-8	after	sample	3	after	15	0.556797	0.543462
+loop	arity-8	after	sample	4	after	15	0.571350	0.558937
+loop	arity-8	after	sample	4	before	15	0.568745	0.555545
+loop	arity-8	after	sample	5	before	15	0.532508	0.519668
+loop	arity-8	after	sample	5	after	15	0.551409	0.538662
+loop	arity-8	after	sample	6	after	15	0.542238	0.529208
+loop	arity-8	after	sample	6	before	15	0.568621	0.554435
+loop	arity-8	after	sample	7	before	15	0.564053	0.549607
+loop	arity-8	after	sample	7	after	15	0.564486	0.551425
+loop	arity-8	after	sample	8	after	15	0.562589	0.550124
+loop	arity-8	after	sample	8	before	15	0.578084	0.565649
+loop	arity-8	after	sample	9	before	15	0.558517	0.545851
+loop	arity-8	after	sample	9	after	15	0.554257	0.540963
+loop	arity-8	before	calibration		before	1	0.242899	0.061255
+loop	arity-8	before	calibration		before	3	0.112730	0.110014
+loop	arity-8	before	calibration		before	15	0.556072	0.543619
+loop	arity-8	before	warmup		before	15	0.550441	0.537513
+loop	arity-8	before	warmup		after	15	0.708314	0.550126
+loop	arity-8	before	sample	0	before	15	0.551231	0.538676
+loop	arity-8	before	sample	0	after	15	0.556363	0.543895
+loop	arity-8	before	sample	1	after	15	0.555623	0.542731
+loop	arity-8	before	sample	1	before	15	0.548876	0.536329
+loop	arity-8	before	sample	2	before	15	0.550391	0.537861
+loop	arity-8	before	sample	2	after	15	0.544181	0.530763
+loop	arity-8	before	sample	3	after	15	0.545691	0.533002
+loop	arity-8	before	sample	3	before	15	0.557002	0.543631
+loop	arity-8	before	sample	4	before	15	0.549007	0.536312
+loop	arity-8	before	sample	4	after	15	0.565721	0.552910
+loop	arity-8	before	sample	5	after	15	0.558601	0.546229
+loop	arity-8	before	sample	5	before	15	0.550989	0.538504
+loop	arity-8	before	sample	6	before	15	0.556062	0.543069
+loop	arity-8	before	sample	6	after	15	0.551909	0.538998
+loop	arity-8	before	sample	7	after	15	0.549227	0.536776
+loop	arity-8	before	sample	7	before	15	0.555351	0.542251
+loop	arity-8	before	sample	8	before	15	0.561663	0.548680
+loop	arity-8	before	sample	8	after	15	0.549464	0.537081
+loop	arity-8	before	sample	9	after	15	0.552552	0.539697
+loop	arity-8	before	sample	9	before	15	0.553904	0.540445
+loop	fib	after	calibration		before	1	0.191341	0.190342
+loop	fib	after	calibration		before	3	0.605709	0.601704
+loop	fib	after	warmup		after	3	0.623068	0.619463
+loop	fib	after	warmup		before	3	0.584325	0.580410
+loop	fib	after	sample	0	after	3	0.575728	0.572189
+loop	fib	after	sample	0	before	3	0.575612	0.572004
+loop	fib	after	sample	1	before	3	0.577292	0.573945
+loop	fib	after	sample	1	after	3	0.572442	0.569235
+loop	fib	after	sample	2	after	3	0.582561	0.579499
+loop	fib	after	sample	2	before	3	0.587796	0.584049
+loop	fib	after	sample	3	before	3	0.572029	0.568663
+loop	fib	after	sample	3	after	3	0.580357	0.576914
+loop	fib	after	sample	4	after	3	0.579727	0.575610
+loop	fib	after	sample	4	before	3	0.587222	0.583834
+loop	fib	after	sample	5	before	3	0.586684	0.583256
+loop	fib	after	sample	5	after	3	0.603425	0.599540
+loop	fib	after	sample	6	after	3	0.606082	0.602018
+loop	fib	after	sample	6	before	3	0.610071	0.606841
+loop	fib	after	sample	7	before	3	0.591809	0.587385
+loop	fib	after	sample	7	after	3	0.581450	0.578231
+loop	fib	after	sample	8	after	3	0.568612	0.565517
+loop	fib	after	sample	8	before	3	0.582607	0.579220
+loop	fib	after	sample	9	before	3	0.565294	0.562169
+loop	fib	after	sample	9	after	3	0.577864	0.574602
+loop	fib	before	calibration		before	1	0.380886	0.206842
+loop	fib	before	calibration		before	2	0.382580	0.380656
+loop	fib	before	calibration		before	4	0.772625	0.768169
+loop	fib	before	warmup		before	4	0.780735	0.775870
+loop	fib	before	warmup		after	4	0.929145	0.775919
+loop	fib	before	sample	0	before	4	0.762878	0.758621
+loop	fib	before	sample	0	after	4	0.762127	0.757990
+loop	fib	before	sample	1	after	4	0.790384	0.785858
+loop	fib	before	sample	1	before	4	0.793664	0.789586
+loop	fib	before	sample	2	before	4	0.798753	0.793707
+loop	fib	before	sample	2	after	4	0.786927	0.782338
+loop	fib	before	sample	3	after	4	0.797821	0.787634
+loop	fib	before	sample	3	before	4	0.784154	0.777066
+loop	fib	before	sample	4	before	4	0.780511	0.775713
+loop	fib	before	sample	4	after	4	0.775449	0.770936
+loop	fib	before	sample	5	after	4	0.760337	0.756244
+loop	fib	before	sample	5	before	4	0.756970	0.752829
+loop	fib	before	sample	6	before	4	0.775016	0.770395
+loop	fib	before	sample	6	after	4	0.785965	0.781744
+loop	fib	before	sample	7	after	4	0.766419	0.762147
+loop	fib	before	sample	7	before	4	0.784407	0.780035
+loop	fib	before	sample	8	before	4	0.767860	0.763459
+loop	fib	before	sample	8	after	4	0.797305	0.792592
+loop	fib	before	sample	9	after	4	0.797765	0.793288
+loop	fib	before	sample	9	before	4	0.771891	0.766636
+loop	flo-literal	after	calibration		before	1	0.010793	0.018120
+loop	flo-literal	after	calibration		before	51	0.462597	0.755728
+loop	flo-literal	after	calibration		before	102	0.915767	1.494521
+loop	flo-literal	after	warmup		after	102	0.349802	0.272416
+loop	flo-literal	after	warmup		before	102	0.917683	1.505816
+loop	flo-literal	after	sample	0	after	102	0.350327	0.271390
+loop	flo-literal	after	sample	0	before	102	0.932283	1.598489
+loop	flo-literal	after	sample	1	before	102	0.931120	1.565089
+loop	flo-literal	after	sample	1	after	102	0.351593	0.271523
+loop	flo-literal	after	sample	2	after	102	0.354322	0.272954
+loop	flo-literal	after	sample	2	before	102	0.921132	1.520778
+loop	flo-literal	after	sample	3	before	102	0.910914	1.457453
+loop	flo-literal	after	sample	3	after	102	0.352075	0.271850
+loop	flo-literal	after	sample	4	after	102	0.352340	0.272932
+loop	flo-literal	after	sample	4	before	102	0.942679	1.620704
+loop	flo-literal	after	sample	5	before	102	0.935819	1.508526
+loop	flo-literal	after	sample	5	after	102	0.351673	0.271816
+loop	flo-literal	after	sample	6	after	102	0.360468	0.277975
+loop	flo-literal	after	sample	6	before	102	0.906700	1.448686
+loop	flo-literal	after	sample	7	before	102	0.915626	1.475906
+loop	flo-literal	after	sample	7	after	102	0.354859	0.275117
+loop	flo-literal	after	sample	8	after	102	0.353637	0.276296
+loop	flo-literal	after	sample	8	before	102	0.923761	1.563128
+loop	flo-literal	after	sample	9	before	102	0.926368	1.551346
+loop	flo-literal	after	sample	9	after	102	0.354046	0.275161
+loop	flo-literal	before	calibration		before	1	0.197581	0.022499
+loop	flo-literal	before	calibration		before	3	0.028866	0.052772
+loop	flo-literal	before	calibration		before	60	0.533953	0.868649
+loop	flo-literal	before	warmup		before	60	0.526384	0.848490
+loop	flo-literal	before	warmup		after	60	0.437224	0.192243
+loop	flo-literal	before	sample	0	before	60	0.535575	0.866809
+loop	flo-literal	before	sample	0	after	60	0.205645	0.160029
+loop	flo-literal	before	sample	1	after	60	0.205140	0.159748
+loop	flo-literal	before	sample	1	before	60	0.531251	0.864482
+loop	flo-literal	before	sample	2	before	60	0.531905	0.844432
+loop	flo-literal	before	sample	2	after	60	0.211182	0.164494
+loop	flo-literal	before	sample	3	after	60	0.206371	0.159513
+loop	flo-literal	before	sample	3	before	60	0.532290	0.859679
+loop	flo-literal	before	sample	4	before	60	0.507142	0.792719
+loop	flo-literal	before	sample	4	after	60	0.211467	0.163114
+loop	flo-literal	before	sample	5	after	60	0.205854	0.159852
+loop	flo-literal	before	sample	5	before	60	0.507237	0.783579
+loop	flo-literal	before	sample	6	before	60	0.505012	0.768168
+loop	flo-literal	before	sample	6	after	60	0.206610	0.160797
+loop	flo-literal	before	sample	7	after	60	0.204152	0.159649
+loop	flo-literal	before	sample	7	before	60	0.530270	0.850917
+loop	flo-literal	before	sample	8	before	60	0.527856	0.851269
+loop	flo-literal	before	sample	8	after	60	0.212662	0.164643
+loop	flo-literal	before	sample	9	after	60	0.205490	0.159474
+loop	flo-literal	before	sample	9	before	60	0.507907	0.793938
+loop	flo	after	calibration		before	1	0.731416	1.242389
+loop	flo	after	warmup		after	1	0.664727	1.128192
+loop	flo	after	warmup		before	1	0.822388	1.512506
+loop	flo	after	sample	0	after	1	0.646546	1.172850
+loop	flo	after	sample	0	before	1	0.776700	1.362649
+loop	flo	after	sample	1	before	1	0.774536	1.320653
+loop	flo	after	sample	1	after	1	0.644405	1.101561
+loop	flo	after	sample	2	after	1	0.658505	1.198294
+loop	flo	after	sample	2	before	1	0.805793	1.489992
+loop	flo	after	sample	3	before	1	0.790192	1.379348
+loop	flo	after	sample	3	after	1	0.642883	1.103955
+loop	flo	after	sample	4	after	1	0.647971	1.128105
+loop	flo	after	sample	4	before	1	0.814538	1.401954
+loop	flo	after	sample	5	before	1	0.809104	1.396406
+loop	flo	after	sample	5	after	1	0.653316	1.134751
+loop	flo	after	sample	6	after	1	0.650331	1.126554
+loop	flo	after	sample	6	before	1	0.793757	1.386426
+loop	flo	after	sample	7	before	1	0.787079	1.405189
+loop	flo	after	sample	7	after	1	0.653618	1.140165
+loop	flo	after	sample	8	after	1	0.654410	1.154097
+loop	flo	after	sample	8	before	1	0.824997	1.480663
+loop	flo	after	sample	9	before	1	0.861895	1.614904
+loop	flo	after	sample	9	after	1	0.665549	1.162685
+loop	flo	before	calibration		before	1	1.065964	1.471721
+loop	flo	before	warmup		before	1	0.790678	1.369464
+loop	flo	before	warmup		after	1	0.817215	1.127848
+loop	flo	before	sample	0	before	1	0.712360	1.180466
+loop	flo	before	sample	0	after	1	0.588527	0.968064
+loop	flo	before	sample	1	after	1	0.612855	1.040183
+loop	flo	before	sample	1	before	1	0.713541	1.183746
+loop	flo	before	sample	2	before	1	0.709263	1.172621
+loop	flo	before	sample	2	after	1	0.584796	0.963697
+loop	flo	before	sample	3	after	1	0.581080	0.956968
+loop	flo	before	sample	3	before	1	0.711024	1.179912
+loop	flo	before	sample	4	before	1	0.707158	1.160237
+loop	flo	before	sample	4	after	1	0.586371	0.960835
+loop	flo	before	sample	5	after	1	0.599461	0.974382
+loop	flo	before	sample	5	before	1	0.743359	1.229965
+loop	flo	before	sample	6	before	1	0.716583	1.189195
+loop	flo	before	sample	6	after	1	0.598722	0.977981
+loop	flo	before	sample	7	after	1	0.587392	0.950273
+loop	flo	before	sample	7	before	1	0.709829	1.137735
+loop	flo	before	sample	8	before	1	0.711102	1.174272
+loop	flo	before	sample	8	after	1	0.608651	0.988625
+loop	flo	before	sample	9	after	1	0.627342	1.074232
+loop	flo	before	sample	9	before	1	0.760745	1.312904
+loop	hello	after	calibration		before	1	0.003436	0.002479
+loop	hello	after	calibration		before	100	0.282212	0.203287
+loop	hello	after	calibration		before	200	0.555459	0.402947
+loop	hello	after	warmup		after	200	0.556529	0.403065
+loop	hello	after	warmup		before	200	0.549299	0.400021
+loop	hello	after	sample	0	after	200	0.557160	0.403002
+loop	hello	after	sample	0	before	200	0.554162	0.400462
+loop	hello	after	sample	1	before	200	0.556002	0.402003
+loop	hello	after	sample	1	after	200	0.563568	0.409222
+loop	hello	after	sample	2	after	200	0.554868	0.402867
+loop	hello	after	sample	2	before	200	0.571392	0.412221
+loop	hello	after	sample	3	before	200	0.572477	0.412527
+loop	hello	after	sample	3	after	200	0.555778	0.403546
+loop	hello	after	sample	4	after	200	0.554451	0.401744
+loop	hello	after	sample	4	before	200	0.556406	0.403043
+loop	hello	after	sample	5	before	200	0.557832	0.401505
+loop	hello	after	sample	5	after	200	0.554758	0.401921
+loop	hello	after	sample	6	after	200	0.553189	0.400829
+loop	hello	after	sample	6	before	200	0.560254	0.403481
+loop	hello	after	sample	7	before	200	0.566864	0.410728
+loop	hello	after	sample	7	after	200	0.558432	0.404437
+loop	hello	after	sample	8	after	200	0.552304	0.401945
+loop	hello	after	sample	8	before	200	0.558851	0.404832
+loop	hello	after	sample	9	before	200	0.562373	0.404818
+loop	hello	after	sample	9	after	200	0.561389	0.405113
+loop	hello	before	calibration		before	1	0.167136	0.005393
+loop	hello	before	calibration		before	4	0.014265	0.010647
+loop	hello	before	calibration		before	156	0.449578	0.326534
+loop	hello	before	calibration		before	312	0.868086	0.629671
+loop	hello	before	warmup		before	312	0.874873	0.633497
+loop	hello	before	warmup		after	312	1.044849	0.646935
+loop	hello	before	sample	0	before	312	0.875392	0.635414
+loop	hello	before	sample	0	after	312	0.882152	0.640439
+loop	hello	before	sample	1	after	312	0.885214	0.638081
+loop	hello	before	sample	1	before	312	0.872459	0.627626
+loop	hello	before	sample	2	before	312	0.879271	0.640787
+loop	hello	before	sample	2	after	312	0.867710	0.627022
+loop	hello	before	sample	3	after	312	0.864854	0.623533
+loop	hello	before	sample	3	before	312	0.851219	0.618796
+loop	hello	before	sample	4	before	312	0.857608	0.620297
+loop	hello	before	sample	4	after	312	0.854924	0.617801
+loop	hello	before	sample	5	after	312	0.858960	0.621471
+loop	hello	before	sample	5	before	312	0.856408	0.619938
+loop	hello	before	sample	6	before	312	0.865736	0.623784
+loop	hello	before	sample	6	after	312	0.856423	0.621721
+loop	hello	before	sample	7	after	312	0.865152	0.627182
+loop	hello	before	sample	7	before	312	0.860197	0.624427
+loop	hello	before	sample	8	before	312	0.870173	0.628783
+loop	hello	before	sample	8	after	312	0.867053	0.624460
+loop	hello	before	sample	9	after	312	0.869332	0.629299
+loop	hello	before	sample	9	before	312	0.854732	0.619783
+loop	mixed	after	calibration		before	1	0.012524	0.021660
+loop	mixed	after	calibration		before	44	0.480991	0.718803
+loop	mixed	after	calibration		before	88	0.978911	1.531507
+loop	mixed	after	warmup		after	88	0.309844	0.240895
+loop	mixed	after	warmup		before	88	0.966863	1.441421
+loop	mixed	after	sample	0	after	88	0.323257	0.250495
+loop	mixed	after	sample	0	before	88	0.959983	1.388172
+loop	mixed	after	sample	1	before	88	0.965994	1.439523
+loop	mixed	after	sample	1	after	88	0.308627	0.239401
+loop	mixed	after	sample	2	after	88	0.306720	0.238802
+loop	mixed	after	sample	2	before	88	0.963152	1.435695
+loop	mixed	after	sample	3	before	88	0.944973	1.389894
+loop	mixed	after	sample	3	after	88	0.307513	0.239615
+loop	mixed	after	sample	4	after	88	0.307765	0.239552
+loop	mixed	after	sample	4	before	88	0.969468	1.524157
+loop	mixed	after	sample	5	before	88	0.981988	1.557535
+loop	mixed	after	sample	5	after	88	0.312497	0.241967
+loop	mixed	after	sample	6	after	88	0.308027	0.239967
+loop	mixed	after	sample	6	before	88	0.953754	1.425718
+loop	mixed	after	sample	7	before	88	0.940935	1.395872
+loop	mixed	after	sample	7	after	88	0.315710	0.246447
+loop	mixed	after	sample	8	after	88	0.313451	0.245308
+loop	mixed	after	sample	8	before	88	0.945126	1.373612
+loop	mixed	after	sample	9	before	88	0.958184	1.435892
+loop	mixed	after	sample	9	after	88	0.310773	0.242972
+loop	mixed	before	calibration		before	1	0.158975	0.024281
+loop	mixed	before	calibration		before	4	0.046235	0.076731
+loop	mixed	before	calibration		before	48	0.518983	0.781913
+loop	mixed	before	warmup		before	48	0.518182	0.778741
+loop	mixed	before	warmup		after	48	0.357900	0.147376
+loop	mixed	before	sample	0	before	48	0.519828	0.781380
+loop	mixed	before	sample	0	after	48	0.169189	0.131693
+loop	mixed	before	sample	1	after	48	0.169012	0.131751
+loop	mixed	before	sample	1	before	48	0.517437	0.780976
+loop	mixed	before	sample	2	before	48	0.529697	0.840982
+loop	mixed	before	sample	2	after	48	0.168997	0.131467
+loop	mixed	before	sample	3	after	48	0.166979	0.129965
+loop	mixed	before	sample	3	before	48	0.517624	0.778882
+loop	mixed	before	sample	4	before	48	0.519383	0.788284
+loop	mixed	before	sample	4	after	48	0.169193	0.130577
+loop	mixed	before	sample	5	after	48	0.167987	0.130822
+loop	mixed	before	sample	5	before	48	0.498224	0.724507
+loop	mixed	before	sample	6	before	48	0.486214	0.686880
+loop	mixed	before	sample	6	after	48	0.169238	0.131157
+loop	mixed	before	sample	7	after	48	0.169175	0.131836
+loop	mixed	before	sample	7	before	48	0.511463	0.756581
+loop	mixed	before	sample	8	before	48	0.491829	0.706233
+loop	mixed	before	sample	8	after	48	0.168864	0.130818
+loop	mixed	before	sample	9	after	48	0.168230	0.130588
+loop	mixed	before	sample	9	before	48	0.506241	0.743154
+final	alloc	after	calibration		before	2	0.942127	1.080660
+final	alloc	after	warmup		after	2	0.963020	1.106929
+final	alloc	after	warmup		before	2	0.944213	1.080720
+final	alloc	after	sample	0	after	2	0.932283	1.088994
+final	alloc	after	sample	0	before	2	0.927919	1.063796
+final	alloc	after	sample	1	before	2	0.952357	1.171793
+final	alloc	after	sample	1	after	2	0.916912	1.069612
+final	alloc	after	sample	2	after	2	0.928688	1.074663
+final	alloc	after	sample	2	before	2	0.952205	1.095242
+final	alloc	after	sample	3	before	2	1.034171	1.154735
+final	alloc	after	sample	3	after	2	0.980717	1.099184
+final	alloc	after	sample	4	after	2	0.937540	1.077052
+final	alloc	after	sample	4	before	2	0.964793	1.104969
+final	alloc	after	sample	5	before	2	0.960258	1.103670
+final	alloc	after	sample	5	after	2	0.954280	1.100729
+final	alloc	after	sample	6	after	2	0.950170	1.097631
+final	alloc	after	sample	6	before	2	0.956224	1.097949
+final	alloc	after	sample	7	before	2	0.963169	1.106193
+final	alloc	after	sample	7	after	2	0.951025	1.096059
+final	alloc	after	sample	8	after	2	0.948293	1.088830
+final	alloc	after	sample	8	before	2	0.941319	1.083467
+final	alloc	after	sample	9	before	2	0.953238	1.091788
+final	alloc	after	sample	9	after	2	0.931579	1.053764
+final	alloc	before	calibration		before	2	0.946496	1.086545
+final	alloc	before	warmup		before	2	0.975123	1.192401
+final	alloc	before	warmup		after	2	0.938136	1.082745
+final	alloc	before	sample	0	before	2	0.955038	1.092568
+final	alloc	before	sample	0	after	2	0.957351	1.098762
+final	alloc	before	sample	1	after	2	0.948325	1.098639
+final	alloc	before	sample	1	before	2	0.949178	1.096946
+final	alloc	before	sample	2	before	2	0.964204	1.095964
+final	alloc	before	sample	2	after	2	0.944864	1.085229
+final	alloc	before	sample	3	after	2	0.938824	1.083873
+final	alloc	before	sample	3	before	2	0.942677	1.074203
+final	alloc	before	sample	4	before	2	0.953443	1.132812
+final	alloc	before	sample	4	after	2	0.942438	1.087833
+final	alloc	before	sample	5	after	2	0.935477	1.082157
+final	alloc	before	sample	5	before	2	0.938290	1.080650
+final	alloc	before	sample	6	before	2	0.973342	1.114126
+final	alloc	before	sample	6	after	2	0.974111	1.123045
+final	alloc	before	sample	7	after	2	0.944135	1.089299
+final	alloc	before	sample	7	before	2	0.947191	1.089411
+final	alloc	before	sample	8	before	2	0.918476	1.038967
+final	alloc	before	sample	8	after	2	0.933499	1.061008
+final	alloc	before	sample	9	after	2	0.940585	1.090678
+final	alloc	before	sample	9	before	2	0.960742	1.096422
+final	arity-8	after	calibration		before	1	0.037464	0.036320
+final	arity-8	after	calibration		before	15	0.563915	0.550933
+final	arity-8	after	warmup		after	15	0.562967	0.549628
+final	arity-8	after	warmup		before	15	0.578553	0.566021
+final	arity-8	after	sample	0	after	15	0.560124	0.547518
+final	arity-8	after	sample	0	before	15	0.552567	0.539478
+final	arity-8	after	sample	1	before	15	0.546081	0.532998
+final	arity-8	after	sample	1	after	15	0.556628	0.544298
+final	arity-8	after	sample	2	after	15	0.545433	0.532907
+final	arity-8	after	sample	2	before	15	0.549357	0.536784
+final	arity-8	after	sample	3	before	15	0.553558	0.540582
+final	arity-8	after	sample	3	after	15	0.543022	0.530197
+final	arity-8	after	sample	4	after	15	0.541873	0.528579
+final	arity-8	after	sample	4	before	15	0.555038	0.542479
+final	arity-8	after	sample	5	before	15	0.563062	0.549550
+final	arity-8	after	sample	5	after	15	0.560888	0.548440
+final	arity-8	after	sample	6	after	15	0.559646	0.546063
+final	arity-8	after	sample	6	before	15	0.565259	0.552624
+final	arity-8	after	sample	7	before	15	0.559057	0.546265
+final	arity-8	after	sample	7	after	15	0.555808	0.542807
+final	arity-8	after	sample	8	after	15	0.536421	0.523826
+final	arity-8	after	sample	8	before	15	0.553063	0.540493
+final	arity-8	after	sample	9	before	15	0.548749	0.535624
+final	arity-8	after	sample	9	after	15	0.549417	0.536465
+final	arity-8	before	calibration		before	1	0.217640	0.054025
+final	arity-8	before	calibration		before	3	0.110859	0.108331
+final	arity-8	before	calibration		before	15	0.545980	0.532935
+final	arity-8	before	warmup		before	15	0.553598	0.540885
+final	arity-8	before	warmup		after	15	0.703186	0.542980
+final	arity-8	before	sample	0	before	15	0.553234	0.538660
+final	arity-8	before	sample	0	after	15	0.555179	0.541863
+final	arity-8	before	sample	1	after	15	0.552728	0.538880
+final	arity-8	before	sample	1	before	15	0.544371	0.530806
+final	arity-8	before	sample	2	before	15	0.546465	0.533284
+final	arity-8	before	sample	2	after	15	0.540522	0.527998
+final	arity-8	before	sample	3	after	15	0.541596	0.528873
+final	arity-8	before	sample	3	before	15	0.554777	0.541485
+final	arity-8	before	sample	4	before	15	0.557081	0.543404
+final	arity-8	before	sample	4	after	15	0.549211	0.535781
+final	arity-8	before	sample	5	after	15	0.561061	0.541178
+final	arity-8	before	sample	5	before	15	0.548440	0.534826
+final	arity-8	before	sample	6	before	15	0.540393	0.526484
+final	arity-8	before	sample	6	after	15	0.553130	0.539999
+final	arity-8	before	sample	7	after	15	0.555668	0.542220
+final	arity-8	before	sample	7	before	15	0.558377	0.545651
+final	arity-8	before	sample	8	before	15	0.557749	0.544540
+final	arity-8	before	sample	8	after	15	0.572139	0.554629
+final	arity-8	before	sample	9	after	15	0.550586	0.536515
+final	arity-8	before	sample	9	before	15	0.565708	0.552254
+final	arity-9	after	calibration		before	16	0.998846	1.367593
+final	arity-9	after	warmup		after	16	0.619621	0.607511
+final	arity-9	after	warmup		before	16	0.993238	1.352643
+final	arity-9	after	sample	0	after	16	0.616465	0.604152
+final	arity-9	after	sample	0	before	16	0.997225	1.350564
+final	arity-9	after	sample	1	before	16	1.003612	1.373806
+final	arity-9	after	sample	1	after	16	0.613806	0.602107
+final	arity-9	after	sample	2	after	16	0.602620	0.590966
+final	arity-9	after	sample	2	before	16	0.984114	1.329638
+final	arity-9	after	sample	3	before	16	0.982446	1.321673
+final	arity-9	after	sample	3	after	16	0.618868	0.606838
+final	arity-9	after	sample	4	after	16	0.628038	0.616436
+final	arity-9	after	sample	4	before	16	0.991577	1.353058
+final	arity-9	after	sample	5	before	16	0.995555	1.358424
+final	arity-9	after	sample	5	after	16	0.618427	0.606633
+final	arity-9	after	sample	6	after	16	0.613631	0.601003
+final	arity-9	after	sample	6	before	16	0.996205	1.353133
+final	arity-9	after	sample	7	before	16	0.995640	1.361391
+final	arity-9	after	sample	7	after	16	0.607437	0.596021
+final	arity-9	after	sample	8	after	16	0.627236	0.615531
+final	arity-9	after	sample	8	before	16	1.013089	1.399205
+final	arity-9	after	sample	9	before	16	0.988705	1.330424
+final	arity-9	after	sample	9	after	16	0.615662	0.604552
+final	arity-9	before	calibration		before	1	0.341855	0.135463
+final	arity-9	before	calibration		before	2	0.135217	0.208249
+final	arity-9	before	calibration		before	10	0.667359	0.979513
+final	arity-9	before	warmup		before	10	0.653931	0.924332
+final	arity-9	before	warmup		after	10	0.601576	0.413363
+final	arity-9	before	sample	0	before	10	0.673723	0.993303
+final	arity-9	before	sample	0	after	10	0.388530	0.379344
+final	arity-9	before	sample	1	after	10	0.395530	0.386812
+final	arity-9	before	sample	1	before	10	0.656235	0.925684
+final	arity-9	before	sample	2	before	10	0.661580	0.946657
+final	arity-9	before	sample	2	after	10	0.392206	0.383466
+final	arity-9	before	sample	3	after	10	0.390364	0.381536
+final	arity-9	before	sample	3	before	10	0.649620	0.928155
+final	arity-9	before	sample	4	before	10	0.657749	0.953310
+final	arity-9	before	sample	4	after	10	0.384165	0.375692
+final	arity-9	before	sample	5	after	10	0.384001	0.375303
+final	arity-9	before	sample	5	before	10	0.659732	0.957198
+final	arity-9	before	sample	6	before	10	0.658982	0.962105
+final	arity-9	before	sample	6	after	10	0.387073	0.378052
+final	arity-9	before	sample	7	after	10	0.389894	0.381304
+final	arity-9	before	sample	7	before	10	0.657755	0.938549
+final	arity-9	before	sample	8	before	10	0.659977	0.940186
+final	arity-9	before	sample	8	after	10	0.400893	0.392074
+final	arity-9	before	sample	9	after	10	0.388136	0.379287
+final	arity-9	before	sample	9	before	10	0.663904	0.940997
+final	fib	after	calibration		before	1	0.194711	0.193541
+final	fib	after	calibration		before	3	0.575543	0.572194
+final	fib	after	warmup		after	3	0.582794	0.579326
+final	fib	after	warmup		before	3	0.581590	0.578170
+final	fib	after	sample	0	after	3	0.587359	0.584387
+final	fib	after	sample	0	before	3	0.580542	0.577011
+final	fib	after	sample	1	before	3	0.574957	0.571841
+final	fib	after	sample	1	after	3	0.594700	0.590680
+final	fib	after	sample	2	after	3	0.610148	0.606346
+final	fib	after	sample	2	before	3	0.572678	0.569656
+final	fib	after	sample	3	before	3	0.581654	0.577890
+final	fib	after	sample	3	after	3	0.572771	0.568284
+final	fib	after	sample	4	after	3	0.581620	0.578313
+final	fib	after	sample	4	before	3	0.584139	0.579806
+final	fib	after	sample	5	before	3	0.594415	0.590883
+final	fib	after	sample	5	after	3	0.590812	0.586919
+final	fib	after	sample	6	after	3	0.604330	0.601086
+final	fib	after	sample	6	before	3	0.575477	0.572151
+final	fib	after	sample	7	before	3	0.586336	0.582996
+final	fib	after	sample	7	after	3	0.575217	0.572002
+final	fib	after	sample	8	after	3	0.612496	0.608677
+final	fib	after	sample	8	before	3	0.598012	0.594053
+final	fib	after	sample	9	before	3	0.572881	0.568586
+final	fib	after	sample	9	after	3	0.568506	0.565156
+final	fib	before	calibration		before	1	0.337422	0.198993
+final	fib	before	calibration		before	2	0.397095	0.394488
+final	fib	before	calibration		before	4	0.782598	0.777808
+final	fib	before	warmup		before	4	0.762989	0.758969
+final	fib	before	warmup		after	4	0.931686	0.780789
+final	fib	before	sample	0	before	4	0.766494	0.761956
+final	fib	before	sample	0	after	4	0.773230	0.768234
+final	fib	before	sample	1	after	4	0.765888	0.761510
+final	fib	before	sample	1	before	4	0.770643	0.766626
+final	fib	before	sample	2	before	4	0.768482	0.763861
+final	fib	before	sample	2	after	4	0.767650	0.762016
+final	fib	before	sample	3	after	4	0.781850	0.776958
+final	fib	before	sample	3	before	4	0.818835	0.794450
+final	fib	before	sample	4	before	4	0.839872	0.794762
+final	fib	before	sample	4	after	4	0.799355	0.793972
+final	fib	before	sample	5	after	4	0.780561	0.774103
+final	fib	before	sample	5	before	4	0.755136	0.750794
+final	fib	before	sample	6	before	4	0.764114	0.759601
+final	fib	before	sample	6	after	4	0.772112	0.767743
+final	fib	before	sample	7	after	4	0.776735	0.772227
+final	fib	before	sample	7	before	4	0.781098	0.776538
+final	fib	before	sample	8	before	4	0.807262	0.802735
+final	fib	before	sample	8	after	4	0.777817	0.772745
+final	fib	before	sample	9	after	4	0.813012	0.807946
+final	fib	before	sample	9	before	4	0.763697	0.759386
+final	flo-literal	after	calibration		before	1	0.010675	0.019473
+final	flo-literal	after	calibration		before	52	0.437595	0.666363
+final	flo-literal	after	calibration		before	104	0.859376	1.296553
+final	flo-literal	after	warmup		after	104	0.357716	0.276661
+final	flo-literal	after	warmup		before	104	0.862109	1.306731
+final	flo-literal	after	sample	0	after	104	0.352307	0.275526
+final	flo-literal	after	sample	0	before	104	0.902233	1.443336
+final	flo-literal	after	sample	1	before	104	0.861128	1.293121
+final	flo-literal	after	sample	1	after	104	0.356741	0.276645
+final	flo-literal	after	sample	2	after	104	0.358370	0.278168
+final	flo-literal	after	sample	2	before	104	0.917368	1.478963
+final	flo-literal	after	sample	3	before	104	0.924304	1.509782
+final	flo-literal	after	sample	3	after	104	0.357215	0.277946
+final	flo-literal	after	sample	4	after	104	0.358964	0.277687
+final	flo-literal	after	sample	4	before	104	0.969596	1.659394
+final	flo-literal	after	sample	5	before	104	0.946069	1.565379
+final	flo-literal	after	sample	5	after	104	0.366953	0.284873
+final	flo-literal	after	sample	6	after	104	0.361429	0.280133
+final	flo-literal	after	sample	6	before	104	0.943586	1.518857
+final	flo-literal	after	sample	7	before	104	0.909630	1.443673
+final	flo-literal	after	sample	7	after	104	0.362377	0.278476
+final	flo-literal	after	sample	8	after	104	0.358516	0.277590
+final	flo-literal	after	sample	8	before	104	0.881982	1.348985
+final	flo-literal	after	sample	9	before	104	0.858767	1.291677
+final	flo-literal	after	sample	9	after	104	0.359808	0.279662
+final	flo-literal	before	calibration		before	1	0.157627	0.019332
+final	flo-literal	before	calibration		before	4	0.039011	0.067481
+final	flo-literal	before	calibration		before	60	0.579573	1.088281
+final	flo-literal	before	warmup		before	60	0.581772	1.094527
+final	flo-literal	before	warmup		after	60	0.396639	0.182790
+final	flo-literal	before	sample	0	before	60	0.584281	1.087693
+final	flo-literal	before	sample	0	after	60	0.209157	0.161855
+final	flo-literal	before	sample	1	after	60	0.223808	0.171225
+final	flo-literal	before	sample	1	before	60	0.582140	1.080881
+final	flo-literal	before	sample	2	before	60	0.577519	1.066199
+final	flo-literal	before	sample	2	after	60	0.207724	0.160695
+final	flo-literal	before	sample	3	after	60	0.209457	0.160758
+final	flo-literal	before	sample	3	before	60	0.599727	1.030319
+final	flo-literal	before	sample	4	before	60	0.580628	1.088485
+final	flo-literal	before	sample	4	after	60	0.207667	0.161570
+final	flo-literal	before	sample	5	after	60	0.210819	0.163457
+final	flo-literal	before	sample	5	before	60	0.576976	1.064884
+final	flo-literal	before	sample	6	before	60	0.575996	1.052620
+final	flo-literal	before	sample	6	after	60	0.210556	0.162372
+final	flo-literal	before	sample	7	after	60	0.210761	0.163398
+final	flo-literal	before	sample	7	before	60	0.542074	0.893764
+final	flo-literal	before	sample	8	before	60	0.539891	0.878350
+final	flo-literal	before	sample	8	after	60	0.214799	0.165616
+final	flo-literal	before	sample	9	after	60	0.205038	0.161495
+final	flo-literal	before	sample	9	before	60	0.531937	0.850182
+final	flo	after	calibration		before	1	0.734686	1.211545
+final	flo	after	warmup		after	1	0.584694	0.952915
+final	flo	after	warmup		before	1	0.742505	1.267546
+final	flo	after	sample	0	after	1	0.589912	0.975921
+final	flo	after	sample	0	before	1	0.761219	1.274072
+final	flo	after	sample	1	before	1	0.809813	1.381403
+final	flo	after	sample	1	after	1	0.587875	0.968612
+final	flo	after	sample	2	after	1	0.599691	0.975951
+final	flo	after	sample	2	before	1	0.719916	1.198333
+final	flo	after	sample	3	before	1	0.716413	1.189646
+final	flo	after	sample	3	after	1	0.608042	0.994578
+final	flo	after	sample	4	after	1	0.594936	0.994151
+final	flo	after	sample	4	before	1	0.713393	1.183762
+final	flo	after	sample	5	before	1	0.735068	1.237005
+final	flo	after	sample	5	after	1	0.589963	0.969038
+final	flo	after	sample	6	after	1	0.583142	0.952543
+final	flo	after	sample	6	before	1	0.746336	1.274024
+final	flo	after	sample	7	before	1	0.778379	1.348344
+final	flo	after	sample	7	after	1	0.620317	1.026069
+final	flo	after	sample	8	after	1	0.589445	0.975091
+final	flo	after	sample	8	before	1	0.794209	1.378689
+final	flo	after	sample	9	before	1	0.774977	1.348658
+final	flo	after	sample	9	after	1	0.593513	0.975700
+final	flo	before	calibration		before	1	0.948647	1.388484
+final	flo	before	warmup		before	1	0.809912	1.395317
+final	flo	before	warmup		after	1	0.878792	1.321650
+final	flo	before	sample	0	before	1	0.779241	1.380550
+final	flo	before	sample	0	after	1	0.657604	1.135266
+final	flo	before	sample	1	after	1	0.651890	1.174206
+final	flo	before	sample	1	before	1	0.787937	1.395909
+final	flo	before	sample	2	before	1	0.791457	1.415034
+final	flo	before	sample	2	after	1	0.649628	1.170740
+final	flo	before	sample	3	after	1	0.634129	1.078346
+final	flo	before	sample	3	before	1	0.800501	1.383797
+final	flo	before	sample	4	before	1	0.787778	1.365694
+final	flo	before	sample	4	after	1	0.649204	1.144948
+final	flo	before	sample	5	after	1	0.643315	1.123658
+final	flo	before	sample	5	before	1	0.799681	1.384689
+final	flo	before	sample	6	before	1	0.776855	1.338564
+final	flo	before	sample	6	after	1	0.653288	1.106522
+final	flo	before	sample	7	after	1	0.649982	1.157094
+final	flo	before	sample	7	before	1	0.845140	1.651657
+final	flo	before	sample	8	before	1	0.851295	1.725805
+final	flo	before	sample	8	after	1	0.659269	1.216766
+final	flo	before	sample	9	after	1	0.669419	1.184235
+final	flo	before	sample	9	before	1	0.771840	1.324856
+final	hello	after	calibration		before	1	0.003332	0.002466
+final	hello	after	calibration		before	100	0.278927	0.203640
+final	hello	after	calibration		before	200	0.565513	0.407893
+final	hello	after	warmup		after	200	0.561291	0.406620
+final	hello	after	warmup		before	200	0.561864	0.404344
+final	hello	after	sample	0	after	200	0.564805	0.406775
+final	hello	after	sample	0	before	200	0.561959	0.404536
+final	hello	after	sample	1	before	200	0.558402	0.403712
+final	hello	after	sample	1	after	200	0.562515	0.406524
+final	hello	after	sample	2	after	200	0.561670	0.406061
+final	hello	after	sample	2	before	200	0.552650	0.401384
+final	hello	after	sample	3	before	200	0.560101	0.402915
+final	hello	after	sample	3	after	200	0.567396	0.408316
+final	hello	after	sample	4	after	200	0.559674	0.405245
+final	hello	after	sample	4	before	200	0.557436	0.402833
+final	hello	after	sample	5	before	200	0.562656	0.404199
+final	hello	after	sample	5	after	200	0.562613	0.406347
+final	hello	after	sample	6	after	200	0.558919	0.406014
+final	hello	after	sample	6	before	200	0.559163	0.403388
+final	hello	after	sample	7	before	200	0.557222	0.404589
+final	hello	after	sample	7	after	200	0.559718	0.407107
+final	hello	after	sample	8	after	200	0.559515	0.407212
+final	hello	after	sample	8	before	200	0.559003	0.404676
+final	hello	after	sample	9	before	200	0.554100	0.403146
+final	hello	after	sample	9	after	200	0.561039	0.406882
+final	hello	before	calibration		before	1	0.198138	0.006234
+final	hello	before	calibration		before	3	0.011700	0.008711
+final	hello	before	calibration		before	144	0.420101	0.304842
+final	hello	before	calibration		before	288	0.804771	0.581638
+final	hello	before	warmup		before	288	0.802391	0.582151
+final	hello	before	warmup		after	288	0.947317	0.592736
+final	hello	before	sample	0	before	288	0.798967	0.582115
+final	hello	before	sample	0	after	288	0.807177	0.584427
+final	hello	before	sample	1	after	288	0.797928	0.580842
+final	hello	before	sample	1	before	288	0.806252	0.581672
+final	hello	before	sample	2	before	288	0.793604	0.578885
+final	hello	before	sample	2	after	288	0.801010	0.580825
+final	hello	before	sample	3	after	288	0.794763	0.578861
+final	hello	before	sample	3	before	288	0.792494	0.575085
+final	hello	before	sample	4	before	288	0.807420	0.584701
+final	hello	before	sample	4	after	288	0.805317	0.584154
+final	hello	before	sample	5	after	288	0.798980	0.577365
+final	hello	before	sample	5	before	288	0.789251	0.572880
+final	hello	before	sample	6	before	288	0.790845	0.573502
+final	hello	before	sample	6	after	288	0.800671	0.580341
+final	hello	before	sample	7	after	288	0.798062	0.578568
+final	hello	before	sample	7	before	288	0.801652	0.577137
+final	hello	before	sample	8	before	288	0.792540	0.574715
+final	hello	before	sample	8	after	288	0.792784	0.577081
+final	hello	before	sample	9	after	288	0.794946	0.577131
+final	hello	before	sample	9	before	288	0.787686	0.573283
+final	mixed	after	calibration		before	1	0.013015	0.022352
+final	mixed	after	calibration		before	43	0.489767	0.801016
+final	mixed	after	calibration		before	86	0.951687	1.492554
+final	mixed	after	warmup		after	86	0.308064	0.237748
+final	mixed	after	warmup		before	86	0.967472	1.570556
+final	mixed	after	sample	0	after	86	0.302885	0.235521
+final	mixed	after	sample	0	before	86	0.967178	1.550774
+final	mixed	after	sample	1	before	86	0.966238	1.544735
+final	mixed	after	sample	1	after	86	0.305481	0.236532
+final	mixed	after	sample	2	after	86	0.307339	0.238584
+final	mixed	after	sample	2	before	86	0.898501	1.295981
+final	mixed	after	sample	3	before	86	0.879196	1.233806
+final	mixed	after	sample	3	after	86	0.301075	0.234799
+final	mixed	after	sample	4	after	86	0.303063	0.236537
+final	mixed	after	sample	4	before	86	0.903022	1.302899
+final	mixed	after	sample	5	before	86	0.917456	1.339107
+final	mixed	after	sample	5	after	86	0.300263	0.235599
+final	mixed	after	sample	6	after	86	0.302783	0.235819
+final	mixed	after	sample	6	before	86	0.929557	1.363870
+final	mixed	after	sample	7	before	86	0.921517	1.333231
+final	mixed	after	sample	7	after	86	0.306394	0.238800
+final	mixed	after	sample	8	after	86	0.305497	0.238070
+final	mixed	after	sample	8	before	86	0.956138	1.480414
+final	mixed	after	sample	9	before	86	0.967130	1.558913
+final	mixed	after	sample	9	after	86	0.305353	0.237051
+final	mixed	before	calibration		before	1	0.212236	0.024957
+final	mixed	before	calibration		before	3	0.035669	0.054186
+final	mixed	before	calibration		before	48	0.535717	0.852186
+final	mixed	before	warmup		before	48	0.533901	0.858878
+final	mixed	before	warmup		after	48	0.334511	0.148210
+final	mixed	before	sample	0	before	48	0.527092	0.824927
+final	mixed	before	sample	0	after	48	0.167066	0.130973
+final	mixed	before	sample	1	after	48	0.168676	0.130917
+final	mixed	before	sample	1	before	48	0.531933	0.839221
+final	mixed	before	sample	2	before	48	0.534766	0.836537
+final	mixed	before	sample	2	after	48	0.170466	0.132622
+final	mixed	before	sample	3	after	48	0.167859	0.132620
+final	mixed	before	sample	3	before	48	0.530874	0.829033
+final	mixed	before	sample	4	before	48	0.530834	0.830759
+final	mixed	before	sample	4	after	48	0.169702	0.131429
+final	mixed	before	sample	5	after	48	0.169941	0.131460
+final	mixed	before	sample	5	before	48	0.543283	0.901385
+final	mixed	before	sample	6	before	48	0.537853	0.867346
+final	mixed	before	sample	6	after	48	0.171561	0.133044
+final	mixed	before	sample	7	after	48	0.168179	0.131217
+final	mixed	before	sample	7	before	48	0.524640	0.792209
+final	mixed	before	sample	8	before	48	0.529110	0.798927
+final	mixed	before	sample	8	after	48	0.169462	0.131710
+final	mixed	before	sample	9	after	48	0.181132	0.133809
+final	mixed	before	sample	9	before	48	0.530413	0.806819
+caller-short	alloc	after	calibration		before	1	0.509929	0.566087
+caller-short	alloc	after	warmup		after	1	0.494784	0.556464
+caller-short	alloc	after	warmup		before	1	0.470480	0.509158
+caller-short	alloc	after	sample	0	after	1	0.491551	0.549019
+caller-short	alloc	after	sample	0	before	1	0.490650	0.546726
+caller-short	alloc	after	sample	1	before	1	0.486319	0.542833
+caller-short	alloc	after	sample	1	after	1	0.486492	0.542795
+caller-short	alloc	after	sample	2	after	1	0.499770	0.554680
+caller-short	alloc	after	sample	2	before	1	0.486836	0.542447
+caller-short	alloc	after	sample	3	before	1	0.483664	0.542059
+caller-short	alloc	after	sample	3	after	1	0.477609	0.537870
+caller-short	alloc	after	sample	4	after	1	0.470932	0.527144
+caller-short	alloc	after	sample	4	before	1	0.466240	0.505373
+caller-short	alloc	after	sample	5	before	1	0.483664	0.535531
+caller-short	alloc	after	sample	5	after	1	0.475206	0.515327
+caller-short	alloc	after	sample	6	after	1	0.489214	0.545595
+caller-short	alloc	after	sample	6	before	1	0.490441	0.545661
+caller-short	alloc	after	sample	7	before	1	0.496329	0.555152
+caller-short	alloc	after	sample	7	after	1	0.496783	0.570475
+caller-short	alloc	after	sample	8	after	1	0.490926	0.551353
+caller-short	alloc	after	sample	8	before	1	0.496588	0.553773
+caller-short	alloc	after	sample	9	before	1	0.486292	0.546816
+caller-short	alloc	after	sample	9	after	1	0.500247	0.559949
+caller-short	alloc	before	calibration		before	1	0.830920	0.583468
+caller-short	alloc	before	warmup		before	1	0.460957	0.519225
+caller-short	alloc	before	warmup		after	1	0.634882	0.573350
+caller-short	alloc	before	sample	0	before	1	0.479935	0.549101
+caller-short	alloc	before	sample	0	after	1	0.468004	0.532591
+caller-short	alloc	before	sample	1	after	1	0.464192	0.544466
+caller-short	alloc	before	sample	1	before	1	0.476250	0.544477
+caller-short	alloc	before	sample	2	before	1	0.503751	0.679444
+caller-short	alloc	before	sample	2	after	1	0.484954	0.555406
+caller-short	alloc	before	sample	3	after	1	0.478823	0.545639
+caller-short	alloc	before	sample	3	before	1	0.462541	0.527966
+caller-short	alloc	before	sample	4	before	1	0.481116	0.553223
+caller-short	alloc	before	sample	4	after	1	0.485593	0.555071
+caller-short	alloc	before	sample	5	after	1	0.474400	0.555979
+caller-short	alloc	before	sample	5	before	1	0.478233	0.537474
+caller-short	alloc	before	sample	6	before	1	0.468807	0.552384
+caller-short	alloc	before	sample	6	after	1	0.463300	0.536071
+caller-short	alloc	before	sample	7	after	1	0.481020	0.555057
+caller-short	alloc	before	sample	7	before	1	0.481021	0.551974
+caller-short	alloc	before	sample	8	before	1	0.473328	0.544318
+caller-short	alloc	before	sample	8	after	1	0.477916	0.549057
+caller-short	alloc	before	sample	9	after	1	0.468381	0.550515
+caller-short	alloc	before	sample	9	before	1	0.486683	0.604753
+final-short	alloc	after	calibration		before	1	0.501594	0.562397
+final-short	alloc	after	warmup		after	1	0.490700	0.555464
+final-short	alloc	after	warmup		before	1	0.475217	0.527221
+final-short	alloc	after	sample	0	after	1	0.479661	0.535061
+final-short	alloc	after	sample	0	before	1	0.502780	0.561578
+final-short	alloc	after	sample	1	before	1	0.498300	0.555882
+final-short	alloc	after	sample	1	after	1	0.465629	0.506656
+final-short	alloc	after	sample	2	after	1	0.475636	0.545002
+final-short	alloc	after	sample	2	before	1	0.493931	0.549690
+final-short	alloc	after	sample	3	before	1	0.482127	0.538390
+final-short	alloc	after	sample	3	after	1	0.459660	0.501366
+final-short	alloc	after	sample	4	after	1	0.488092	0.542007
+final-short	alloc	after	sample	4	before	1	0.470444	0.523083
+final-short	alloc	after	sample	5	before	1	0.466465	0.514833
+final-short	alloc	after	sample	5	after	1	0.486781	0.545355
+final-short	alloc	after	sample	6	after	1	0.487175	0.545004
+final-short	alloc	after	sample	6	before	1	0.478369	0.524446
+final-short	alloc	after	sample	7	before	1	0.476316	0.532714
+final-short	alloc	after	sample	7	after	1	0.488727	0.546898
+final-short	alloc	after	sample	8	after	1	0.488153	0.546042
+final-short	alloc	after	sample	8	before	1	0.513210	0.669382
+final-short	alloc	after	sample	9	before	1	0.493204	0.551940
+final-short	alloc	after	sample	9	after	1	0.477459	0.529380
+final-short	alloc	before	calibration		before	1	0.639144	0.546997
+final-short	alloc	before	warmup		before	1	0.526122	0.675587
+final-short	alloc	before	warmup		after	1	0.630871	0.553346
+final-short	alloc	before	sample	0	before	1	0.498758	0.555233
+final-short	alloc	before	sample	0	after	1	0.466087	0.507028
+final-short	alloc	before	sample	1	after	1	0.489538	0.549651
+final-short	alloc	before	sample	1	before	1	0.488657	0.542817
+final-short	alloc	before	sample	2	before	1	0.488618	0.547800
+final-short	alloc	before	sample	2	after	1	0.477196	0.533420
+final-short	alloc	before	sample	3	after	1	0.482688	0.541075
+final-short	alloc	before	sample	3	before	1	0.469053	0.523064
+final-short	alloc	before	sample	4	before	1	0.495711	0.549185
+final-short	alloc	before	sample	4	after	1	0.487282	0.545840
+final-short	alloc	before	sample	5	after	1	0.485096	0.542244
+final-short	alloc	before	sample	5	before	1	0.503107	0.558363
+final-short	alloc	before	sample	6	before	1	0.510497	0.569718
+final-short	alloc	before	sample	6	after	1	0.491016	0.547666
+final-short	alloc	before	sample	7	after	1	0.481981	0.538810
+final-short	alloc	before	sample	7	before	1	0.502287	0.558270
+final-short	alloc	before	sample	8	before	1	0.495877	0.552887
+final-short	alloc	before	sample	8	after	1	0.481701	0.552449
+final-short	alloc	before	sample	9	after	1	0.469727	0.523863
+final-short	alloc	before	sample	9	before	1	0.498966	0.552620
+final-short	arity-9	after	calibration		before	1	0.069361	0.109206
+final-short	arity-9	after	calibration		before	8	0.520066	0.751005
+final-short	arity-9	after	warmup		after	8	0.308363	0.301491
+final-short	arity-9	after	warmup		before	8	0.499859	0.678655
+final-short	arity-9	after	sample	0	after	8	0.304560	0.297869
+final-short	arity-9	after	sample	0	before	8	0.502302	0.680349
+final-short	arity-9	after	sample	1	before	8	0.495227	0.674552
+final-short	arity-9	after	sample	1	after	8	0.314751	0.307677
+final-short	arity-9	after	sample	2	after	8	0.305597	0.298740
+final-short	arity-9	after	sample	2	before	8	0.496101	0.676635
+final-short	arity-9	after	sample	3	before	8	0.497652	0.684784
+final-short	arity-9	after	sample	3	after	8	0.316936	0.309732
+final-short	arity-9	after	sample	4	after	8	0.323152	0.315257
+final-short	arity-9	after	sample	4	before	8	0.496382	0.673850
+final-short	arity-9	after	sample	5	before	8	0.510382	0.709720
+final-short	arity-9	after	sample	5	after	8	0.312060	0.305020
+final-short	arity-9	after	sample	6	after	8	0.308569	0.301702
+final-short	arity-9	after	sample	6	before	8	0.497443	0.672682
+final-short	arity-9	after	sample	7	before	8	0.494327	0.674377
+final-short	arity-9	after	sample	7	after	8	0.310161	0.303136
+final-short	arity-9	after	sample	8	after	8	0.312935	0.305780
+final-short	arity-9	after	sample	8	before	8	0.495677	0.676867
+final-short	arity-9	after	sample	9	before	8	0.496747	0.673183
+final-short	arity-9	after	sample	9	after	8	0.321142	0.314349
+loop-short	alloc	after	calibration		before	1	0.505124	0.561730
+loop-short	alloc	after	warmup		after	1	0.499426	0.558996
+loop-short	alloc	after	warmup		before	1	0.507927	0.564679
+loop-short	alloc	after	sample	0	after	1	0.509951	0.655190
+loop-short	alloc	after	sample	0	before	1	0.489443	0.544160
+loop-short	alloc	after	sample	1	before	1	0.500447	0.555338
+loop-short	alloc	after	sample	1	after	1	0.475659	0.536525
+loop-short	alloc	after	sample	2	after	1	0.457751	0.497851
+loop-short	alloc	after	sample	2	before	1	0.489431	0.547528
+loop-short	alloc	after	sample	3	before	1	0.503063	0.558596
+loop-short	alloc	after	sample	3	after	1	0.486984	0.540455
+loop-short	alloc	after	sample	4	after	1	0.489382	0.552869
+loop-short	alloc	after	sample	4	before	1	0.490880	0.550334
+loop-short	alloc	after	sample	5	before	1	0.494569	0.550561
+loop-short	alloc	after	sample	5	after	1	0.490909	0.550972
+loop-short	alloc	after	sample	6	after	1	0.501425	0.558329
+loop-short	alloc	after	sample	6	before	1	0.501103	0.557792
+loop-short	alloc	after	sample	7	before	1	0.494890	0.549696
+loop-short	alloc	after	sample	7	after	1	0.497403	0.556568
+loop-short	alloc	after	sample	8	after	1	0.488252	0.548922
+loop-short	alloc	after	sample	8	before	1	0.470402	0.517521
+loop-short	alloc	after	sample	9	before	1	0.498625	0.557584
+loop-short	alloc	after	sample	9	after	1	0.484173	0.538348
+loop-short	alloc	before	calibration		before	1	0.720554	0.582536
+loop-short	alloc	before	warmup		before	1	0.491395	0.543676
+loop-short	alloc	before	warmup		after	1	0.694848	0.572113
+loop-short	alloc	before	sample	0	before	1	0.477347	0.529542
+loop-short	alloc	before	sample	0	after	1	0.481358	0.537539
+loop-short	alloc	before	sample	1	after	1	0.487303	0.540154
+loop-short	alloc	before	sample	1	before	1	0.482903	0.537345
+loop-short	alloc	before	sample	2	before	1	0.481777	0.535921
+loop-short	alloc	before	sample	2	after	1	0.484872	0.544285
+loop-short	alloc	before	sample	3	after	1	0.493391	0.550099
+loop-short	alloc	before	sample	3	before	1	0.480508	0.536013
+loop-short	alloc	before	sample	4	before	1	0.476215	0.554849
+loop-short	alloc	before	sample	4	after	1	0.481859	0.539484
+loop-short	alloc	before	sample	5	after	1	0.468259	0.526054
+loop-short	alloc	before	sample	5	before	1	0.475232	0.559146
+loop-short	alloc	before	sample	6	before	1	0.487914	0.540882
+loop-short	alloc	before	sample	6	after	1	0.473334	0.532425
+loop-short	alloc	before	sample	7	after	1	0.478739	0.534375
+loop-short	alloc	before	sample	7	before	1	0.494709	0.552035
+loop-short	alloc	before	sample	8	before	1	0.491733	0.549613
+loop-short	alloc	before	sample	8	after	1	0.485180	0.540295
+loop-short	alloc	before	sample	9	after	1	0.486068	0.583875
+loop-short	alloc	before	sample	9	before	1	0.495059	0.542485

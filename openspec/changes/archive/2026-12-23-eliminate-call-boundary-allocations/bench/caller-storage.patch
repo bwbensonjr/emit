@@ -1,0 +1,249 @@
+diff --git a/src/emit.ss b/src/emit.ss
+index e2388c0..4c4a061 100644
+--- a/src/emit.ss
++++ b/src/emit.ss
+@@ -20,6 +20,7 @@
+
+ ;; --- output state (reset per program) ---
+ (define emit-lines '())
++(define call-spill-words 0)
+ (define (emit! s) (set! emit-lines (cons s emit-lines)))
+ (define temp-n 0)
+ (define lbl-n 0)
+@@ -827,6 +828,21 @@
+                               lines))])
+     (join-strings v 0 (vector-length v))))
+
++(define (start-function)
++  (set! emit-lines '())
++  (set! call-spill-words 0)
++  (start-bb "entry"))
++
++(define (function-lines)
++  (let ([lines (reverse emit-lines)])
++    (lines->string (if (zero? call-spill-words)
++                       lines
++                       (cons (car lines)
++                             (cons (string-append "%callspill = alloca i64, i64 "
++                                                  (number->string call-spill-words)
++                                                  ", align 8")
++                                   (cdr lines)))))))
++
+ ;; LLVM global operand for a code label (change: module-artifacts-vertical-slice).
+ ;; A program-unit label ("code_N") is a legal unquoted identifier and stays
+ ;; `@code_N` (byte-identical to before modules).  A unit-qualified label carries a
+@@ -926,7 +942,7 @@
+     [(known-app ,label ,f ,args) ; direct call, known callee (B-general)
+       (let* ([aops (map-lr (lambda (a) (ev a env cp tc?)) args)]
+              [fop (ev f env cp tc?)])
+-        (emit-known-app label fop aops #f tc?))]))
++        (emit-direct-app label aops #f tc? fop (fixed-import-call? label f aops)))]))
+
+ (define (et e env cp tc?)
+   (match e
+@@ -951,7 +967,7 @@
+     [(known-app ,label ,f ,args) ; known callee in tail position
+       (let* ([aops (map-lr (lambda (a) (ev a env cp tc?)) args)]
+              [fop (ev f env cp tc?)])
+-        (emit-known-app label fop aops #t tc?))]
++        (emit-direct-app label aops #t tc? fop #f))]
+     [else (emit! (string-append "ret i64 " (ev e env cp tc?)))]))
+
+ (define (ev-if a b c env cp tc?)
+@@ -1605,23 +1621,41 @@
+           #f)
+         (begin (emit! (string-append r " = call fastcc i64" fp "(" callargs ")")) r))))
+
+-;; spill i64 operands into a fresh GC-allocated array; returns a ptr operand.
++(define (emit-spill-stores p ops)
++  (let loop ([i 0] [os ops])
++    (unless (null? os)
++      (let ([g (fresh-temp)])
++        (emit!
++          (string-append g " = getelementptr i64, ptr " p ", i64 " (number->string i)))
++        (emit! (string-append "store i64 " (car os) ", ptr " g)))
++      (loop (+ i 1) (cdr os)))))
++
++;; Spill i64 operands into a fresh GC-allocated array.
+ (define (emit-spill ops)
+-  (let* ([p (fresh-temp)] [len (length ops)]) ; ptr result: no inttoptr needed
+-    (emit!
+-      (string-append p " = call ptr @rt_alloc_words(i64 " (number->string len) ")"))
+-    (let loop ([i 0] [os ops])
+-      (unless (null? os)
+-        (let ([g (fresh-temp)])
+-          (emit! (string-append g
+-                                " = getelementptr i64, ptr "
+-                                p
+-                                ", i64 "
+-                                (number->string i)))
+-          (emit! (string-append "store i64 " (car os) ", ptr " g)))
+-        (loop (+ i 1) (cdr os))))
++  (let ([p (fresh-temp)])
++    (emit! (string-append p
++                          " = call ptr @rt_alloc_words(i64 "
++                          (number->string (length ops))
++                          ")"))
++    (emit-spill-stores p ops)
+     p))
+
++;; The fixed import entry loads all excess words before running user code.
++;; Its pointer never leaves the prologue. All argument evaluation finishes
++;; before filling the caller slot, so nested calls can reuse the same slot.
++;; The Boehm collector scans the live caller frame. Clear used words with
++;; volatile stores after the call so they cannot retain dead roots. Tail
++;; calls and callees without the fixed import proof use the heap instead.
++(define (fixed-import-call? label f ops)
++  (let ([n (length ops)])
++    (and (> n *arity*)
++         (<= (- n *arity*) 8)
++         (match f
++           [(global-ref ,sym)
++             (let ([p (assq sym *import-calls*)])
++               (and p (not (cadddr p)) (= n (caddr p)) (string=? label (cadr p))))]
++           [else #f]))))
++
+ ;; indirect closure call with argc+overflow CC: self, argc (actual count),
+ ;; a0..a{K-1} (padded), overflow (excess args beyond K, else null).
+ (define (emit-app fop aops tail? tc?)
+@@ -1653,11 +1687,17 @@
+ ;; and inline it, which is where most of the win comes from.  Same slot/overflow
+ ;; layout as emit-app.  A leading space before the label operand keeps
+ ;; `call fastcc i64 @code_N(...)` well-formed.
+-(define (emit-direct-app label aops tail? tc? selfop)
++(define (emit-direct-app label aops tail? tc? selfop caller-spill?)
+   (let* ([n (length aops)]
+          [k *arity*]
+          [slots (if (>= n k) (list-head aops k) (append aops (make-list (- k n) "0")))]
+-         [overflow (if (> n k) (emit-spill (list-tail aops k)) "null")]
++         [overflow
++           (cond
++             [caller-spill? (set! call-spill-words (max call-spill-words (- n k)))
++                            (emit-spill-stores "%callspill" (list-tail aops k))
++                            "%callspill"]
++             [(> n k) (emit-spill (list-tail aops k))]
++             [else "null"])]
+          [callargs (comma-join (append (list (string-append "i64 " selfop)
+                                              (string-append "i64 " (number->string n)))
+                                        (map (lambda (o) (string-append "i64 " o)) slots)
+@@ -1682,13 +1722,19 @@
+                                 "("
+                                 callargs
+                                 ")"))
++          (when caller-spill?
++            (let loop ([i 0])
++              (when (< i (- n k))
++                (let ([g (fresh-temp)])
++                  (emit! (string-append g
++                                        " = getelementptr i64, ptr %callspill, i64 "
++                                        (number->string i)))
++                  (emit! (string-append "store volatile i64 0, ptr " g)))
++                (loop (+ i 1)))))
+           r))))
+
+ (define (emit-self-app label aops tail? tc? cp)
+-  (emit-direct-app label aops tail? tc? cp))
+-
+-(define (emit-known-app label fop aops tail? tc?)
+-  (emit-direct-app label aops tail? tc? fop))
++  (emit-direct-app label aops tail? tc? cp #f))
+
+ ;; (apply f a1 .. aN lst): flatten the N leading args and the elements of lst
+ ;; into a runtime argv, load the K positional slots, and point overflow past K.
+@@ -2007,8 +2053,8 @@
+ ;; P36): rt_build_rest reads it once, immediately, and keeps nothing.  The Scheme
+ ;; thread's stack is scanned by the collector, so the staged values stay visible while
+ ;; rt_build_rest allocates the list.  The slot is dead before any tail call and never
+-;; passed to one, so the body's musttail calls are unaffected.  emit-spill still
+-;; heap-allocates the overflow vector of a CALL, which the callee may read later.
++;; passed to one, so the body's musttail calls are unaffected. A variadic callee
++;; still receives heap overflow storage for excess arguments.
+ (define (emit-rest-spill k) ; in the entry block, before anything else
+   (when (> k 0)
+     (emit!
+@@ -2100,8 +2146,6 @@
+ ;; list around it, so no list is built.  ANALYSIS-LABEL remains the ordinary label so every
+ ;; entry uses the same self-call facts for flonum-region selection.
+ (define (emit-code-entry label analysis-label fixed rest body0 k mode)
+-  (set! emit-lines '())
+-  (set! current-bb "entry")
+   (let* ([f (length fixed)]
+          [argdecls
+            (comma-join
+@@ -2109,12 +2153,12 @@
+                (list "i64 %self" "i64 %argc")
+                (map (lambda (i) (string-append "i64 %a" (number->string i))) (iota k))
+                (list "ptr %overflow")))])
+-    (start-bb "entry")
++    (start-function)
+     (when (and rest (not mode)) (emit-rest-spill k))
+     (unless mode (emit-arity-check f rest))
+     (unless mode (emit-binary-entry fixed rest body0 k))
+     ;; Fixed parameter i < K arrives in slot %a<i>; one at i >= K arrives in the
+-    ;; caller's heap overflow vector at index i-K (issue #215).  The arity check above
++    ;; caller's overflow vector at index i-K (issue #215).  The arity check above
+     ;; (or the minimum entry's static proof) guarantees argc >= f, so the vector is
+     ;; non-null and long enough whenever a load runs, and loading here, before any
+     ;; call, keeps the values safe from a later tail call reusing the slots.  let*:
+@@ -2142,7 +2186,7 @@
+                    "("
+                    argdecls
+                    ") {\n"
+-                   (lines->string (reverse emit-lines))
++                   (function-lines)
+                    "}\n\n")))
+
+ ;; The optional entry's body (design D7): with the rest name bound to the one extra
+@@ -2192,13 +2236,9 @@
+         (string-append ordinary minimum optional))]))
+
+ (define (emit-entry entry)
+-  (set! emit-lines '())
+-  (set! current-bb "entry")
+-  (start-bb "entry")
++  (start-function)
+   (et entry '() #f #f) ; ccc, no closure, regular calls
+-  (string-append "define i64 @scheme_entry() {\n"
+-                 (lines->string (reverse emit-lines))
+-                 "}\n"))
++  (string-append "define i64 @scheme_entry() {\n" (function-lines) "}\n"))
+
+ (define (emit-program prog)
+   (reset-emit!)
+@@ -2361,15 +2401,9 @@
+          labels)))
+
+ (define (emit-named-entry entry name) ; ccc thunk @name returning the value
+-  (set! emit-lines '())
+-  (set! current-bb "entry")
+-  (start-bb "entry")
++  (start-function)
+   (et entry '() #f #f)
+-  (string-append "define i64 @"
+-                 name
+-                 "() {\n"
+-                 (lines->string (reverse emit-lines))
+-                 "}\n\n"))
++  (string-append "define i64 @" name "() {\n" (function-lines) "}\n\n"))
+
+ ;; Emit ONE module holding a whole session's worth of forms: every form's code
+ ;; defs, one @__repl_N thunk per form, a single definition of each persistent
+@@ -2518,16 +2552,12 @@
+ ;; transitively-imported library is initialized before the dependent that uses it.
+ ;; The one-shot @"L:__inited" guard makes a diamond's shared unit run once.
+ (define (emit-entry/inits entry init-libs)
+-  (set! emit-lines '())
+-  (set! current-bb "entry")
+-  (start-bb "entry")
++  (start-function)
+   (for-each
+     (lambda (lib) (emit! (string-append "call i64 @\"" (mangle lib "__init") "\"()")))
+     init-libs)
+   (et entry '() #f #f)
+-  (string-append "define i64 @scheme_entry() {\n"
+-                 (lines->string (reverse emit-lines))
+-                 "}\n"))
++  (string-append "define i64 @scheme_entry() {\n" (function-lines) "}\n"))
+
+ ;; A program module that imports libraries.  Like emit-program, but pins the
+ ;; closure arity K to repl-arity (the shared cross-module closure ABI, matching

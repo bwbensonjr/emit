@@ -2717,7 +2717,7 @@ in `openspec/changes/archive/2026-12-18-immutable-literals-and-hot-path-sweep/me
 
 **Related performance issue** [#264](https://github.com/bwbensonjr/emit/issues/264).
 
-**Status:** implemented by `eliminate-call-boundary-allocations`.
+**Status:** implemented by `eliminate-call-boundary-allocations`. [Measurement record](../openspec/changes/archive/2026-12-23-eliminate-call-boundary-allocations/measurements.md).
 
 **Symptom.** Library, REPL, and baked units compile at the pinned closure arity `K` = 8, so a call
 passing nine or more arguments spills the excess into a heap-allocated overflow vector
@@ -3299,7 +3299,7 @@ same IR. P26's input calls are cheaper by this allocation, but they still build 
 
 **Related performance issue** [#257](https://github.com/bwbensonjr/emit/issues/257).
 
-**Status:** implemented by `eliminate-call-boundary-allocations`.
+**Status:** implemented by `eliminate-call-boundary-allocations`. [Measurement record](../openspec/changes/archive/2026-12-23-eliminate-call-boundary-allocations/measurements.md).
 
 **Symptom.** `flo`, a 20M-iteration accumulation loop, is 4.3x Chez. In the profile, `rt_add`,
 `rt_mul`, and `rt_flonum_p` are separate frames, and every iteration allocates.
