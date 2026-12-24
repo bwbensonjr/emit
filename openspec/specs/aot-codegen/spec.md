@@ -271,69 +271,7 @@ the determinism the self-hosting fixed point (byte-identical stage-1/stage-2 IR)
 
 ### Requirement: Fixnum numeric primitives lower to an inline fast path
 
-The numeric primitives `+`, `-`, `*`, `=`, and `<` SHALL be lowered to an inline instruction sequence for the
-common case where both operands are fixnums (and the comparisons `>`, `>=`, `<=` reduce to
-`<`/`=` before emission), rather than always emitting an out-of-line runtime
-call. The emitter SHALL guard the inline path with a fixnum-tag test on the operands and, when
-the test fails, SHALL delegate to the existing runtime primitive (`rt_add`, `rt_sub`, `rt_mul`,
-`rt_num_eq`, `rt_lt`). The runtime primitive SHALL remain the single definition of numeric
-semantics: the inline path is a transparent accelerator that MUST produce a result identical to
-the runtime primitive for fixnum operands.
-
-The inline fixnum path for the arithmetic primitives `+`, `-`, and `*` SHALL ALSO detect when the
-operation's result is **not representable as a fixnum**, and on detection SHALL delegate to the
-same runtime primitive the fixnum-tag test delegates to. The emitter SHALL NOT decide the outcome
-of an overflow itself: it detects and delegates, leaving the runtime primitive the single
-definition of numeric semantics for the overflow case exactly as it already is for the
-non-fixnum case. Detection SHALL be exact — every overflowing operation and no in-range
-operation reaches the runtime by this route — and SHALL add no arithmetic to the fast path beyond
-the overflow test itself. The comparisons `=` and `<` cannot overflow and SHALL be unchanged.
-
-This delegation is what allows a later change to the representation of exact integers (for
-example, promoting an out-of-range result to an arbitrary-precision integer instead of trapping)
-to be made **entirely within the `rt_*` runtime primitives**, with no emitter change and no change
-to the emitted IR shape.
-
-The emitter SHALL ALSO provide a **flonum inline fast path** for the same primitives (`+`, `-`,
-`*`, `=`, `<`, and the reduced `>`, `>=`, `<=`). When both operands are known or guarded to be
-flonums, the emitter SHALL emit the native floating-point instruction (`fadd`, `fsub`, `fmul`,
-`fcmp`) operating on unboxed `f64` values, rather than an out-of-line call to `rt_*`. The flonum
-fast path MUST be a transparent accelerator: for flonum operands it MUST produce a result
-identical to the corresponding runtime primitive, so that the `rt_*` runtime primitives remain
-the single definition of numeric semantics for both fixnum and flonum operands. Any operand that
-is proven or guarded to be neither a fixnum nor a flonum (and any mixed fixnum/flonum case that
-is not specialized inline) SHALL flow to the `rt_*` runtime primitive, which performs the
-inexact (contagious) tower arithmetic or comparison. Flonum arithmetic overflows to an infinity
-under IEEE 754 rather than leaving a representable range, so the flonum fast path requires no
-overflow detection.
-
-The flonum fast path SHALL keep intermediate flonum values **unboxed** in native `f64` machine
-registers within a single expression tree. A flonum result that feeds another flonum operation
-SHALL stay in an `f64` register (producer→consumer fusion); the emitter SHALL construct a boxed
-flonum (`rt_make_flonum`) only at an **escape point**, and SHALL cancel every `box ∘ unbox`
-(`rt_make_flonum` immediately followed by `flo_val`) pair. The escape points at which an `f64`
-result MUST be boxed back into a `val` are: storage into a pair, vector, record, or box; use as a
-function result returned into a `val` slot; passage to a call with a `val`-typed parameter
-(INCLUDING the self-recursive loop back-edge under the uniform `tailcc` calling convention);
-consumption by a `val`-only runtime operation (e.g. `display`, `write`, `eqv?`, `equal?`,
-`cons`); and assignment to a type-unstable variable that also holds non-flonum values.
-
-The flonum-ness required to select the fast path SHALL be established from cheap, certain type
-sources — literal flonums, the result of any flonum-fast-path operation, and `exact->inexact` —
-propagated forward within the expression; where flonum-ness cannot be proven, the emitter SHALL
-fall back to the boxed `rt_*` path. This change does NOT alter the calling convention: flonum
-parameters continue to be passed as boxed `val`s across the `tailcc` back-edge (loop-carried
-unboxing is out of scope), and no unboxed flonum-array representation is introduced.
-
-The division and flooring-remainder primitives `/` and `modulo` have NO inline path (like
-`quotient`/`remainder`); they lower to out-of-line calls to `rt_div` and `rt_modulo`, which the
-emitter SHALL declare as externs and map in the prim→runtime table.
-
-The observable behavior of every numeric primitive SHALL be unchanged relative to the previous
-lowering for every input whose result is representable — identical results for all in-range
-fixnum inputs, and results matching the runtime's tower behavior for flonum and mixed operands.
-Because the unboxing decisions are made in the shared emitter, the JIT and AOT backends SHALL
-emit byte-identical code, and the `byte-identical-backends` demo check MUST continue to pass.
+The emitter SHALL inline guarded fixnum and flonum arithmetic and comparisons with identical runtime semantics. It SHALL delegate unsupported operand types and exact arithmetic overflow to the runtime primitives. Proven flonum intermediates SHALL remain unboxed until an escape, including across eligible local self-tail iterations.
 
 #### Scenario: Inline fast path emitted for fixnum arithmetic
 
@@ -350,6 +288,9 @@ emit byte-identical code, and the `byte-identical-backends` demo check MUST cont
   branches to the same `rt_*` call the fixnum-tag test branches to — so an overflowing
   both-fixnum operation reaches the runtime primitive rather than producing a wrapped value
   inline
+- **AND** the overflow test identifies every overflow and no in-range result, adding no arithmetic beyond
+  the test, and the existing runtime primitive alone decides the overflow behavior
+- **AND** fixnum comparisons keep their guard without an overflow test
 
 #### Scenario: Results are identical to the runtime primitive
 
@@ -363,13 +304,15 @@ emit byte-identical code, and the `byte-identical-backends` demo check MUST cont
 - **WHEN** a program uses n-ary arithmetic `(+ a b c)` or a chained comparison `(< a b c)`
 - **THEN** each reduced binary operation is lowered through the same inline fast path (the
   reduction to binary forms happens before emission), producing the correct result
+- **AND** `>`, `>=`, and `<=` reduce to binary `<` and `=` using the same fast paths
 
 #### Scenario: Runtime remains the single definition of semantics
 
 - **WHEN** an operand is not a fixnum or flonum at run time, or a both-fixnum operation
-  overflows
-- **THEN** the emitted code calls the runtime primitive, so the runtime alone determines the
-  outcome in both cases
+  overflows, or a mixed fixnum/flonum case has no specialized fast path
+- **THEN** the emitted code calls the corresponding runtime primitive, so the runtime alone determines
+  tower arithmetic, comparison, or errors in those cases
+- **AND** a change to exact-integer overflow semantics can be made entirely in the runtime primitives
 
 #### Scenario: Flonum fast path emitted for flonum arithmetic
 
@@ -377,6 +320,9 @@ emit byte-identical code, and the `byte-identical-backends` demo check MUST cont
   proven or guarded flonums
 - **THEN** the emitted IR contains a native floating-point instruction (`fadd`/`fmul`/`fcmp`) on
   unboxed `f64` values, producing the same result the corresponding `rt_*` primitive would
+- **AND** floating-point overflow follows IEEE 754 without a separate overflow test
+- **AND** type evidence comes from literals, `exact->inexact`, prior flonum operations, or a checked
+  loop entry and every recursive update. Flonum arrays keep their existing representation
 
 #### Scenario: Intra-expression flonum intermediates stay unboxed
 
@@ -387,17 +333,32 @@ emit byte-identical code, and the `byte-identical-backends` demo check MUST cont
 
 #### Scenario: Flonum boxed at escape points
 
-- **WHEN** a flonum result is stored into a pair/vector/record, returned into a `val` slot,
-  passed to a `val`-typed call, or consumed by a `val`-only operation such as `display`
+- **WHEN** a flonum result is stored into a pair, vector, record, or box, returned into a `val` slot,
+  passed to a `val`-typed call, consumed by a `val`-only operation such as `display`, or assigned to a
+  type-unstable variable
 - **THEN** the emitter constructs a boxed flonum (`rt_make_flonum`) at that point, so the value
   crosses the boundary as a canonical `val`
 
 #### Scenario: Loop back-edge still boxes the loop-carried flonum
 
-- **WHEN** a self-recursive (named-let) loop passes a flonum-valued loop variable across the
-  `tailcc` back-edge
-- **THEN** the value is boxed before the recursive call, because loop-carried unboxing across the
-  calling convention is out of scope for this change
+- **WHEN** a self-recursive loop passes a computed flonum through an ordinary boxed recursive call because another edge can change the parameter's type
+- **THEN** the value is boxed before the call and the parameter retains its Scheme representation
+
+#### Scenario: Stable accumulator crosses iterations without a box
+
+- **WHEN** a fixed-arity named let increments an uncaptured accumulator from `0.0` by `0.5` for one million iterations and returns it
+- **THEN** the loop returns `500000.0` without allocating an accumulator box per iteration
+
+#### Scenario: A callback supplies an operand
+
+- **WHEN** a self-tail loop adds the result of a callback to a flonum accumulator as in `flo.scm`
+- **THEN** the path with flonum results carries the accumulator unboxed and invokes the callback exactly once per iteration
+- **AND** fixnum results preserve mixed arithmetic and a nonnumeric result raises the ordinary error without repeating the callback
+
+#### Scenario: Unstable accumulator retains its Scheme value
+
+- **WHEN** a recursive branch can replace the accumulator with an exact integer that is returned on the next iteration
+- **THEN** the result remains exact and no unguarded double operation consumes the integer
 
 #### Scenario: Dev→ship byte-identity is preserved
 
@@ -410,20 +371,11 @@ emit byte-identical code, and the `byte-identical-backends` demo check MUST cont
 
 - **WHEN** a program compiles `(/ a b)` or `(modulo a b)`
 - **THEN** the emitted IR contains an out-of-line call to `rt_div` / `rt_modulo` (no inline
-  fast path), with the corresponding extern declared
+  fast path), with the corresponding extern declared and the primitive mapped to it
 
 ### Requirement: A function's self-call lowers to a direct call
 
-When a call's operator is the enclosing function's own self-binding (its self-reference,
-captured at closure creation), the emitter SHALL lower it to a direct call to that function's
-code (`call fastcc @code_N`) rather than loading the code pointer from the closure and calling
-indirectly, and SHALL elide the redundant argument-count (`argc`) arity check for that call
-since the arity is statically known. This lowering SHALL be observably identical to the indirect
-call: the self-reference is fixed for the lifetime of the activation, so a direct call resolves
-to the same code the indirect call would have.
-
-The function's entry SHALL continue to check `argc` for calls that arrive through the closure
-(external callers); only the direct self-call path elides the check.
+Calls to a function's own fixed self-binding SHALL lower directly with identical behavior. Only a statically arity-correct self-call may elide the arity check. Eligible self-tail recursion may use a bounded local loop with simultaneous updates. The ordinary entry SHALL check arity, and all remaining tail calls SHALL use `musttail`.
 
 #### Scenario: Self-recursive call is emitted as a direct call
 
@@ -447,8 +399,13 @@ The function's entry SHALL continue to check `argc` for calls that arrive throug
 
 #### Scenario: Tail self-calls remain guaranteed tail calls
 
-- **WHEN** a self-recursive tail call (e.g. `(ack (- m 1) 1)` in tail position) is compiled
+- **WHEN** a self-recursive tail call outside a specialized local loop (e.g. `(ack (- m 1) 1)` in tail position) is compiled
 - **THEN** the direct self-call is still emitted as a `musttail` call and runs in bounded stack
+
+#### Scenario: Specialized loop keeps a checked external entry
+
+- **WHEN** a specialized function is called through a closure with a wrong argument count
+- **THEN** it reports the ordinary arity error before entering the loop
 
 ### Requirement: A call into a library lowers to a direct call
 
@@ -685,6 +642,25 @@ from the `overflow` vector, in order. Its entry arity check SHALL be unchanged. 
 
 - **WHEN** the IR for a library call passing eight or fewer arguments is inspected
 - **THEN** it passes `ptr null` as `overflow` and contains no overflow allocation
+
+### Requirement: Bounded caller storage for fixed library arguments
+
+A direct non-tail call to a known fixed-arity library procedure with one excess argument and a proven nonescaping overflow pointer SHALL pass that argument without heap allocation. Caller storage SHALL remain bounded across iterations and valid through consumption. Emitted tail calls and uncertain lifetimes SHALL retain heap overflow storage for excess arguments.
+
+#### Scenario: Ninth argument survives nested calls
+
+- **WHEN** a loop repeatedly calls a separately compiled nine-parameter procedure at K = 8 in non-tail position with an argument computed by another such call
+- **THEN** both calls receive all arguments in order, neither allocates a heap overflow vector and stack use stays bounded
+
+#### Scenario: Tail forwarding outlives the caller
+
+- **WHEN** a nine-parameter library procedure tail-calls another with a fresh ninth argument at K = 8
+- **THEN** the `musttail` call passes heap overflow storage and the callee receives the ninth value intact
+
+#### Scenario: Execution paths agree
+
+- **WHEN** a program combines a stable flonum loop with a non-tail nine-argument library call under `emit run`, `emit repl` and `emit build`
+- **THEN** results and observable side effects agree across all three paths
 
 ### Requirement: Scheme units are linked for the runtime's target
 

@@ -107,10 +107,10 @@ else names=(); for f in "$DIR"/*.scm; do names+=("$(basename "$f" .scm)"); done;
 say "hot-path fixtures: ${#names[@]} programs on emit run and emit build"
 for name in "${names[@]}"; do
   src="$DIR/$name.scm"
-  if EMIT_VERBOSITY=quiet "$EMIT" run "$src" > "$TMP/$name.run.out" 2> "$TMP/$name.run.err" \
+  if EMIT_VERBOSITY=quiet "$EMIT" run -L "$DIR/lib" "$src" > "$TMP/$name.run.out" 2> "$TMP/$name.run.err" \
       && cmp -s "$TMP/$name.run.out" "$DIR/$name.expected"; then ok "$name (run)"
   else fail "$name (run)"; tail -5 "$TMP/$name.run.err" >&2 || true; fi
-  if build_exe "$name" "$src" && "$TMP/$name.exe" > "$TMP/$name.build.out" 2>> "$TMP/$name.build.err" \
+  if build_exe "$name" "$src" -L "$DIR/lib" && "$TMP/$name.exe" > "$TMP/$name.build.out" 2>> "$TMP/$name.build.err" \
       && cmp -s "$TMP/$name.build.out" "$DIR/$name.expected"; then ok "$name (build)"
   else fail "$name (build)"; tail -5 "$TMP/$name.build.err" >&2 || true; fi
 done
@@ -314,6 +314,17 @@ elif grep -q 'call ptr @rt_alloc_words(' "$TMP/variadic-entries.ll"; then
   fail "a variadic entry heap-allocates its argument spill"
 else ok "a variadic entry allocates only its rest list"; fi
 check_has "a variadic self tail call is musttail" "$TMP/variadic.ll" "musttail call fastcc"
+
+# P37: the checked path carries a double through an allocation-free back edge.
+"$EMIT" run --emit "$DIR/flo-literal.scm" > "$TMP/flo-literal.ll"
+if awk '/ = fadd double / {add=1; next}
+        add && /br label %floloop[0-9]+$/ {found=1}
+        {add=0}
+        END {exit !found}' "$TMP/flo-literal.ll"; then
+  ok "the literal recurrence branches directly with its native double"
+else fail "the literal recurrence boxes at the back edge"; fi
+check_has "the loop keeps a checked generic entry" "$TMP/flo-literal.ll" "label %loopgeneric"
+check_has "the generic self call is musttail" "$TMP/flo-literal.ll" "musttail call fastcc"
 
 say "hot-path: $pass passed, $failn failed  [${#names[@]} fixtures]"
 [ "$failn" -eq 0 ]

@@ -20,12 +20,22 @@ COMMON=(--manifest "$ROOT/emit-libs.scm" --no-manifest-chain -L "$ROOT/lib" -L "
 
 cat > "$TMP/lib/t/arity.sld" <<'EOF'
 (define-library (t arity)
-  (export f9 f10 f12 tail10 short9)
+  (export f8 f9 f10 f12 f17 tail10 short9 pressure9 deep9)
   (import (scheme base))
   (begin
+    (define (f8 a b c d e g h i) i)
+    (define (f17 a b c d e g h i j k l m n o p q r) r)
     (define (f9 a b c d e g h i j) (list a h i j))
     (define (f10 a b c d e g h i j k) (+ a b c d e g h i j k))
     (define (f12 a b c d e g h i j k l m) (list a i j k l m))
+    (define (pressure9 a b c d e g h i j)
+      (let loop ((n 4) (blocks '()))
+        (if (= n 0)
+            (list a h i (car (vector-ref (car blocks) 0)))
+            (loop (- n 1) (cons (make-vector 256 j) blocks)))))
+    (define (deep9 n b c d e g h i j)
+      (if (= n 0) (list b i j)
+          (deep9 (- n 1) b c d e g h i (+ j 1))))
     ;; Ten fixed parameters and a rest list; the tail call passes its own ninth and
     ;; tenth parameters back and stops on the second iteration (no rest arguments).
     (define (tail10 a b c d e g h i j k . r)
@@ -36,8 +46,17 @@ cat > "$TMP/lib/t/arity.sld" <<'EOF'
     (define (short9) (list (f9 1 2 3 4 5 6 7 8 9) (list 1 2 3)))))
 EOF
 
+cat > "$TMP/lib/t/forward.sld" <<'EOF'
+(define-library (t forward)
+  (export forward9)
+  (import (scheme base) (t arity))
+  (begin
+    (define (forward9 a b c d e g h i j)
+      (f9 a b c d e g h i (+ j 1)))))
+EOF
+
 cat > "$TMP/prog.scm" <<'EOF'
-(import (scheme base) (scheme write) (t arity))
+(import (scheme base) (scheme write) (t arity) (t forward))
 (define held f12)
 (write (list (f9 1 2 3 4 5 6 7 8 9)
              (f10 1 2 3 4 5 6 7 8 9 10)
@@ -45,11 +64,15 @@ cat > "$TMP/prog.scm" <<'EOF'
              (apply f12 1 2 3 (list 4 5 6 7 8 9 10 11 12))
              (held 1 2 3 4 5 6 7 8 9 10 11 12)
              (tail10 1 2 3 4 5 6 7 8 9 10 11 12)
-             (short9)))
+             (short9)
+             (f8 1 2 3 4 5 6 7 8)
+             (f9 10 2 3 4 5 6 7 8 (car (f9 11 2 3 4 5 6 7 8 9)))
+             (forward9 1 2 3 4 5 6 7 8 9)
+             (f17 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17)))
 (newline)
 EOF
 # f9 lists parameters 1, 7, 8, 9; f12 lists 1 and 8-12; tail10 sees 8, 9, 10 twice.
-EXPECTED='((1 7 8 9) 55 (1 8 9 10 11 12) (1 8 9 10 11 12) (1 8 9 10 11 12) ((first 8 9 10 (11 12)) second 8 9 10) ((1 7 8 9) (1 2 3)))'
+EXPECTED='((1 7 8 9) 55 (1 8 9 10 11 12) (1 8 9 10 11 12) (1 8 9 10 11 12) ((first 8 9 10 (11 12)) second 8 9 10) ((1 7 8 9) (1 2 3)) 8 (10 7 8 11) (1 7 8 10) 17)'
 
 check() { # path file
   local last
@@ -119,3 +142,60 @@ if check_ir "$TMP/short9-bad.ll"; then
   exit 1
 fi
 say "verified library arity [run, repl, standalone, arity errors 8 and 10, IR with negative control]"
+
+say "emit imported call sites -> $TMP/prog.ll [fixed, nested, indirect, tail, above cap]"
+"$EMIT" run --emit "${COMMON[@]}" "$TMP/prog.scm" > "$TMP/prog.ll"
+awk '/^define i64 @scheme_entry/ {p=1} p {print} p && /^}/ {exit}' \
+  "$TMP/prog.ll" > "$TMP/entry.ll"
+awk '/^define fastcc i64 @"t\.forward:code:forward9"/ {p=1} p {print} p && /^}/ {exit}' \
+  "$TMP/prog.ll" > "$TMP/forward9.ll"
+
+# These single-call cases exercise all paths that must keep the existing ABI.
+grep -Eq 'call fastcc i64 @"t\.arity:code:f8".*ptr null\)' "$TMP/entry.ll"
+grep -Eq 'call fastcc i64 *%t[0-9]+\(i64 [^,]+, i64 12, .*ptr %t[0-9]+\)' "$TMP/entry.ll"
+grep -Eq 'call ptr @rt_alloc_words\(i64 9\)' "$TMP/entry.ll"
+grep -Eq 'call fastcc i64 @"t\.arity:code:f17".*ptr %t[0-9]+\)' "$TMP/entry.ll"
+grep -Eq 'call ptr @rt_alloc_words\(i64 1\)' "$TMP/forward9.ll"
+grep -Eq 'musttail call fastcc i64 @"t\.arity:code:f9".*ptr %t[0-9]+\)' "$TMP/forward9.ll"
+
+# The three direct non-tail f9 calls share an entry slot with f10 and f12.
+# The largest eligible call, f12, needs four overflow words.
+scratch_calls="$(grep -Ec 'call fastcc i64 @"t\.arity:code:f9".*ptr %callspill\)' "$TMP/entry.ll" || true)"
+if [ "$scratch_calls" != 3 ] \
+    || [ "$(grep -Ec '%callspill = alloca i64, i64 4' "$TMP/entry.ll" || true)" != 1 ] \
+    || ! grep -Eq 'call fastcc i64 @"t\.arity:code:f12".*ptr %callspill\)' "$TMP/entry.ll"; then
+  echo "library arity IR: expected three non-tail f9 calls to share one caller stack slot" >&2
+  cat "$TMP/entry.ll" >&2
+  exit 1
+fi
+say "verified library overflow storage [null, shared stack, indirect, tail, above cap]"
+
+cat > "$TMP/pressure.scm" <<'EOF'
+(import (scheme base) (scheme write) (t arity) (t forward))
+(write
+  (let loop ((i 0) (checksum 0))
+    (if (= i 30000)
+        checksum
+        (let* ((live (cons i (+ i 1)))
+               (inner (pressure9 1 2 3 4 5 6 7 8 (cons i #f)))
+               (outer (pressure9 10 2 3 4 5 6 17 18 (cons (car inner) #f)))
+               (forward (forward9 1 2 3 4 5 6 7 8 i)))
+          (if (and (equal? inner (list 1 7 8 i))
+                   (equal? outer '(10 17 18 1))
+                   (equal? forward (list 1 7 8 (+ i 1)))
+                   (= (cdr live) (+ i 1)))
+              (loop (+ i 1) (+ checksum (car live)))
+              (error "bad overflow arguments" i inner outer forward live))))))
+(newline)
+(write (deep9 100000 2 3 4 5 6 7 8 9))
+(newline)
+EOF
+printf '449985000\n(2 8 100009)\n' > "$TMP/pressure.expected"
+say "run overflow pressure and forwarding -> $TMP/pressure.out [512 KiB stack]"
+"$EMIT" build "${COMMON[@]}" "$TMP/pressure.scm" -o "$TMP/pressure" > "$TMP/pressure.build.out"
+(ulimit -s 512; "$TMP/pressure") > "$TMP/pressure.out"
+diff -u "$TMP/pressure.expected" "$TMP/pressure.out"
+
+# Clear stack roots even when LLVM can prove the caller no longer reads them.
+[ "$(grep -c 'store volatile i64 0' "$TMP/entry.ll")" -ge 4 ]
+say "verified library overflow roots and tail forwarding [30,000 iterations, 100,000 tail calls]"
