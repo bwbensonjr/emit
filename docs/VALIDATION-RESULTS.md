@@ -6,6 +6,227 @@ offline archives pass. Earlier failed checkpoints below are retained as historic
 evidence; the approved canonicalization/prerequisite fixes and explicit
 regeneration are validated in the final section.
 
+## Cold CI toolchain preparation (#266)
+
+On 2026-11-02, both workflows started on the `main` push of
+`e879d43e7b734318c5cad7589cbabe0e56125390`. All four jobs in each matrix
+missed the cache and compiled LLVM from source. The full cache keys matched
+between workflows for each tuple. The keys included the platform and architecture,
+LLVM and libgc revisions, recipe 7, and a runner-specific identity digest. The
+table gives the first eight characters of that digest. [Source Compatibility
+run](https://github.com/bwbensonjr/emit/actions/runs/41378616136) and [Trusted
+Dependency Preparation run](https://github.com/bwbensonjr/emit/actions/runs/41378616196).
+
+| November 2 tuple | Identity digest | Compatibility queue / prepare / build (s) | Trusted preparation queue / prepare / build (s) |
+| --- | --- | ---: | ---: |
+| Linux X64, LLVM 22.1.0 | `554e75ba` | 2 / 5,622 / 5,497 | 2 / 5,584 / 5,459 |
+| Linux X64, LLVM 23.1.0 | `ea75d495` | 2 / 7,131 / 7,021 | 1 / 7,177 / 7,069 |
+| macOS ARM64, LLVM 22.1.0 | `cf44b013` | 2 / 3,712 / 3,572 | 2 / 3,428 / 3,300 |
+| macOS ARM64, LLVM 23.1.0 | `60280308` | 3 / 3,996 / 3,866 | 2 / 3,382 / 3,249 |
+
+The eight source builds covered four distinct identities. Preparation step
+times totaled 20,461 s in Compatibility and 19,571 s in Trusted Dependency
+Preparation, including 19,956 s and 19,077 s respectively in LLVM builds.
+These are sums across overlapping jobs. Queue is job creation to job start
+from the Actions API. The Compatibility prepare jobs were created after the
+policy job. Preparation is the elapsed resolver/provision/bundle step, and
+the build duration comes from the `build LLVM` log. Each workflow's creation
+and start timestamps were equal at the API's one-second resolution.
+
+On 2026-12-11, both workflows started on the `main` push of
+`623db198abe8fa75377f6c05cd7e805d6e0a60af`. Compatibility compiled the
+macOS LLVM 23 identity, and Trusted Dependency Preparation compiled the
+macOS LLVM 22 identity. Each workflow restored its other three tuples from
+cache. The different majors and macOS runner identity digests distinguish
+these two source builds from the four matching pairs in November. Both
+workflow creation and start timestamps again matched. [Source Compatibility
+run](https://github.com/bwbensonjr/emit/actions/runs/48697022278) and [Trusted
+Dependency Preparation run](https://github.com/bwbensonjr/emit/actions/runs/48697022269).
+
+| December 11 tuple | Compatibility disposition, digest, queue / prepare / build (s) | Trusted preparation disposition, digest, queue / prepare / build (s) |
+| --- | --- | --- |
+| Linux X64, LLVM 22.1.0 | Cache `554e75ba`, 2 / 21 / 0 | Cache `554e75ba`, 2 / 29 / 0 |
+| Linux X64, LLVM 23.1.0 | Cache `ea75d495`, 2 / 20 / 0 | Cache `ea75d495`, 2 / 27 / 0 |
+| macOS ARM64, LLVM 22.1.0 | Cache `cf44b013`, 2 / 13 / 0 | Source `19dc7a73`, 3 / 4,529 / 4,369 |
+| macOS ARM64, LLVM 23.1.0 | Source `3e1c1155`, 2 / 3,739 / 3,586 | Cache `60280308`, 3 / 12 / 0 |
+
+### Compatibility ownership regression
+
+For a recipe or transport change, the policy fixtures selected policy, one
+preparation matrix, native tests, verification, packaging, and both offline
+archives. The normal matrix selects full native on LLVM 23 and compatibility
+native on LLVM 22 for both operating systems. Verification selects source
+consistency, units, and four targeted reference groups (`self-emission`,
+`dump-parity`, `render-datum`, and `custom-writers-source`). A PR proof of a
+recipe change cannot satisfy the push. Tag and rehearsal fixtures retained
+full validation and archive coverage, including archive preparation when a
+tag can reuse a qualifying PR proof.
+
+For each LLVM major, a fixture started with an absent installation and no
+discoverable bundle. The preparation script reported the pinned source recipe,
+and the simulated provisioner recorded one build and one probe. Three empty
+same-run consumers (native, verification, and archive) each restored the packed
+bundle and recorded a probe. A later run with an empty prefix resolved the
+matching bundle from the simulated successful Compatibility run 42, restored
+it, and recorded one probe. The final inventory per major was one build and
+five probes. The fixture uses the real resolver, manifest, archive, and
+preparation paths with simulated Actions responses and a stub provisioner.
+The SDK-mismatch fixture prepared the consumer's own identity after rejection.
+
+Local checks with Python 3.13 passed 19 classifier, 20 transport/resolver,
+25 policy/required-validation, 13 proof-reuse, and one provisioning-version
+regression. Provisioning/logging and archive-isolation fixtures passed 34 and
+5 checks respectively. Actionlint passed for Compatibility, the reusable
+preparation workflow, the standalone refresh, and Source Release.
+
+## Current full-native setup baseline (#267)
+
+The December 25 macOS samples used a disposable checkout of
+`6e8088486cff24c305bedbab9b3952385f21cd74` with only the runner timing instrumentation
+applied. Both used Mac15,3 (ARM64, eight cores, 16 GiB), macOS 26.6.2 (25G83),
+Python 3.13.18, LLVM/clang 23.1.4, libgc 8.2.12, GNU Make 3.81, and no Chez
+on PATH. Both ran `bash tools/test.sh full --jobs 3 --report REPORT` with
+`EMIT_JOBS=1`, the same registry and duration hints, and fresh per-suite homes
+and caches. Neither run used compiler tracing. The two runs used the same
+input digest `9937db5cdd54333a35ee4c40ff3c090466de28bcb1cf1217b7e84e881b07cd36`.
+OS filesystem caches were left under normal OS management. A sandboxed attempt
+was excluded because the macOS `time -l` clock query needed by a memory
+assertion was denied.
+
+| Phase or clock (seconds) | Copy sample 1 | Copy sample 2 |
+| --- | ---: | ---: |
+| Invocation wall | 552.580 | 569.277 |
+| Invocation user CPU | 1,503.093 | 1,539.681 |
+| Invocation system CPU | 341.839 | 330.046 |
+| Seed setup wall | 2.568 | 2.523 |
+| Seed snapshot wall | 0.661 | 0.592 |
+| Seed Git initialization wall | 1.719 | 1.762 |
+| Seed build wall | 4.485 | 4.323 |
+| Worker phase wall | 543.745 | 560.979 |
+| Suite workspace setup sum | 103.848 | 100.223 |
+| Suite command sum | 1,498.918 | 1,554.425 |
+| Suite workspace cleanup sum | 28.158 | 28.239 |
+
+The worker phase is invocation elapsed time with overlapping jobs. The suite
+phase columns sum elapsed times across suites. Aggregate user plus system CPU
+was 1,844.932 to 1,869.727 s (median 1,857.330 s). Local queue and provisioning
+were unavailable. Both runs passed all 89 suites, with 90 distinct coverage
+labels and 1,749 explicit `[OK]` markers among suites that print them. The
+registry and per-suite outcomes are the assertion inventory across all suites.
+Both seed and checkout proof inputs passed the runner's integrity checks.
+
+In six serial pairs against a built seed of 5,282 regular files and 59,039,047
+bytes, a `/usr/bin/true` suite using shared read-only inputs took a median
+0.004 s end to end (0.004 to 0.005 s), including 0.003 s in command launch,
+wait, and process cleanup. The same command in private full copies took a
+median 1.101 s (1.058 to 1.214 s), of which 0.858 s was workspace setup and
+0.238 s was removal. Median user and system CPU were 0.086 s and 0.990 s for
+the private case, versus 0.001 s and 0.002 s for the shared case. This isolates
+the copy and cleanup cost without compiler or test work.
+
+Six separate cold/warm pairs used `EMIT_VERBOSITY=verbose build/emit run -O1
+--manifest test/modules/emit-libs.scm test/modules/prog-mylib.scm` with a fresh
+cache for each cold trial and the same cache for its warm trial. All printed
+`142`. Cold elapsed times were 0.777 to 1.005 s (median 0.784 s), with median user
+and system CPU of 0.917 and 0.085 s. Warm elapsed times were 0.085 to 0.087 s
+(median 0.086 s), with median user and system CPU of 0.080 and 0.013 s. In the
+first pair, Emit reported five transformed modules and two native objects
+generated on the cold run, then one transformed module and two reused objects
+on the warm run. This identifies an in-process cache cost for that fixture.
+The full-profile reports cannot apportion every suite's cache recompilation
+inside its command time.
+
+A separate serial `--trace-compilers` run passed `artifact-cache-baked-set`,
+`native-object-cache`, and `native-build-configuration`. The seed called
+external compiler work four times with one make call. The three suites
+respectively recorded 0, 2, and 9 external compiler-work calls, 0, 5, and 0
+compiler queries, and 1, 1, and 7 make calls. External work counts include
+linking and preprocessing. The baked-set suite's in-process work produced no
+external compiler invocations for the trace to count.
+
+The full-copy setup cost recurred in all 89 native suites. The candidate is
+copy-on-write seed cloning on macOS, with the existing private copy as the
+fallback. The expected saving is less system CPU and elapsed time spent
+materializing each workspace. Commands, initial cache state, assertion
+inventory, and mutable per-suite paths should agree between modes. The
+acceptance comparison requires lower aggregate CPU in repeat runs, with no
+repeatable increase in invocation wall time.
+
+Raw reports, suite logs, and the two attribution controls are under
+`/private/tmp/emit-validation-267.vu9OIa` on the measurement host.
+
+### Representative workspace checks
+
+Both hosts ran `installed-layout-libraries-support-files`,
+`native-build-configuration`, `native-object-cache`, and `package-manager`
+with three workers in each mode. Both modes passed all four suites on both
+hosts with matching coverage and exit codes. Seed and proof-input checks passed
+and the checkout status and diff matched byte for byte before and after.
+
+| Platform | Forced full-copy setup | Automatic setup | Runner regressions |
+| --- | --- | --- | --- |
+| macOS 26.6.2 ARM64, LLVM 23.1.4 | 4 full copies | 4 directory clones | 24 passed |
+| Ubuntu 26.04.1 ARM64 on Docker Desktop `overlayfs`, LLVM 22.1.2 | 4 full copies | 4 full copies | 23 passed, 1 macOS-only check skipped |
+
+The runner fixtures checked regular files, executable modes, directory and
+symlink timestamps, relative symlink targets, independent writes, and seed
+bytes. They also checked fallback from a partial clone and log retention and
+workspace removal after a failed or cancelled suite. The Linux proof uses a
+non-root container with libgc 8.2.12 and Python 3.14.4. These representative
+runs are correctness checks. The measured full-profile comparison uses macOS.
+
+### Full-profile copy-on-write comparison
+
+The two clone samples used the same checkout revision, toolchain, worker
+counts, cache conditions, registry, and duration hints as the copy samples.
+Only `tools/test-runner.py` differed. The instrumented copy runner had SHA-256
+`dac61b617f933eea4f3a0601f4f0a8f31101c7e91791904b336eae0ddab8f767`. The
+candidate runner had SHA-256
+`0a495a58b6e11436b1d3dc8ac799d58697514a73fd6a82cdb565246435b9d6cb`, and both
+clone reports recorded input digest
+`57fe699c8945ae33fb8c04e1cd17a2a968434d2ae4dc90f7787fe73b3eb91335`.
+
+| Phase or clock (seconds) | Copy 1 | Copy 2 | Clone 1 | Clone 2 |
+| --- | ---: | ---: | ---: | ---: |
+| Invocation wall | 552.580 | 569.277 | 524.103 | 523.677 |
+| Invocation user CPU | 1,503.093 | 1,539.681 | 1,509.557 | 1,522.851 |
+| Invocation system CPU | 341.839 | 330.046 | 254.500 | 259.668 |
+| Invocation aggregate CPU | 1,844.932 | 1,869.727 | 1,764.057 | 1,782.519 |
+| Seed setup wall | 2.568 | 2.523 | 2.418 | 2.506 |
+| Seed snapshot wall | 0.661 | 0.592 | 0.550 | 0.610 |
+| Seed Git initialization wall | 1.719 | 1.762 | 1.703 | 1.727 |
+| Seed build wall | 4.485 | 4.323 | 4.489 | 4.348 |
+| Worker phase wall | 543.745 | 560.979 | 515.367 | 515.029 |
+| Suite workspace setup sum | 103.848 | 100.223 | 12.606 | 12.843 |
+| Suite command sum | 1,498.918 | 1,554.425 | 1,509.310 | 1,507.939 |
+| Suite workspace cleanup sum | 28.158 | 28.239 | 23.239 | 23.825 |
+
+Median aggregate CPU fell from 1,857.330 to 1,773.288 s (4.5%). System CPU
+fell from 335.942 to 257.084 s (23.5%). User CPU remained within the original
+sample range. The aggregate CPU ranges are disjoint, and both clone wall
+times were below both copy samples. Median wall time fell from 560.929 to
+523.890 s (6.6%). Summed workspace setup elapsed time fell from a median
+102.036 to 12.725 s (87.5%). Seed build and summed command time remained
+within the copy sample ranges or within 0.004 s of them. The system CPU and
+workspace setup changes match the predicted savings from directory cloning.
+
+Repeating the serial no-op control with clones reduced median workspace setup
+from 0.858 to 0.125 s and median system CPU from 0.990 to 0.307 s. Median command
+elapsed time stayed at 0.003 s. In the separate native-cache fixture, median
+cold and warm times were 0.782 and 0.087 s with the candidate, compared with
+0.784 and 0.086 s with the copy runner. This isolates the setup savings from
+the command startup and cache differences. Repeating the three-suite external
+compiler trace with clones preserved the seed and suite compiler-work, query,
+and make counts exactly.
+
+Both candidate runs recorded 89 clones. All four runs passed the same 89 suite
+IDs with the same exit codes, 90 coverage labels, and 1,749 explicit success
+markers. The ordered inventory of `(suite ID, status, exit code, coverage)`
+has SHA-256 `0b561c5d497b28019b322ef3ffe7e5fe939b38be02847cfe4a3a82d4624a6f56`
+in all four reports. Seed and checkout proof inputs passed their integrity
+checks. The full-profile timing claim covers the tested macOS filesystem and
+toolchain. Linux exercised the private-copy fallback in the representative suites.
+
 ## Local environment
 
 Measurements on 2026-10-18 use Mac15,3, ARM64, eight physical/logical CPUs,

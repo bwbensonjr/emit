@@ -3,6 +3,7 @@
 
 import argparse
 import concurrent.futures
+from contextlib import contextmanager
 import ctypes
 import hashlib
 import importlib.util
@@ -11,6 +12,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import resource
 import shutil
 import signal
 import subprocess
@@ -25,6 +27,9 @@ ROOT = Path(__file__).resolve().parent.parent
 PROFILES = ("dev", "full", "compat", "source", "units", "reference", "conformance")
 QUIET = {"quiet", "q", "0"}
 VERBOSE = {"verbose", "v", "2"}
+SEED_TIMINGS = {"seed_setup_seconds": None, "seed_snapshot_seconds": None,
+                "seed_git_seconds": None, "seed_build_seconds": None,
+                "seed_setup_cpu": None, "seed_build_cpu": None}
 
 
 def load_module(name, path):
@@ -37,6 +42,31 @@ def load_module(name, path):
 def narrate(message, error=False):
     if error or os.environ.get("EMIT_VERBOSITY", "default") not in QUIET:
         print("test: " + message, file=sys.stderr, flush=True)
+
+
+def cpu_times():
+    own = resource.getrusage(resource.RUSAGE_SELF)
+    children = resource.getrusage(resource.RUSAGE_CHILDREN)
+    return own.ru_utime + children.ru_utime, own.ru_stime + children.ru_stime
+
+
+def cpu_elapsed(start):
+    user, system = cpu_times()
+    return {"user_seconds": round(user - start[0], 3),
+            "system_seconds": round(system - start[1], 3)}
+
+
+@contextmanager
+def measure_seconds(report, name, cpu=None):
+    start = time.monotonic()
+    if cpu is not None:
+        cpu_start = cpu_times()
+    try:
+        yield
+    finally:
+        report[name] = round(time.monotonic() - start, 3)
+        if cpu is not None:
+            report[cpu] = cpu_elapsed(cpu_start)
 
 
 def validation_environment():
@@ -310,10 +340,51 @@ def tree_digest(root):
     return digest.hexdigest()
 
 
+def restore_directory_times(source, target):
+    with os.scandir(source) as entries:
+        for entry in entries:
+            if entry.is_dir(follow_symlinks=False):
+                restore_directory_times(entry.path, target / entry.name)
+    metadata = os.stat(source)
+    os.utime(target, ns=(metadata.st_atime_ns, metadata.st_mtime_ns))
+
+
+def clone_workspace(seed, target):
+    if sys.platform != "darwin":
+        return False
+    clonefile = getattr(ctypes.CDLL(None), "clonefile", None)
+    if clonefile is None:
+        return False
+    clonefile.argtypes = (ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint32)
+    clonefile.restype = ctypes.c_int
+    # CLONE_NOFOLLOW preserves the seed's relative symlinks. The resulting tree
+    # has private inodes and shared data blocks until a worker writes them.
+    if clonefile(os.fsencode(seed), os.fsencode(target), 1) != 0:
+        return False
+    # Directory mtime reflects the clone's entry creation. Match the full-copy
+    # path while leaving regular file and symlink metadata to clonefile.
+    try:
+        restore_directory_times(seed, target)
+    except OSError:
+        return False
+    return True
+
+
+def prepare_workspace(seed, target, copy_only):
+    if not copy_only and clone_workspace(seed, target):
+        return "clone"
+    # A failed clone can leave a partial tree. Start the full copy from scratch.
+    if target.exists():
+        shutil.rmtree(target)
+    shutil.copytree(seed, target, symlinks=True, copy_function=shutil.copy2)
+    return "copy"
+
+
 class Executor:
-    def __init__(self, work, jobs):
+    def __init__(self, work, jobs, copy_workspaces=False):
         self.work = work
         self.jobs = jobs
+        self.copy_workspaces = copy_workspaces
         self.cancelled = threading.Event()
         self.lock = threading.Lock()
         self.processes = set()
@@ -365,19 +436,22 @@ class Executor:
         log = self.work / (name + ".log")
         target = self.work / (name + ".workspace")
         result = {"id": name, "coverage": suite.get("coverage", []),
-                  "log": str(log), "isolation": "workspace"}
+                  "log": str(log), "isolation": "workspace", "workspace_method": None,
+                  "workspace_setup_seconds": None, "command_seconds": None, "cleanup_seconds": None}
         log.touch()
         if self.cancelled.is_set():
             return dict(result, status="cancelled", exit_code=130, seconds=0)
         narrate("run " + name + " -> " + str(log))
         try:
             readonly = suite.get("isolation") == "readonly"
-            if readonly:
-                target.mkdir()
-                result["isolation"] = "shared-readonly-source"
-            else:
-                shutil.copytree(seed, target, symlinks=True, copy_function=shutil.copy2)
-            env = workspace_environment(self.environment, target / "build" / "environment")
+            with measure_seconds(result, "workspace_setup_seconds"):
+                if readonly:
+                    target.mkdir()
+                    result["isolation"] = "shared-readonly-source"
+                    result["workspace_method"] = "shared-source"
+                else:
+                    result["workspace_method"] = prepare_workspace(seed, target, self.copy_workspaces)
+                env = workspace_environment(self.environment, target / "build" / "environment")
             trace_log = self.work / (name + ".invocations.jsonl")
             if self.telemetry:
                 env["EMIT_TEST_TRACE_LOG"] = str(trace_log)
@@ -385,7 +459,11 @@ class Executor:
             proof_report = self.work / (name + ".proof.json")
             if name == "source-consistency":
                 command.extend(["--report", str(proof_report)])
-            code = self.command(command, seed if readonly else target, log, env)
+            if self.cancelled.is_set():
+                code = 130
+            else:
+                with measure_seconds(result, "command_seconds"):
+                    code = self.command(command, seed if readonly else target, log, env)
             if self.telemetry:
                 result["external_tool_invocations"] = self.telemetry.summarize(trace_log)
                 result["invocation_log"] = str(trace_log)
@@ -404,7 +482,8 @@ class Executor:
             result.update(status="failed", exit_code=1)
         finally:
             # Keep diagnostic logs/reports, not multi-GB disposable workspaces.
-            shutil.rmtree(target, ignore_errors=True)
+            with measure_seconds(result, "cleanup_seconds"):
+                shutil.rmtree(target, ignore_errors=True)
         result["seconds"] = round(time.monotonic() - start, 3)
         narrate(result["status"] + " " + name + " -> " + str(log) +
                 " [" + str(result["seconds"]) + "s]", result["status"] == "failed")
@@ -423,6 +502,8 @@ def main():
     parser.add_argument("--report", type=Path)
     parser.add_argument("--trace-compilers", action="store_true",
                         help="count external CC/CXX/make calls; not in-process compiler work")
+    parser.add_argument("--copy-workspaces", action="store_true",
+                        help="use full private workspace copies for validation comparisons")
     parser.add_argument("--changed")
     parser.add_argument("--classify")
     parser.add_argument("--ci", action="store_true")
@@ -486,7 +567,8 @@ def main():
     if any(s.get("chez") for s in suites) and not shutil.which("chez"):
         message = "requested units/reference verification requires chez on PATH"
         failed = {"schema": 1, "profile": args.profile, "status": "failed",
-                  "error": message, "results": [], "selected": [s["id"] for s in suites]}
+                  "error": message, "results": [], "selected": [s["id"] for s in suites],
+                  "invocation_cpu": None, **SEED_TIMINGS}
         if args.report:
             args.report.parent.mkdir(parents=True, exist_ok=True)
             args.report.write_text(json.dumps(failed, indent=2) + "\n")
@@ -496,8 +578,9 @@ def main():
     if args.trace_compilers and any(s.get("chez") or s["id"] == "source-consistency" for s in suites):
         parser.error("--trace-compilers is for native-only profiling, not source/reference proofs")
     start = time.monotonic()
+    cpu_start = cpu_times()
     work = Path(tempfile.mkdtemp(prefix="emit-validation-"))
-    executor = Executor(work, args.jobs)
+    executor = Executor(work, args.jobs, copy_workspaces=args.copy_workspaces)
     for number in (signal.SIGINT, signal.SIGTERM):
         signal.signal(number, executor.stop)
     report = {"schema": 1, "profile": args.profile, "policy": policy,
@@ -507,7 +590,7 @@ def main():
               "jobs": args.jobs, "logs": str(work), "cache": "isolated invocation seed",
               "selected": [s["id"] for s in suites],
               "coverage": {s["id"]: s.get("coverage", []) for s in suites},
-              "provision_seconds": None, "queue_seconds": None, "results": []}
+              "provision_seconds": None, "queue_seconds": None, "results": [], **SEED_TIMINGS}
     hint = regeneration_hint(ROOT)
     report["regeneration"] = hint
     try:
@@ -516,13 +599,16 @@ def main():
             executor.environment = executor.telemetry.setup(work / "trace-tools", executor.environment)
         narrate("snapshot current Git inputs -> " + str(work) + " [" +
                 str(len(suites)) + " suites, " + str(args.jobs) + " workers]")
-        seed = snapshot(ROOT, work / "seed")
-        report["input_digest"] = tree_digest(seed)
-        report["working_tree_dirty"] = bool(subprocess.check_output(
-            ["git", "status", "--porcelain", "--untracked-files=normal"], cwd=ROOT,
-            env=validation_environment()))
-        initialize_git(seed)
-        executor.environment = workspace_environment(executor.environment, work / "seed-environment")
+        with measure_seconds(report, "seed_setup_seconds", cpu="seed_setup_cpu"):
+            with measure_seconds(report, "seed_snapshot_seconds"):
+                seed = snapshot(ROOT, work / "seed")
+            report["input_digest"] = tree_digest(seed)
+            report["working_tree_dirty"] = bool(subprocess.check_output(
+                ["git", "status", "--porcelain", "--untracked-files=normal"], cwd=ROOT,
+                env=validation_environment()))
+            with measure_seconds(report, "seed_git_seconds"):
+                initialize_git(seed)
+            executor.environment = workspace_environment(executor.environment, work / "seed-environment")
         build_start = time.monotonic()
         native = any(s.get("needs_build", s.get("isolation") != "readonly") and
                      s["id"] != "source-consistency" for s in suites)
@@ -531,8 +617,9 @@ def main():
                 " [regeneration " + hint["status"] + "]")
         if native:
             build_log = work / "build.log"
-            code = executor.command(["make", "-j2", "all", "schemec"], seed,
-                                    build_log, executor.environment)
+            with measure_seconds(report, "seed_build_seconds", cpu="seed_build_cpu"):
+                code = executor.command(["make", "-j2", "all", "schemec"], seed,
+                                        build_log, executor.environment)
             if code:
                 raise RuntimeError("seed build failed: " + str(build_log) + "\n" +
                                    build_log.read_text(errors="replace"))
@@ -542,8 +629,7 @@ def main():
                     executor.environment["EMIT_TEST_TRACE_LOG"])
         report["build_seconds"] = round(time.monotonic() - build_start, 3)
         immutable_seed = tree_digest(seed)
-        # Every suite gets a fresh copy, including Git and compiled seed files;
-        # no mutable library/object cache is shared between workers.
+        # Every workspace suite has a private tree, including Git and compiled seed files.
         # Longest first, so a long suite does not start last and set the finish time.
         # The pool starts suites in submission order; the report is sorted back below.
         ordered = schedule(suites, recorded)
@@ -579,6 +665,7 @@ def main():
         report["native_feedback"] = native_feedback({"status": "mismatch"}, native)
         report["native_feedback"]["reason"] = "inputs changed during invocation; no proof reuse"
     report["seconds"] = round(time.monotonic() - start, 3)
+    report["invocation_cpu"] = cpu_elapsed(cpu_start)
     report["status"] = "passed" if (not report.get("error") and not executor.cancelled.is_set() and
         len(report["results"]) == len(suites) and
         all(r["status"] == "passed" for r in report["results"])) else "failed"
@@ -587,7 +674,8 @@ def main():
     destination.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
     narrate("report " + args.profile + " -> " + str(destination) + " [" +
             str(len(report["results"])) + "/" + str(len(suites)) + " suites, " +
-            str(report["seconds"]) + "s, " + report["status"] + "]")
+            str(report["seconds"]) + "s elapsed, " + str(report["invocation_cpu"]["user_seconds"]) +
+            "s user, " + str(report["invocation_cpu"]["system_seconds"]) + "s system, " + report["status"] + "]")
     print(json.dumps(report, sort_keys=True))
     return 0 if report["status"] == "passed" else 130 if executor.interrupted else 1
 

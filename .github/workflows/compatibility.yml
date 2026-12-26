@@ -111,6 +111,7 @@ jobs:
 
   prepare:
     needs: policy
+    # Successful main pushes also supply the verified bundles for future runs.
     # A reused result still packages and offline-builds a tag's archive, which needs a toolchain (D5).
     if: (needs.policy.outputs.code == 'true' && needs.policy.outputs.execute == 'true') || needs.policy.outputs.archive == 'true'
     uses: ./.github/workflows/prepare-toolchains.yml

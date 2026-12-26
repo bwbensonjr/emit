@@ -1,8 +1,6 @@
 name: Trusted dependency preparation
 on:
-  push:
-    branches: [main]
-    paths: ['tools/ci-provision.sh', 'tools/ci-bundle.py', 'tools/ci-resolve.py', 'tools/ci-prepare.sh', '.github/workflows/prepare-toolchains.yml', '.github/workflows/dependency-preparation.yml']
+  # Source Compatibility prepares and publishes candidates on main pushes.
   schedule:
     - cron: '17 4 * * 1'
   workflow_dispatch:
@@ -14,5 +12,5 @@ concurrency:
   cancel-in-progress: false
 jobs:
   prepare:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     uses: ./.github/workflows/prepare-toolchains.yml
