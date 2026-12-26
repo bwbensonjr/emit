@@ -41,6 +41,33 @@ the measurement helper separately from the archived subject's `baseline_commit`.
 
 The harness reports the isolated snapshot build and test durations separately. Local queue and dependency provisioning are reported as unavailable (`null`): they do not occur inside this local invocation. Record CI queue and provisioning measurements from workflow timestamps and provisioning logs as separate fields. Without `--trace-compilers`, compiler process counts are unavailable; a make invocation is not a compiler invocation. Preserve the raw report and logs with each measurement set.
 
+For current-runner setup comparisons, time `tools/test.sh full --jobs N --report
+REPORT` directly in a disposable checkout. The runner creates a new seed and
+private home, cache, and temporary paths for each suite. Fix the registry,
+scheduling file, LLVM and libgc, worker count, and initial cache conditions
+across samples. Keep compiler tracing in a separate run.
+
+On macOS the runner attempts a copy-on-write directory clone for each private
+workspace, falling back to a full copy if the filesystem cannot clone the
+seed. Linux uses full copies. To select the full-copy method for an
+equal-coverage control, add `--copy-workspaces`. Each result's
+`workspace_method` records `clone`, `copy`, or `shared-source` for a suite that
+uses the read-only source tree.
+
+`invocation_cpu` contains user and system seconds for the runner and its
+reaped children. `seed_setup_seconds` covers snapshot, fingerprinting, Git
+initialization, and creation of the seed's private environment. The snapshot
+and Git portions also have separate elapsed fields. `seed_build_seconds`
+times the seed's native build command. The two seed phases have separate CPU
+figures measured before workers start. Per-suite `workspace_setup_seconds`,
+`command_seconds`, and `cleanup_seconds` record elapsed preparation, command
+execution with process cleanup, and workspace removal. `seconds` measures
+invocation wall time in the aggregate and end-to-end elapsed time in each
+suite row. Summed suite phases can exceed invocation wall time when workers
+overlap. A phase that did not start is `null`. The runner measures whole
+commands and requires separate tracing or a targeted fixture to attribute
+in-process compilation, cache work, or process startup.
+
 The harness can also run selected native registry suites serially against the
 same disposable snapshot, after one native `make all`. Repeat `--suite ID` to
 select multiple suites; Chez-dependent entries and unknown IDs are rejected,

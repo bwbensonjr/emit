@@ -18,12 +18,12 @@ DOC_NAMES = {"README.md", "LLVM.md", "LICENSE",
 # change to any of them rehearses the Homebrew, Nix, and OCI channels.
 CHANNEL_PREFIXES = ("packaging/", "test/channel-accept/", "tools/channel-")
 CHANNEL_NAMES = {"flake.nix", "flake.lock", "tools/offline-run.sh", ".github/workflows/channels.yml"}
-# Inputs of trusted dependency preparation: the paths list of
-# .github/workflows/dependency-preparation.yml, which test-classify-tests.py keeps equal. A change
-# to any of them may have validated on a candidate-built toolchain, so its result is never reused
-# for another run (change: reuse-validation-by-tree, design D6).
+# Recipe, transport, and workflow inputs for trusted dependency preparation. A proof of a
+# change to these inputs may have used a candidate-built toolchain, so it cannot be reused
+# by another run (change: reuse-validation-by-tree, design D6).
 TOOLCHAIN_NAMES = {"tools/ci-provision.sh", "tools/ci-bundle.py", "tools/ci-resolve.py",
                    "tools/ci-prepare.sh", ".github/workflows/prepare-toolchains.yml",
+                   ".github/workflows/compatibility.yml",
                    ".github/workflows/dependency-preparation.yml"}
 
 

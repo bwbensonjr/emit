@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import signal
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -43,6 +44,11 @@ def cancelled_child_stopped(child):
 
 
 class RunnerTests(unittest.TestCase):
+    def assert_measured(self, payload, *fields):
+        for field in fields:
+            self.assertIsInstance(payload[field], (int, float), field)
+            self.assertGreaterEqual(payload[field], 0, field)
+
     def test_cancelled_child_status_disappears_during_read(self):
         with mock.patch.object(os, "kill"), mock.patch.object(sys, "platform", "linux"), \
                 mock.patch.object(Path, "is_dir", return_value=True):
@@ -147,6 +153,8 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertEqual(report["status"], "failed")
         self.assertIn("requires chez", report["error"])
+        for field in (*runner.SEED_TIMINGS, "invocation_cpu"):
+            self.assertIsNone(report[field], field)
 
     def test_external_snapshot_symlinks_are_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -157,6 +165,68 @@ class RunnerTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "external symlink"):
                     runner.snapshot(root, Path(directory) / "snapshot")
 
+    def test_workspace_materialization_preserves_files_and_metadata(self):
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            seed = work / "seed"
+            (seed / "bin").mkdir(parents=True)
+            executable = seed / "bin/tool"
+            executable.write_text("seed executable\n")
+            executable.chmod(0o751)
+            link = seed / "launcher"
+            link.symlink_to("bin/tool")
+            timestamp = 1700000000123456000
+            for path in (seed, executable.parent, executable, link):
+                os.utime(path, ns=(timestamp, timestamp), follow_symlinks=False)
+            before = runner.tree_digest(seed)
+
+            def partial_clone(source, destination):
+                self.assertEqual(source, seed)
+                destination.mkdir()
+                (destination / "incomplete").touch()
+                return False
+
+            with mock.patch.object(runner, "clone_workspace", side_effect=partial_clone) as clone:
+                copy = work / "copy"
+                self.assertEqual(runner.prepare_workspace(seed, copy, copy_only=False), "copy")
+                clone.assert_called_once_with(seed, copy)
+                self.assertFalse((copy / "incomplete").exists())
+                clone.reset_mock()
+                forced = work / "forced"
+                self.assertEqual(runner.prepare_workspace(seed, forced, copy_only=True), "copy")
+                clone.assert_not_called()
+
+            first, second = work / "first", work / "second"
+            method = runner.prepare_workspace(seed, first, copy_only=False)
+            self.assertEqual(runner.prepare_workspace(seed, second, copy_only=False), method)
+            if sys.platform != "darwin":
+                self.assertEqual(method, "copy")
+            for target in (copy, forced, first, second):
+                self.assertEqual(runner.tree_digest(target), before)
+                for path in (seed, executable.parent, executable, link):
+                    metadata = (target / path.relative_to(seed)).lstat()
+                    self.assertEqual(stat.S_IMODE(metadata.st_mode), stat.S_IMODE(path.lstat().st_mode))
+                    self.assertEqual(metadata.st_mtime_ns, timestamp)
+                self.assertNotEqual((target / "bin/tool").stat().st_ino, executable.stat().st_ino)
+            (first / "bin/tool").write_text("first only\n")
+            (second / "launcher").unlink()
+            (second / "launcher").symlink_to("different")
+            self.assertEqual((first / "launcher").read_text(), "first only\n")
+            self.assertEqual((second / "bin/tool").read_text(), "seed executable\n")
+            self.assertEqual(runner.tree_digest(seed), before)
+
+    @unittest.skipUnless(sys.platform == "darwin", "requires macOS clonefile")
+    def test_supported_clone_is_used_without_full_copy(self):
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            seed = work / "seed"
+            seed.mkdir()
+            (seed / "file").write_text("seed")
+            if not runner.clone_workspace(seed, work / "probe"):
+                self.skipTest("temporary filesystem does not support directory cloning")
+            with mock.patch.object(runner.shutil, "copytree", side_effect=AssertionError("unexpected full copy")):
+                self.assertEqual(runner.prepare_workspace(seed, work / "clone", copy_only=False), "clone")
+
     def test_readonly_units_share_immutable_inputs(self):
         entry = suite("readonly", "from pathlib import Path; assert Path(\"VERSION\").exists()")
         entry["isolation"] = "readonly"
@@ -164,6 +234,29 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(report["seed_unchanged"])
         self.assertEqual(report["results"][0]["isolation"], "shared-readonly-source")
+        self.assertEqual(report["results"][0]["workspace_method"], "shared-source")
+        self.assert_measured(report["results"][0], "workspace_setup_seconds", "command_seconds", "cleanup_seconds")
+
+    def test_seed_build_timing_on_success_and_failure(self):
+        entry = dict(suite("native", "pass"), needs_build=True)
+        with tempfile.TemporaryDirectory() as directory:
+            make = Path(directory) / "make"
+            make.touch(mode=0o755)
+            path = f"{directory}{os.pathsep}{os.environ['PATH']}"
+            for code in (0, 7):
+                with self.subTest(code=code):
+                    make.write_text("#!/bin/sh\nmkdir -p build\nprintf 'stub toolchain' > build/native-config\n"
+                                    "echo 'stub build log'\n" + f"exit {code}\n")
+                    result, report = self.run_fixture([entry], path=path)
+                    self.assertEqual(result.returncode, int(code != 0), result.stderr)
+                    self.assert_measured(report, "seed_build_seconds")
+                    self.assert_measured(report["seed_build_cpu"], "user_seconds", "system_seconds")
+                    if code:
+                        self.assertEqual(report["results"], [])
+                        self.assertIn("stub build log", report["error"])
+                        self.assertTrue((Path(report["logs"]) / "build.log").exists())
+                    else:
+                        self.assertEqual(report["toolchain"], "stub toolchain")
 
     def test_readonly_mutation_fails_without_touching_checkout(self):
         before = (ROOT / "VERSION").read_bytes()
@@ -176,12 +269,20 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual((ROOT / "VERSION").read_bytes(), before)
 
     def test_report_failure_and_output_discipline(self):
-        result, report = self.run_fixture([suite("failed", "print(123); raise SystemExit(7)")])
-        self.assertEqual(result.returncode, 1)
-        self.assertEqual(report["results"][0]["exit_code"], 7)
-        self.assertEqual(report["status"], "failed")
-        self.assertIn("123", result.stderr)
-        self.assertTrue(Path(report["results"][0]["log"]).exists())
+        for options in ((), ("--copy-workspaces",)):
+            with self.subTest(options=options):
+                result, report = self.run_fixture([suite("failed", "print(123); raise SystemExit(7)")], *options)
+                self.assertEqual(result.returncode, 1)
+                row = report["results"][0]
+                self.assertEqual(row["exit_code"], 7)
+                if options:
+                    self.assertEqual(row["workspace_method"], "copy")
+                self.assertEqual(report["status"], "failed")
+                self.assertIn("123", result.stderr)
+                self.assertIn("123", Path(row["log"]).read_text())
+                self.assertFalse((Path(report["logs"]) / "failed.workspace").exists())
+                self.assert_measured(report["invocation_cpu"], "user_seconds", "system_seconds")
+                self.assert_measured(row, "workspace_setup_seconds", "command_seconds", "cleanup_seconds")
 
     def test_verbosity_keeps_stdout_json(self):
         for verbosity in ("quiet", "default", "verbose"):
@@ -202,6 +303,18 @@ class RunnerTests(unittest.TestCase):
             result, report = self.run_fixture(entries, "--jobs", str(jobs))
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual([row["status"] for row in report["results"]], ["passed", "passed"])
+            self.assertTrue(report["seed_unchanged"])
+            self.assert_measured(report, "seconds", "test_seconds", "seed_setup_seconds", "seed_snapshot_seconds",
+                                 "seed_git_seconds")
+            self.assert_measured(report["invocation_cpu"], "user_seconds", "system_seconds")
+            self.assert_measured(report["seed_setup_cpu"], "user_seconds", "system_seconds")
+            self.assertIsNone(report["seed_build_seconds"])
+            self.assertIsNone(report["seed_build_cpu"])
+            self.assertIsNone(report["provision_seconds"])
+            self.assertIsNone(report["queue_seconds"])
+            for row in report["results"]:
+                self.assert_measured(row, "workspace_setup_seconds", "command_seconds", "cleanup_seconds")
+                self.assertIn(row["workspace_method"], {"clone", "copy"})
         self.assertEqual((ROOT / "VERSION").read_bytes(), before)
 
     def test_schedule_starts_unrecorded_then_longest_with_ties_in_registry_order(self):
@@ -279,22 +392,27 @@ class RunnerTests(unittest.TestCase):
         self.assertIn("malformed durations file", result.stderr)
 
     def test_cancel_terminates_children_and_retains_report(self):
-        with tempfile.TemporaryDirectory() as directory:
-            work = Path(directory)
-            seed = work / "seed"
-            seed.mkdir()
-            executor = runner.Executor(work, 1)
-            entry = suite("sleep", "import time; time.sleep(30)")
-            import concurrent.futures
-            with concurrent.futures.ThreadPoolExecutor(1) as pool:
-                future = pool.submit(executor.suite, entry, seed)
-                deadline = time.monotonic() + 5
-                while not executor.processes and time.monotonic() < deadline:
-                    time.sleep(.01)
-                executor.stop()
-                result = future.result(timeout=6)
-            self.assertEqual(result["status"], "cancelled")
-            self.assertFalse(executor.processes)
+        for copy_only in (False, True):
+            with self.subTest(copy_only=copy_only), tempfile.TemporaryDirectory() as directory:
+                work = Path(directory)
+                seed = work / "seed"
+                seed.mkdir()
+                executor = runner.Executor(work, 1, copy_workspaces=copy_only)
+                entry = suite("sleep", "import time; time.sleep(30)")
+                import concurrent.futures
+                with concurrent.futures.ThreadPoolExecutor(1) as pool:
+                    future = pool.submit(executor.suite, entry, seed)
+                    deadline = time.monotonic() + 5
+                    while not executor.processes and time.monotonic() < deadline:
+                        time.sleep(.01)
+                    executor.stop()
+                    result = future.result(timeout=6)
+                self.assertEqual(result["status"], "cancelled")
+                if copy_only:
+                    self.assertEqual(result["workspace_method"], "copy")
+                self.assertFalse(executor.processes)
+                self.assertTrue(Path(result["log"]).is_file())
+                self.assertFalse((work / "sleep.workspace").exists())
 
     def test_interrupted_invocation_writes_failed_report_with_cancelled_results(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -323,6 +441,10 @@ class RunnerTests(unittest.TestCase):
                 self.assertEqual(payload["status"], "failed")
                 self.assertEqual([row["status"] for row in payload["results"]],
                                  ["cancelled", "cancelled"])
+                active, queued = payload["results"]
+                self.assert_measured(active, "workspace_setup_seconds", "command_seconds", "cleanup_seconds")
+                for phase in ("workspace_setup_seconds", "command_seconds", "cleanup_seconds"):
+                    self.assertIsNone(queued[phase], phase)
                 self.assertTrue(Path(payload["logs"]).is_dir())
             finally:
                 if process.poll() is None:

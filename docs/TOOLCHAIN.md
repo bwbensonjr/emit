@@ -124,18 +124,22 @@ regeneration or the development suite.
 
 ## Trusted dependency transport
 
-`dependency-preparation.yml` is the only reusable trusted producer. It runs on
-`main` after recipe/transport changes, weekly, or by manual dispatch on `main`.
-After merging this change, dispatch that workflow on `main` to seed all four
-tuples, then verify a cold subsequent PR consumer restores an approved run.
-PR runs cannot seed or refresh this channel; their artifacts are candidates
-usable only by other jobs in that same run.
+Source Compatibility (`compatibility.yml`) owns automatic preparation on `main`
+pushes. A recipe or transport change selects executed validation, and its
+preparation matrix supplies the same verified bundles to that run's native,
+verification, and archive jobs and to later consumers. Cross-run discovery
+requires the producer run to complete successfully. The separate
+`dependency-preparation.yml` workflow refreshes bundles weekly or by manual
+dispatch on `main`. Its historical successful `main` push artifacts remain
+eligible until they expire.
 
-`ci-resolve.py` queries the Actions API with read-only permissions. It accepts
-only a completed successful run from the same repository, the exact preparation
-workflow, `main`, and a push/schedule/manual event. It rejects fork/PR producers,
-failed runs, expired/missing artifacts, and missing producer metadata. Each
-artifact contains `manifest.json` and `dependencies.tar.gz`. The manifest binds
+`ci-resolve.py` queries the Actions API with read-only permissions. It checks
+the workflow and event together, accepting Compatibility `push` runs and
+standalone preparation `schedule`, `workflow_dispatch`, or historical `push`
+runs that succeeded on `main` in the same repository. PRs, tags, rehearsals,
+and forks can use their own run's candidates for validation. The resolver
+skips their runs, failed runs, and missing or expired artifacts. Each artifact
+contains `manifest.json` and `dependencies.tar.gz`. The manifest binds
 the producer repository/run/commit/ref/workflow, LLVM/libgc revisions and full
 versions, recipe SHA-256, OS, architecture, runner image family, exact macOS SDK
 version/settings digest, deployment target, absolute install prefix, and payload
@@ -152,7 +156,7 @@ toolchain distribution. Bundles cannot silently cross SDK or layout identities.
 All restored installations rerun the original compiler version, private dylib
 ID/signature, C++, implicit LTO linker, LLVM C-API, bitcode assembly/link/JIT,
 and complete-runtime probes.
-Missing/expired/mismatched approved artifacts narrate an exact-source fallback.
+When discovery exhausts eligible bundles, preparation logs the exact-source fallback.
 A corrupt bundle is never executed; a probe failure fails validation. Artifacts
 expire after 30 days, so weekly preparation refreshes availability. Git, CMake,
 Ninja, Python 3, `gh`, and `jq` are CI orchestration prerequisites; no Python
@@ -187,11 +191,13 @@ The focused inventory exercises representative JIT numeric/closure/primitive/tra
 behavior, persistent REPL state, macro library/import/artifact reuse, AOT,
 version/doctor, and relocated installation. It is not the full suite; see the
 versioned coverage inventory and `tools/test.sh --list` for ownership.
-Main validates the merged tree, not a reused PR result. The always-running policy
-and `Required validation` aggregate distinguish intentional omissions from missing,
-failed, cancelled, or unexpectedly skipped required proofs. Unknown paths/history
-select conservative code checks. Superseded runs cancel only for the same
-workflow and PR; main, tags, different PRs, and release workflows are separate.
+Main requires a proof of the merged tree. Policy can reuse an executed PR proof
+of the identical tree when it meets the push's requirements. Recipe and trusted
+transport changes require an executed proof on the push. The always-running
+policy and `Required validation` aggregate distinguish intentional omissions
+from missing, failed, cancelled, or unexpectedly skipped required proofs.
+Unknown paths or history select conservative code checks. Superseded runs
+cancel only for the same workflow and PR.
 
 Failures retain JSON reports and logs as artifacts. Archive validation denies
 network access and checkout reads. See [release preparation](RELEASE-PIPELINE.md).

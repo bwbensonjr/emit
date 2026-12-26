@@ -4,7 +4,6 @@
 import importlib.util
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
-import re
 import subprocess
 import tempfile
 import unittest
@@ -93,15 +92,21 @@ class ClassifierTests(unittest.TestCase):
         self.assertTrue(policy.classify_paths(["surprise"])["channels"])
         self.assertTrue(policy.classify_paths([], error="missing history")["channels"])
 
-    def test_toolchain_inputs_match_dependency_preparation(self):
-        # change: reuse-validation-by-tree, design D6.
-        workflow = (ROOT / ".github/workflows/dependency-preparation.yml").read_text()
-        match = re.search(r"^    paths: \[(.*)\]$", workflow, re.M)
-        self.assertIsNotNone(match, "dependency-preparation.yml has no one-line paths list")
-        declared = {item.strip().strip("'\"") for item in match.group(1).split(",")}
-        self.assertEqual(declared, policy.TOOLCHAIN_NAMES)
-        for path in sorted(declared):
-            self.assertTrue(policy.classify_paths([path])["toolchain"], path)
+    def test_toolchain_inputs_require_an_executed_proof(self):
+        ci = SourceFileLoader("ci_policy_toolchain", str(ROOT / "tools/ci-policy.py")).load_module()
+        for path in ("tools/ci-provision.sh", "tools/ci-bundle.py", "tools/ci-resolve.py",
+                     "tools/ci-prepare.sh", ".github/workflows/prepare-toolchains.yml",
+                     ".github/workflows/compatibility.yml", ".github/workflows/dependency-preparation.yml"):
+            with self.subTest(path=path):
+                classified = policy.classify_paths([path])
+                pull_request = ci.plan(classified, "pull_request", tree="tree", sha="pr")
+                push = ci.plan(classified, "push", tree="tree", sha="main")
+                self.assertTrue(push["toolchain"])
+                self.assertTrue(push["execute"])
+                self.assertEqual(push["required"], ["policy", "prepare", "native", "verification", "package", "archive"])
+                self.assertTrue(push["source"] and push["units"])
+                self.assertEqual(push["reference"], policy.REFERENCE)
+                self.assertIn("toolchain-recipe change", ci.covers(pull_request, push))
         for path in ("tools/ci-check.sh", "src/emit.cpp", "packaging/release.json", "VERSION"):
             self.assertFalse(policy.classify_paths([path])["toolchain"], path)
         self.assertFalse(policy.classify_paths(["surprise"])["toolchain"])

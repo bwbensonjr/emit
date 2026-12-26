@@ -20,6 +20,8 @@ SOURCE = "23.1.0-" + "a" * 40 + "-" + "b" * 40 + "-recipe-5"
 STAMP = "23.1.0 " + "a" * 40 + " " + "b" * 40 + " recipe-5\n"
 bundle = SourceFileLoader("bundle_fixture", str(ROOT / "tools/ci-bundle.py")).load_module()
 resolver = SourceFileLoader("resolver_fixture", str(ROOT / "tools/ci-resolve.py")).load_module()
+COMPATIBILITY = ".github/workflows/compatibility.yml"
+TRUSTED_REFRESH = ".github/workflows/dependency-preparation.yml"
 
 
 class BundleTests(unittest.TestCase):
@@ -169,36 +171,55 @@ class BundleTests(unittest.TestCase):
 class ResolverTests(unittest.TestCase):
     def setUp(self):
         self.run = {"conclusion": "success", "status": "completed", "head_branch": "main",
-                    "event": "workflow_dispatch", "path": resolver.WORKFLOW, "id": 42,
+                    "event": "push", "path": COMPATIBILITY, "id": 42,
                     "head_sha": "a" * 40, "repository": {"full_name": "owner/repo"},
                     "head_repository": {"full_name": "owner/repo"}}
+        environment = patch.dict(os.environ, {"GITHUB_REPOSITORY": "owner/repo", "RUNNER_OS": "Linux",
+                                              "RUNNER_ARCH": "X64"})
+        environment.start()
+        self.addCleanup(environment.stop)
+        self.artifact = {"name": "toolchain-Linux-X64-23", "expired": False}
 
     def test_approved_main_events(self):
-        for event in ["push", "schedule", "workflow_dispatch"]:
-            self.run["event"] = event
-            self.assertTrue(resolver.approved_run(self.run, "owner/repo"))
+        for path in (COMPATIBILITY, TRUSTED_REFRESH):
+            for event in ("push", "schedule", "workflow_dispatch"):
+                with self.subTest(path=path, event=event):
+                    run = {**self.run, "path": path, "event": event}
+                    self.assertEqual(resolver.approved_run(run, "owner/repo"),
+                                     path == TRUSTED_REFRESH or event == "push")
 
     def test_untrusted_or_failed_producer(self):
         for key, value in [("conclusion", "failure"), ("status", "in_progress"), ("head_branch", "feature"),
-                           ("event", "pull_request"), ("path", ".github/workflows/other.yml"),
+                           ("event", "pull_request"), ("head_branch", "v0.26.1"),
+                           ("path", ".github/workflows/release.yml"),
                            ("repository", {"full_name": "attacker/repo"}),
-                           ("head_repository", {"full_name": "attacker/repo"}), ("head_sha", "x" * 40)]:
+                           ("head_repository", {"full_name": "attacker/repo"}), ("head_repository", None),
+                           ("head_sha", "x" * 40)]:
             changed = copy.deepcopy(self.run)
             changed[key] = value
             self.assertFalse(resolver.approved_run(changed, "owner/repo"), key)
         self.assertFalse(resolver.approved_run({}, "owner/repo"))
 
     def test_missing_expired_and_duplicate_artifacts(self):
-        artifacts = [{"name": "toolchain-Linux-X64-23", "expired": True}]
-        with patch.dict(os.environ, {"GITHUB_REPOSITORY": "owner/repo", "RUNNER_OS": "Linux", "RUNNER_ARCH": "X64"}), \
-             patch.object(resolver.bundle, "identity", return_value={}), \
-             patch.object(resolver.subprocess, "run") as download:
-            for items in [[], artifacts, artifacts * 2]:
-                with patch.object(resolver, "api", side_effect=[{"workflow_runs": [self.run]}, {"artifacts": items}]):
+        expired = {**self.artifact, "expired": True}
+        with patch.object(resolver.subprocess, "run") as download:
+            for items in ([], [expired], [self.artifact] * 2):
+                with patch.object(resolver, "api", side_effect=[{"workflow_runs": [self.run]},
+                                                               {"artifacts": items}, {"workflow_runs": []}]):
                     self.assertFalse(resolver.resolve("23", "/unused"))
             download.assert_not_called()
 
-    def test_cold_consumer_restores_approved_artifact_without_source_build(self):
+    def test_rejected_candidate_continues_to_trusted_refresh(self):
+        refresh = {**self.run, "event": "schedule", "path": TRUSTED_REFRESH, "id": 41}
+        for failure in (FileNotFoundError("download expired"), subprocess.CalledProcessError(3, ["restore"])):
+            with self.subTest(failure=failure), \
+                 patch.object(resolver, "api", side_effect=[{"workflow_runs": [self.run]},
+                                                            {"workflow_runs": [refresh]}]), \
+                 patch.object(resolver, "restore_run", side_effect=[failure, True]) as restore:
+                self.assertTrue(resolver.resolve("23", "/unused"))
+                self.assertEqual([call.args[0] for call in restore.call_args_list], [self.run, refresh])
+
+    def test_cold_consumer_restores_matching_compatibility_artifact(self):
         with tempfile.TemporaryDirectory() as temporary:
             prefix = Path(temporary) / "deps"
             saved = Path(temporary) / "artifact"
@@ -209,7 +230,7 @@ class ResolverTests(unittest.TestCase):
             (prefix / "complete").write_text(STAMP)
             expected = {"fixture": "exact", "prefix": str(prefix), "source": SOURCE}
             approved = {"repository": "owner/repo", "run_id": "42", "commit": "a" * 40,
-                        "ref": "refs/heads/main", "workflow": "owner/repo/" + resolver.WORKFLOW + "@refs/heads/main"}
+                        "ref": "refs/heads/main", "workflow": "owner/repo/" + COMPATIBILITY + "@refs/heads/main"}
             with tarfile.open(saved / "dependencies.tar.gz", "w:gz") as archive:
                 for name in ["llvm", "gc", "complete"]:
                     archive.add(prefix / name, arcname=name)
@@ -230,15 +251,23 @@ class ResolverTests(unittest.TestCase):
                     with patch.object(bundle, "identity", return_value=expected), patch.object(sys, "argv", argv[1:]):
                         bundle.main()
 
-            artifacts = {"artifacts": [{"name": "toolchain-Linux-X64-23", "expired": False}]}
-            with patch.dict(os.environ, {"GITHUB_REPOSITORY": "owner/repo", "RUNNER_OS": "Linux", "RUNNER_ARCH": "X64"}), \
-                 patch.object(resolver.bundle, "identity", return_value=expected), \
-                 patch.object(resolver, "api", side_effect=[{"workflow_runs": [self.run]}, artifacts]), \
-                 patch.object(resolver.subprocess, "run", side_effect=transfer):
-                self.assertTrue(resolver.resolve("23", str(prefix)))
+            wrong_sdk = {**manifest, "identity": {**expected, "sdk": "other"}}
+            tag = {**manifest, "producer": {**approved, "ref": "refs/tags/main"}}
+            wrong_workflow = {**manifest, "producer": {**approved, "workflow":
+                              "owner/repo/" + TRUSTED_REFRESH + "@refs/heads/main"}}
+            for candidate in (wrong_sdk, tag, wrong_workflow, manifest):
+                with self.subTest(candidate=candidate):
+                    (saved / "manifest.json").write_text(json.dumps(candidate))
+                    invoked.clear()
+                    responses = [{"workflow_runs": [self.run]}, {"artifacts": [self.artifact]},
+                                 {"workflow_runs": []}]
+                    with patch.object(resolver, "api", side_effect=responses) as api, \
+                         patch.object(resolver.subprocess, "run", side_effect=transfer):
+                        self.assertEqual(resolver.resolve("23", str(prefix)), candidate == manifest)
+                    self.assertIn("/actions/workflows/compatibility.yml/runs?branch=main", api.call_args_list[0].args[0])
+                    self.assertEqual(len(invoked), 2)
+                    self.assertEqual(prefix.exists(), candidate == manifest)
             self.assertEqual((prefix / "llvm/bin/clang").read_text(), "trusted compiler fixture")
-            self.assertEqual(len(invoked), 2)
-            self.assertFalse(any("ci-provision.sh" in str(argv) for argv in invoked))
 
     def test_workflows_reprobe_every_restored_installation(self):
         workflow = (ROOT / ".github/workflows/compatibility.yml").read_text()
@@ -251,7 +280,21 @@ class ResolverTests(unittest.TestCase):
         self.assertNotIn("contents: write", preparation)
         trusted = (ROOT / ".github/workflows/dependency-preparation.yml").read_text()
         self.assertIn("github.ref == 'refs/heads/main'", trusted)
-        self.assertIn("github.event_name != 'pull_request'", trusted)
+        self.assertIn("github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'", trusted)
+
+    def test_compatibility_owns_main_push_preparation(self):
+        workflows = ROOT / ".github/workflows"
+        compatibility = (workflows / "compatibility.yml").read_text()
+        refresh = (workflows / "dependency-preparation.yml").read_text()
+        release = (workflows / "release.yml").read_text()
+        self.assertIn("\n  pull_request:\n  push:\n    branches: [main]\n", compatibility)
+        self.assertEqual(compatibility.count("uses: ./.github/workflows/prepare-toolchains.yml"), 1)
+        triggers = refresh.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
+        self.assertNotIn("\n  push:", "\n" + triggers)
+        self.assertIn("\n  schedule:", triggers)
+        self.assertIn("\n  workflow_dispatch:", triggers)
+        self.assertIn("uses: ./.github/workflows/compatibility.yml", release)
+        self.assertIn("rehearsal: true", release)
 
 
 class PreparationTests(unittest.TestCase):
@@ -329,11 +372,36 @@ class PreparationTests(unittest.TestCase):
                 work = Path(temporary)
                 tools = work / "tools"
                 tools.mkdir()
-                for name in ("ci-prepare.sh", "ci-bundle.py", "log.sh"):
+                for name in ("ci-prepare.sh", "ci-bundle.py", "ci-resolve.py", "log.sh"):
                     shutil.copy2(ROOT / "tools" / name, tools / name)
-                # Stub only the external resolution/build boundary. Exercise the
-                # actual prerequisite, identity, packaging and restoration code.
-                (tools / "ci-resolve.py").write_text("import sys\nsys.exit(3)\n")
+                # Simulate the Actions API and download boundary. Publish the
+                # fixture only after its compatibility run has completed.
+                gh = work / "gh"
+                gh.write_text(f"#!{sys.executable}\n" + """import json, os, shutil, sys
+from pathlib import Path
+
+artifact = Path(os.environ["FIXTURE_PUBLISHED"])
+args = sys.argv[1:]
+repository = "owner/repo"
+if args[0] == "api":
+    if "/artifacts?" in args[1]:
+        print(json.dumps({"artifacts": [{"name": os.environ["FIXTURE_ARTIFACT_NAME"], "expired": False}]}))
+    else:
+        runs = []
+        if "/compatibility.yml/runs?" in args[1] and artifact.is_dir():
+            runs = [{"conclusion": "success", "status": "completed", "head_branch": "main",
+                     "event": "push", "path": ".github/workflows/compatibility.yml", "id": 42,
+                     "head_sha": "a" * 40, "repository": {"full_name": repository},
+                     "head_repository": {"full_name": repository}}]
+        print(json.dumps({"workflow_runs": runs}))
+elif args[:3] == ["run", "download", "42"]:
+    assert args[args.index("--repo") + 1] == repository
+    assert args[args.index("--name") + 1] == os.environ["FIXTURE_ARTIFACT_NAME"]
+    shutil.copytree(artifact, args[args.index("--dir") + 1], dirs_exist_ok=True)
+else:
+    sys.exit(2)
+""")
+                gh.chmod(0o700)
                 source = SOURCE.replace("23.1.0", major + ".1.0")
                 stamp = STAMP.replace("23.1.0", major + ".1.0")
                 provision = tools / "ci-provision.sh"
@@ -349,15 +417,21 @@ class PreparationTests(unittest.TestCase):
                     "printf 'probe %s\\n' \"$1\" >> \"$FIXTURE_EVENTS\"\n")
                 provision.chmod(0o700)
                 events = work / "events"
-                environment = {**os.environ, "FIXTURE_SOURCE": source,
-                               "FIXTURE_STAMP": stamp, "FIXTURE_EVENTS": str(events),
-                               "EMIT_VERBOSITY": "quiet"}
                 prefix = work / "deps"
                 artifact = work / "artifact"
+                published = work / "published"
+                environment = {**os.environ, "FIXTURE_SOURCE": source,
+                               "FIXTURE_STAMP": stamp, "FIXTURE_EVENTS": str(events),
+                               "EMIT_VERBOSITY": "default", "PATH": f"{work}{os.pathsep}{os.environ['PATH']}",
+                               "FIXTURE_PUBLISHED": str(published), "FIXTURE_ARTIFACT_NAME": f"toolchain-Linux-X64-{major}",
+                               "RUNNER_OS": "Linux", "RUNNER_ARCH": "X64", "GITHUB_REPOSITORY": "owner/repo",
+                               "GITHUB_REF": "refs/heads/main", "GITHUB_SHA": "a" * 40, "GITHUB_RUN_ID": "42",
+                               "GITHUB_WORKFLOW_REF": f"owner/repo/{COMPATIBILITY}@refs/heads/main"}
                 result = subprocess.run(["bash", str(tools / "ci-prepare.sh"), major,
                                          str(prefix), str(artifact)], env=environment,
                                         capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("exact pinned source recipe", result.stderr)
                 prefix.rename(work / "producer-install")
                 for consumer in ("native", "archive", "verification"):
                     # The identical private prefix is initially absent on each
@@ -371,8 +445,16 @@ class PreparationTests(unittest.TestCase):
                                    env=environment, check=True)
                     self.assertEqual((prefix / "complete").read_text(), stamp)
                     shutil.rmtree(prefix)
+                artifact.rename(published)
+                later = {**environment, "GITHUB_RUN_ID": "43", "GITHUB_SHA": "b" * 40}
+                result = subprocess.run(["bash", str(tools / "ci-prepare.sh"), major,
+                                         str(prefix), str(work / "later-bundle")], env=later,
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(f"from {COMPATIBILITY} run 42", result.stderr)
+                self.assertEqual((prefix / "complete").read_text(), stamp)
                 self.assertEqual(events.read_text().splitlines(),
-                                 ["build " + major] + ["probe " + major] * 4)
+                                 ["build " + major] + ["probe " + major] * 5)
 
 
 if __name__ == "__main__":

@@ -4,17 +4,16 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
-import re
-sys.dont_write_bytecode = True
 
-sys.path.insert(0, str(Path(__file__).parent))
-from importlib.machinery import SourceFileLoader
-bundle = SourceFileLoader("ci_bundle", str(Path(__file__).with_name("ci-bundle.py"))).load_module()
-
-WORKFLOW = ".github/workflows/dependency-preparation.yml"
+WORKFLOW_EVENTS = {
+    ".github/workflows/compatibility.yml": {"push"},
+    # Keep successful push artifacts from before the separate push trigger was removed.
+    ".github/workflows/dependency-preparation.yml": {"push", "schedule", "workflow_dispatch"},
+}
 
 
 def say(message):
@@ -24,44 +23,58 @@ def say(message):
 
 def approved_run(run, repository):
     return (run.get("conclusion") == "success" and run.get("status") == "completed"
-            and run.get("head_branch") == "main" and run.get("event") in {"push", "schedule", "workflow_dispatch"}
-            and run.get("path") == WORKFLOW
-            and run.get("repository", {}).get("full_name") == repository
-            and run.get("head_repository", {}).get("full_name") == repository
-            and isinstance(run.get("id"), int) and re.fullmatch("[0-9a-f]{40}", run.get("head_sha", "")) is not None)
+            and run.get("head_branch") == "main"
+            and run.get("event") in WORKFLOW_EVENTS.get(run.get("path"), ())
+            and (run.get("repository") or {}).get("full_name") == repository
+            and (run.get("head_repository") or {}).get("full_name") == repository
+            and type(run.get("id")) is int and run["id"] > 0
+            and re.fullmatch("[0-9a-f]{40}", run.get("head_sha") or "") is not None)
 
 
 def api(path):
     return json.loads(subprocess.check_output(["gh", "api", path], text=True))
 
 
+def approved_runs(repository):
+    for path in WORKFLOW_EVENTS:
+        workflow = Path(path).name
+        try:
+            runs = api(f"repos/{repository}/actions/workflows/{workflow}/runs?branch=main&status=success&per_page=20")
+        except (OSError, ValueError, subprocess.CalledProcessError) as error:
+            say(f"list trusted dependency runs for {workflow} -> unavailable: {error}")
+            continue
+        for run in runs.get("workflow_runs", []):
+            if run.get("path") == path and approved_run(run, repository):
+                yield run
+
+
+def restore_run(run, repository, name, major, prefix):
+    run_id = str(run["id"])
+    artifacts = api(f"repos/{repository}/actions/runs/{run_id}/artifacts?per_page=100")
+    matches = [item for item in artifacts.get("artifacts", [])
+               if item.get("name") == name and item.get("expired") is False]
+    if len(matches) != 1:
+        return False
+    with tempfile.TemporaryDirectory(prefix="emit-trusted-bundle-") as temporary:
+        subprocess.run(["gh", "run", "download", run_id, "--repo", repository,
+                        "--name", name, "--dir", temporary], check=True)
+        approved = {"repository": repository, "run_id": run_id, "commit": run["head_sha"],
+                    "ref": "refs/heads/main", "workflow": f"{repository}/{run['path']}@refs/heads/main"}
+        subprocess.run([sys.executable, str(Path(__file__).with_name("ci-bundle.py")), "restore", major,
+                        prefix, temporary, "--producer", json.dumps(approved)], check=True)
+    say(f"resolve approved dependency {name} from {run['path']} run {run_id} -> {prefix}")
+    return True
+
+
 def resolve(major, prefix):
     repository = os.environ["GITHUB_REPOSITORY"]
-    expected = bundle.identity(major, prefix)
     name = f"toolchain-{os.environ['RUNNER_OS']}-{os.environ['RUNNER_ARCH']}-{major}"
-    runs = api(f"repos/{repository}/actions/workflows/dependency-preparation.yml/runs?branch=main&status=success&per_page=20")
-    for run in runs.get("workflow_runs", []):
-        if not approved_run(run, repository):
-            continue
-        artifacts = api(f"repos/{repository}/actions/runs/{run['id']}/artifacts?per_page=100")
-        matches = [item for item in artifacts.get("artifacts", []) if item.get("name") == name and not item.get("expired", True)]
-        if len(matches) != 1:
-            continue
-        with tempfile.TemporaryDirectory(prefix="emit-trusted-bundle-") as temporary:
-            subprocess.run(["gh", "run", "download", str(run["id"]), "--repo", repository,
-                            "--name", name, "--dir", temporary], check=True)
-            approved = {"repository": repository, "run_id": str(run["id"]), "commit": run["head_sha"],
-                        "ref": "refs/heads/main", "workflow": f"{repository}/{WORKFLOW}@refs/heads/main"}
-            manifest = json.loads((Path(temporary) / "manifest.json").read_text())
-            try:
-                bundle.validate_manifest(manifest, expected, approved)
-            except ValueError:
-                say(f"reject approved dependency run {run['id']} -> identity/producer mismatch")
-                continue
-            subprocess.run([sys.executable, str(Path(__file__).with_name("ci-bundle.py")), "restore", major,
-                            prefix, temporary, "--producer", json.dumps(approved)], check=True)
-            say(f"resolve approved dependency run {run['id']} -> {prefix}")
-            return True
+    for run in approved_runs(repository):
+        try:
+            if restore_run(run, repository, name, major, prefix):
+                return True
+        except (OSError, ValueError, subprocess.CalledProcessError) as error:
+            say(f"reject dependency {name} from run {run['id']}: {error}")
     return False
 
 

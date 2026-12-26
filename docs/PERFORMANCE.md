@@ -2518,7 +2518,7 @@ CI acceptance and detailed compiler invocation measurements remain open. See
 [the acceptance record](VALIDATION-RESULTS.md) for revisions, cache-policy
 differences, full wall times, and retained raw reports.
 
-**Remaining CPU/setup cost.** The same controlled runs use 939.085 s median
+**October CPU/setup cost.** The same controlled runs use 939.085 s median
 user+system CPU in the legacy harness versus 1,296.305 s in the new harness
 (38.04% more), despite shorter elapsed feedback. Parallelism and per-suite
 checkout/cache isolation trade CPU and copying for wall time and correctness.
@@ -2529,20 +2529,37 @@ does not apportion that CPU increase between copying, cold caches, extra seed
 targets, and subprocess scheduling, so profile those separately before choosing
 the next optimization.
 
-**Remaining cold-seeding overlap.** Shared candidate preparation removes duplicate
-LLVM source builds among native, source, and archive consumers *within one
-validation workflow*. It does not coordinate two independent workflow runs.
-On the first merge introducing the trusted channel, or a later recipe/workflow
-update, both main compatibility and trusted dependency preparation can start
-with empty caches before either producer finishes. Each may then build the same
-four tuples. This is a trigger-graph inference, not an observed rehearsal timing;
-do not hide it in a claimed provisioning reduction. Subsequent consumers use
-approved bundles or caches. A future optimization should sequence trusted
-publication after successful main validation, or coordinate exact-identity
-preparation across workflows, while preserving producer/ref/success validation
-and required-check behavior. Measure first-seed and recipe-update runs before
-changing that sequencing; it is separate from the current within-workflow
-deduplication and ordinary warmed development loop.
+**Cold-seeding overlap (#266).** The paired November 2 runs built four identical
+LLVM identities twice. The two preparation matrices spent 20,461 and 19,571
+aggregate seconds resolving, provisioning, and packing dependencies. In the
+December 11 control, the two source builds were for different macOS LLVM
+majors. Source Compatibility now owns automatic preparation for `main` pushes.
+A later run can restore a verified exact-identity bundle after that producer
+succeeds. The standalone workflow still refreshes on its schedule or manual
+dispatch. The cold fixture exercised the source fallback, same-run transfer,
+and later trusted reuse. [Validation evidence](VALIDATION-RESULTS.md#cold-ci-toolchain-preparation-266).
+
+**Full-native setup cost (2026-12-25, #267).** Two full copies and two copy-on-write
+samples on ARM64 macOS used LLVM/clang 23.1.4, three workers, and initially empty
+private caches. All four passed the same 89 suites and 90 coverage labels and
+recorded 1,749 explicit success markers. Linux passed the representative suites
+using the full-copy fallback. [Validation evidence](VALIDATION-RESULTS.md#full-profile-copy-on-write-comparison).
+
+| Measured cost (seconds) | Full copies | Directory clones |
+| --- | ---: | ---: |
+| Aggregate user CPU | 1,503.093 to 1,539.681 | 1,509.557 to 1,522.851 |
+| Aggregate system CPU | 330.046 to 341.839 | 254.500 to 259.668 |
+| Aggregate CPU | 1,844.932 to 1,869.727 | 1,764.057 to 1,782.519 |
+| Invocation wall | 552.580 to 569.277 | 523.677 to 524.103 |
+| Seed build wall | 4.323 to 4.485 | 4.348 to 4.489 |
+| Suite workspace setup sum | 100.223 to 103.848 | 12.606 to 12.843 |
+| Suite command sum | 1,498.918 to 1,554.425 | 1,507.939 to 1,509.310 |
+| Suite workspace cleanup sum | 28.158 to 28.239 | 23.239 to 23.825 |
+
+Median aggregate CPU fell 4.5%, mostly in system time, and median wall time
+fell 6.6%. The workspace setup sum fell 87.5%. Seed build, command timings,
+cache conditions, and coverage support attributing the savings to reduced
+workspace setup. The seed digest and checkout comparisons passed.
 
 **CI native-matrix time (2026-12-19, `ci-time-and-large-body-compile`, #276).** On the 0.23.0
 release pull request (run 50353437774) each of the four native cells spent 2,896 to 3,638 s of
