@@ -38,7 +38,6 @@
 #include "llvm/IR/Verifier.h"
 #include "llvm/Passes/PassBuilder.h"
 #include "llvm/Support/SourceMgr.h"
-#include "llvm/Support/Regex.h"
 #include "llvm/Support/TargetSelect.h"
 #include "llvm/Support/Error.h"
 #include "llvm/TargetParser/Host.h"
@@ -1727,35 +1726,80 @@ static uint64_t cache_file_charge(const CacheFile &file) {
   return std::max<uint64_t>(4096, file.info.st_size);
 }
 
-// Group flat cache files by their full key, including entries from older binaries.
-// Match the key and suffix before inspecting anything in an overridden cache path.
-static std::map<std::string, CacheGroup> scan_cache_groups(DIR *dir, uint64_t &total) {
-  static const Regex portable(
-      "^(baked-v[0-9]+-[0-9a-f]{16}|unit-.+:-v[0-9]+-[0-9a-f]{16}-[0-9a-f]{16}|"
-      "shake-.+:-v[0-9]+-[0-9a-f]{16}-(baked|[0-9a-f]{16})-[0-9a-f]{16})"
-      "\\.(ll|meta|sources|stamp|exports|artifact)(\\.tmp[0-9]+)?$");
-  static const Regex native("^(native-(baked|unit-.+:)-v[0-9]+-[0-9a-f]{16}-[0-9a-f]{16})"
-                            "\\.(meta|stamp|[0-9]+\\.o)(\\.tmp[0-9]+)?$");
+static bool cache_decimal(StringRef digits) {
+  return !digits.empty() && std::all_of(digits.begin(), digits.end(), [](char ch) {
+    return ch >= '0' && ch <= '9';
+  });
+}
+
+static bool consume_cache_digest(StringRef &key, bool allow_baked = false) {
+  auto [prefix, field] = key.rsplit('-');
+  key = prefix;
+  return (allow_baked && field == "baked") ||
+         (field.size() == 16 && std::all_of(field.begin(), field.end(), [](char ch) {
+           return (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f');
+         }));
+}
+
+// Recognize the exact filename fields before considering a file in a user-supplied
+// directory. Keep this allocation-free, including on cold stdlib preparation.
+static StringRef cache_file_key(StringRef name, bool &temporary, bool &witness) {
+  auto [key, suffix] = name.rsplit('.');
+  temporary = suffix.starts_with("tmp");
+  if (temporary) {
+    if (!cache_decimal(suffix.drop_front(3))) return {};
+    auto without_temp = key.rsplit('.');
+    key = without_temp.first;
+    suffix = without_temp.second;
+  }
+  bool native = key.starts_with("native-");
+  bool unit = key.starts_with(native ? "native-unit-" : "unit-");
+  bool shaken = key.starts_with("shake-");
+  witness = suffix == "stamp" || suffix == "artifact";
+  bool portable_payload = !native && (suffix == "ll" || suffix == "sources" ||
+                                     (unit && (suffix == "artifact" || suffix == "exports")));
+  if (native && suffix == "o") {
+    auto [stem, index] = key.rsplit('.');
+    if (!cache_decimal(index)) return {};
+    key = stem;
+  } else if (suffix != "stamp" && suffix != "meta" && !portable_payload) {
+    return {};
+  }
+
+  StringRef stem = key;
+  if ((native || unit || shaken) && !consume_cache_digest(key)) return {};
+  if (shaken && !consume_cache_digest(key, /*allow_baked=*/true)) return {};
+  if (!consume_cache_digest(key)) return {};
+  auto [kind, version] = key.rsplit('-');
+  if (!version.consume_front("v") || !cache_decimal(version)) return {};
+  if (unit || shaken) {
+    StringRef prefix = native ? "native-unit-" : (unit ? "unit-" : "shake-");
+    if (!kind.consume_front(prefix) || kind.size() < 2 || !kind.ends_with(":")) return {};
+  } else if (kind != (native ? "native-baked" : "baked")) {
+    return {};
+  }
+  return stem;
+}
+
+static uint64_t scan_cache(DIR *dir, std::map<std::string, CacheGroup> *groups = nullptr) {
   const time_t temp_cutoff = std::time(nullptr) - 24 * 60 * 60;
-  std::map<std::string, CacheGroup> groups;
+  uint64_t total = 0;
   while (const dirent *item = ::readdir(dir)) {
     StringRef name(item->d_name);
-    SmallVector<StringRef, 5> captures;
-    if (!portable.match(name, &captures) && !native.match(name, &captures)) continue;
-    if ((captures[3] == "exports" || captures[3] == "artifact") && !name.starts_with("unit-"))
-      continue;
-    CacheFile file{name.str(), {}, captures[3] == "stamp" || captures[3] == "artifact"};
+    bool temporary, witness;
+    StringRef key = cache_file_key(name, temporary, witness);
+    if (key.empty()) continue;
+    CacheFile file{{}, {}, witness};
     if (::fstatat(::dirfd(dir), item->d_name, &file.info, AT_SYMLINK_NOFOLLOW) != 0 ||
         !S_ISREG(file.info.st_mode)) continue;
-    uint64_t charge = cache_file_charge(file);
-    total += charge;
-    bool temporary = captures.size() > 4 && !captures[4].empty();
-    if (temporary && file.info.st_mtime >= temp_cutoff) continue;
-    auto &group = groups[(temporary ? name : captures[1]).str()];
+    total += cache_file_charge(file);
+    if (!groups || (temporary && file.info.st_mtime >= temp_cutoff)) continue;
+    auto &group = (*groups)[(temporary ? name : key).str()];
     group.newest = std::max(group.newest, cache_file_mtime(file.info));
+    file.name = name.str();
     group.files.push_back(std::move(file));
   }
-  return groups;
+  return total;
 }
 
 static bool cache_file_unchanged(int fd, const CacheFile &file) {
@@ -1785,11 +1829,14 @@ static void prune_user_cache() {
     return;
   }
 
-  uint64_t total = 0;
-  auto groups = scan_cache_groups(dir, total);
+  uint64_t total = scan_cache(dir);
   uint64_t removed = 0;
   size_t files = 0;
   if (total > kUserCacheBudget) {
+    // Most caches fit. Allocate entry groups only on an actual eviction pass.
+    ::rewinddir(dir);
+    std::map<std::string, CacheGroup> groups;
+    total = scan_cache(dir, &groups);
     std::vector<CacheGroup *> order;
     for (auto &group : groups) order.push_back(&group.second);
     std::stable_sort(order.begin(), order.end(), [](auto *a, auto *b) {
@@ -1847,6 +1894,7 @@ public:
 
   void wrote(size_t bytes) const {
     if (!user) return;
+    // Scheme's exit can end the process without returning to the C++ command wrapper.
     static const int registered = std::atexit(prune_user_cache);
     (void)registered;
     g_user_cache_written += std::max<size_t>(4096, bytes);
@@ -5531,4 +5579,13 @@ static int emit_main(int argc, char **argv) {
 // fix-arity-stack-and-scheme-time, design D2): the compiler, a JIT-run program, and the
 // REPL all execute Scheme, and a built executable enters through the same function, so
 // `emit run` reaches the same recursion depth as the program it delivers.
-int main(int argc, char **argv) { return rt_run_on_big_stack(emit_main, argc, argv); }
+static int emit_main_with_cache_maintenance(int argc, char **argv) {
+  int status = emit_main(argc, argv);
+  // Finish while the compiler thread is still registered and before process shutdown.
+  prune_user_cache();
+  return status;
+}
+
+int main(int argc, char **argv) {
+  return rt_run_on_big_stack(emit_main_with_cache_maintenance, argc, argv);
+}

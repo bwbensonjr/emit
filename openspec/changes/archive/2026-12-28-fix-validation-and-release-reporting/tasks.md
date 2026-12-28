@@ -26,6 +26,7 @@
 - The native profile passed 88 of 89 suites. The remaining `global-roots` suite and the `file-streaming` control both passed in a rerun with access to macOS memory counters. The sandbox blocks the system call used by `/usr/bin/time -l`.
 - Source units passed 22 suites and targeted independent-host verification passed four. The source check matched all six bootstrap modules.
 - The committed implementation passed the version guard and release-source archive checks for 0.26.2. The compiler-input inventory found no changed inputs.
+- The GitHub full reference proof reached the cold `build --stdlib` completion line in `native-object-cache` and then aborted with an LLVM allocation failure. In a Linux arm64 container with LLVM 22.1.2, the original build was killed after that line on three cold runs, while the revised build exited zero on all three. Both revised cache suites passed on Linux arm64 and macOS arm64, with 35 portable-cache checks and 44 native-cache checks. The portable fixture covers maintenance and status propagation for explicit Scheme `exit`.
 
 ## Workflow follow-up
 

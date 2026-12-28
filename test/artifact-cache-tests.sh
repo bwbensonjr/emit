@@ -331,6 +331,27 @@ else
   bad "pruning touched the shared cache through an alias"
 fi
 
+exit_cache="$TMP/exit-cache"
+mkdir -p "$exit_cache"
+python3 - "$exit_cache/$old_portable.ll" <<'PY'
+import os
+import sys
+
+with open(sys.argv[1], "wb") as stream:
+    stream.truncate(300 * 1024 * 1024)
+os.utime(sys.argv[1], (1, 1))
+PY
+printf '(import (scheme base) (scheme process-context)) (exit 7)\n' > "$TMP/exit.scm"
+exit_status=0
+EMIT_CACHE="$exit_cache" EMIT_SHARED_CACHE= $RUN "$TMP/exit.scm" >/dev/null 2>"$TMP/exit.err" \
+  || exit_status=$?
+if [ "$exit_status" = 7 ] && [ ! -e "$exit_cache/$old_portable.ll" ]; then
+  ok "Scheme exit reports its status and completes cache maintenance"
+else
+  bad "Scheme exit status or cache maintenance (status $exit_status)"
+  cat "$TMP/exit.err"
+fi
+
 echo
 echo "artifact cache: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
