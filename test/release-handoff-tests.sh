@@ -495,6 +495,8 @@ for stage in merged tagged source-published homebrew nix oci; do expect "$stage"
 [ "$status" = 0 ] || fail "a complete release exited $status: $(cat "$work/out")"
 expect tagged ok "v0.3.0 at"
 expect source-published ok "releases/tag/v0.3.0"
+grep -qx "follow ${merged:0:12} -> released and available on every channel" "$work/err" \
+  || fail "a complete release summary: $(cat "$work/err")"
 grep -qx "commit=$merged" "$work/out" && grep -qx 'pull_request=https://github.com/fixture/emit/pull/20' "$work/out" \
   && grep -qx 'archive=openspec/changes/archive/2026-11-10-rel' "$work/out" && grep -qx 'tag=v0.3.0' "$work/out" \
   && grep -qx "sha256=$digest" "$work/out" && grep -qx 'tap_pr=https://github.com/fixture/tap/pull/5' "$work/out" \
@@ -554,9 +556,16 @@ pass
 printf 'docs\n' >> docs/README.md
 commit "docs: no release"
 git push -q origin main
-status=0; follow "$(git rev-parse HEAD)" || status=$?
+unchanged=$(git rev-parse HEAD)
+status=0; follow "$unchanged" || status=$?
 expect tagged skipped "unchanged"
+for stage in source-published homebrew nix oci; do expect "$stage" skipped "no release"; done
+for field in tag release sha256 tap_pr nix_pr oci_digest; do
+  grep -qx "$field=" "$work/out" || fail "a non-release merge reported $field"
+done
 [ "$status" = 0 ] || fail "a non-release merge exited $status"
+grep -qx "follow ${unchanged:0:12} -> VERSION unchanged, no release" "$work/err" \
+  || fail "a non-release merge summary: $(cat "$work/err")"
 pass
 
 if tools/release-handoff.sh preflight demo --bogus 2> "$work/err"; then fail "an unknown option was accepted"; fi

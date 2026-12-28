@@ -570,7 +570,13 @@ follow() {
   done
   printf '%s\n' "$report"
   case "$code" in
-    0) say "follow ${sha:0:12} -> released and available on every channel" ;;
+    0)
+      if grep -q '^stage=tagged status=skipped ' <<< "$report"; then
+        say "follow ${sha:0:12} -> VERSION unchanged, no release"
+      else
+        say "follow ${sha:0:12} -> released and available on every channel"
+      fi
+      ;;
     3) say "follow ${sha:0:12} -> pending" ;;
     *) say "follow ${sha:0:12} -> failed at $(grep -m1 'status=failed' <<< "$report" | sed 's/^stage=\([^ ]*\).*/\1/')" ;;
   esac

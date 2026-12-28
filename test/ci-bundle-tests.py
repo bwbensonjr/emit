@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Transport and trusted-run rejection fixtures; never build LLVM."""
 import copy
-from importlib.machinery import SourceFileLoader
 import io
 import json
 import os
@@ -15,11 +14,13 @@ import subprocess
 import unittest
 from unittest.mock import patch
 
+from path_import import load_module
+
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = "23.1.0-" + "a" * 40 + "-" + "b" * 40 + "-recipe-5"
 STAMP = "23.1.0 " + "a" * 40 + " " + "b" * 40 + " recipe-5\n"
-bundle = SourceFileLoader("bundle_fixture", str(ROOT / "tools/ci-bundle.py")).load_module()
-resolver = SourceFileLoader("resolver_fixture", str(ROOT / "tools/ci-resolve.py")).load_module()
+bundle = load_module("bundle_fixture", ROOT / "tools/ci-bundle.py")
+resolver = load_module("resolver_fixture", ROOT / "tools/ci-resolve.py")
 COMPATIBILITY = ".github/workflows/compatibility.yml"
 TRUSTED_REFRESH = ".github/workflows/dependency-preparation.yml"
 

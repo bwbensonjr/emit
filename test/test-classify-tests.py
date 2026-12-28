@@ -1,18 +1,15 @@
 #!/usr/bin/env python3
 """Policy fixtures run with no LLVM installation or native build."""
 
-import importlib.util
-from importlib.machinery import SourceFileLoader
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
 
+from path_import import load_module
 
 ROOT = Path(__file__).resolve().parent.parent
-spec = importlib.util.spec_from_file_location("classifier", ROOT / "tools/test-classify.py")
-policy = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(policy)
+policy = load_module("classifier", ROOT / "tools/test-classify.py")
 
 
 class ClassifierTests(unittest.TestCase):
@@ -65,7 +62,7 @@ class ClassifierTests(unittest.TestCase):
         for other in ("tools/ci-policy.py", "VERSION", ".github/workflows/compatibility.yml", "lib/srfi/1.sld"):
             self.assertTrue(policy.classify_paths([".agents/skills/x/SKILL.md", other])["code"], other)
         # The classifier and the CI policy agree on what is lightweight.
-        ci = SourceFileLoader("ci_policy_lightweight", str(ROOT / "tools/ci-policy.py")).load_module()
+        ci = load_module("ci_policy_lightweight", ROOT / "tools/ci-policy.py")
         self.assertEqual(ci.LIGHTWEIGHT, policy.LIGHTWEIGHT)
 
     def test_channel_inputs_rehearse_channels_only(self):
@@ -93,7 +90,7 @@ class ClassifierTests(unittest.TestCase):
         self.assertTrue(policy.classify_paths([], error="missing history")["channels"])
 
     def test_toolchain_inputs_require_an_executed_proof(self):
-        ci = SourceFileLoader("ci_policy_toolchain", str(ROOT / "tools/ci-policy.py")).load_module()
+        ci = load_module("ci_policy_toolchain", ROOT / "tools/ci-policy.py")
         for path in ("tools/ci-provision.sh", "tools/ci-bundle.py", "tools/ci-resolve.py",
                      "tools/ci-prepare.sh", ".github/workflows/prepare-toolchains.yml",
                      ".github/workflows/compatibility.yml", ".github/workflows/dependency-preparation.yml"):

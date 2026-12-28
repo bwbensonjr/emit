@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """CI plan, required-proof failure injection, and concurrency fixtures."""
-from importlib.machinery import SourceFileLoader
 import json
 import re
 from pathlib import Path
@@ -10,8 +9,10 @@ import tempfile
 sys.dont_write_bytecode = True
 import unittest
 
+from path_import import load_module
+
 ROOT = Path(__file__).resolve().parent.parent
-policy = SourceFileLoader("policy_fixture", str(ROOT / "tools/ci-policy.py")).load_module()
+policy = load_module("policy_fixture", ROOT / "tools/ci-policy.py")
 
 
 def classification(**overrides):
@@ -65,8 +66,7 @@ class PolicyTests(unittest.TestCase):
             self.assertFalse(plan["reference_full"])
 
     def test_classifier_reference_suites_are_accepted(self):
-        classifier = SourceFileLoader("classifier_policy_fixture",
-                                      str(ROOT / "tools/test-classify.py")).load_module()
+        classifier = load_module("classifier_policy_fixture", ROOT / "tools/test-classify.py")
         for path in ["src/emit.ss", "lib/emit/write.sld", "tools/test-classify.py"]:
             with self.subTest(path=path):
                 classified = classifier.classify_paths([path])
@@ -210,7 +210,7 @@ class PolicyTests(unittest.TestCase):
     def test_tag_with_unavailable_comparison_reuses_a_full_release_run(self):
         # The v0.11.1 regression: a tag push's `before` is all zeros, so the classifier falls back
         # to its conservative classification, toolchain included. That must not block reuse.
-        classifier = SourceFileLoader("classifier_tag_fixture", str(ROOT / "tools/test-classify.py")).load_module()
+        classifier = load_module("classifier_tag_fixture", ROOT / "tools/test-classify.py")
         fallback = classifier.classify_paths([], error="comparison unavailable: before is 0000000")
         self.assertTrue(fallback["toolchain"])
         tag = policy.plan(fallback, "tag", tree="a" * 40, sha="c" * 40)
