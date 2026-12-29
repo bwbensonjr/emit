@@ -2578,6 +2578,15 @@ val rt_root(val v) {
   root_append(v);
   return v;
 }
+/* The literal site owns this scanned cell. A standalone site keeps it for the
+ * executable's lifetime; JIT allocation teardown frees cells before unmapping
+ * the slots. The graph itself remains an ordinary collectable Scheme value. */
+val *rt_literal_cache_new(val graph) {
+  val *cell = (val *)GC_MALLOC_UNCOLLECTABLE(sizeof *cell);
+  if (!cell) rt_fatal("out of memory: literal cache cell");
+  *cell = graph;
+  return cell;
+}
 val rt_repl_state_ref(void)  { return rt_repl_cell(&rt_repl_state_cell, FALSE_V)[0]; }
 val rt_repl_state_set(val v) { rt_repl_cell(&rt_repl_state_cell, FALSE_V)[0] = v; return UNSPEC_V; }
 

@@ -73,6 +73,8 @@
 
 #include <gc/gc.h>
 
+#include "llvm/ExecutionEngine/Orc/ObjectLinkingLayer.h"
+
 #include "native-cache.h"
 #include "explicit-artifact.h"
 #include "jit-riscv64.h"         // riscv64 only: t1 call stubs (#246)
@@ -1586,7 +1588,7 @@ static std::function<std::string(const std::string &key, const std::string &labe
 
 // FNV-1a, the hash the Chez driver's stamp already uses.  Non-cryptographic by intent: it
 // guards against accidental staleness, not adversarial collision, and adds no dependency.
-static std::string fnv1a_hex(const std::string &bytes) {
+static std::string fnv1a_hex(StringRef bytes) {
   uint64_t h = 14695981039346656037ULL;
   for (unsigned char c : bytes) { h ^= (uint64_t)c; h *= 1099511628211ULL; }
   char buf[32];
@@ -1603,9 +1605,8 @@ static std::string fnv1a_hex(const std::string &bytes) {
 // compiler's identity".  Here the compiler is compiled in: those files are not what is
 // running, and in an install they need not exist at all.
 //
-// Memoized -- one ~1.7 MB pass per process, ~1-2 ms against the ~1.43 s it saves.  Returns
-// "" if we cannot identify ourselves, which disables caching rather than risking a wrong
-// key.
+// Memoized: read the executable once per process with a bulk reader, then hash
+// the bytes directly. An unreadable or empty executable disables caching.
 static std::string compiler_digest() {
   static std::string memo;
   static bool done = false;
@@ -1613,9 +1614,9 @@ static std::string compiler_digest() {
   done = true;
   std::string exe = exe_path();
   if (exe.empty()) return memo;
-  std::string bytes = read_file(exe);
-  if (bytes.empty()) return memo;
-  memo = fnv1a_hex(bytes);
+  auto bytes = MemoryBuffer::getFileAsStream(exe);
+  if (!bytes || (*bytes)->getBufferSize() == 0) return memo;
+  memo = fnv1a_hex((*bytes)->getBuffer());
   return memo;
 }
 
@@ -2761,6 +2762,63 @@ static void report_jit_memory() {
   for (const std::string &line : g_jit_memory->report()) vsay("jit memory " + line);
 }
 
+// The section contains only naturally aligned pointers to scanned GC cells.
+// JITLink runs the deallocation action before returning the section's memory
+// to either manager. There is nothing to do at finalization: sites start null
+// and only allocate cells when executed.
+class LiteralCachePlugin : public ObjectLinkingLayer::Plugin {
+public:
+  void modifyPassConfig(MaterializationResponsibility &, jitlink::LinkGraph &graph,
+                        jitlink::PassConfiguration &config) override {
+    if (graph.findSectionByName(sectionName(graph)))
+      config.PostFixupPasses.push_back(addCleanup);
+  }
+
+  Error notifyFailed(MaterializationResponsibility &) override { return Error::success(); }
+  Error notifyRemovingResources(JITDylib &, ResourceKey) override { return Error::success(); }
+  void notifyTransferringResources(JITDylib &, ResourceKey, ResourceKey) override {}
+
+private:
+  // Mach-O interprets zerofill as a section type, keeping the initially empty
+  // slots out of the executable's on-disk data segment. ELF uses the whole name.
+  static StringRef sectionName(const jitlink::LinkGraph &graph) {
+    return graph.getTargetTriple().isOSBinFormatMachO()
+        ? "__DATA,__emit_literal"
+        : "__DATA,__emit_literal,zerofill";
+  }
+
+  static shared::CWrapperFunctionBuffer release(const char *args, size_t size) {
+    using namespace shared;
+    return WrapperFunction<SPSError(SPSExecutorAddrRange)>::handle(
+        args, size, [](ExecutorAddrRange range) -> Error {
+          auto begin = range.Start.toPtr<void **>();
+          auto end = range.End.toPtr<void **>();
+          size_t released = 0;
+          for (auto slot = begin; slot != end; ++slot) {
+            if (!*slot) continue;
+            GC_FREE(*slot);
+            ++released;
+          }
+          if (released && std::getenv("EMIT_JIT_TEST_TRACE"))
+            std::fprintf(stderr, "jit literal cache: released %zu roots\n", released);
+          return Error::success();
+        }).release();
+  }
+
+  static Error addCleanup(jitlink::LinkGraph &graph) {
+    using namespace shared;
+    auto &section = *graph.findSectionByName(sectionName(graph));
+    for (auto *block : section.blocks()) {
+      ExecutorAddrRange range(block->getAddress(), block->getSize());
+      auto cleanup = WrapperFunctionCall::Create<SPSArgList<SPSExecutorAddrRange>>(
+          ExecutorAddr::fromPtr(&release), range);
+      if (!cleanup) return cleanup.takeError();
+      graph.allocActions().push_back({{}, std::move(*cleanup)});
+    }
+    return Error::success();
+  }
+};
+
 static Expected<std::unique_ptr<LLJIT>> create_emit_jit(JitOptLevel level) {
   auto target = JITTargetMachineBuilder::detectHost();
   if (!target) return target.takeError();
@@ -2838,17 +2896,20 @@ static Expected<std::unique_ptr<LLJIT>> create_emit_jit(JitOptLevel level) {
         return std::make_unique<ConcurrentIRCompiler>(std::move(machine),
                                                        g_native_adapter.get());
       });
+  auto jit = builder.create();
+  if (!jit) return jit.takeError();
+  auto *layer = dyn_cast<ObjectLinkingLayer>(&(*jit)->getObjLinkingLayer());
+  if (!layer)
+    return make_error<StringError>("literal caches require JITLink's ObjectLinkingLayer",
+                                   inconvertibleErrorCode());
+  layer->addPlugin(std::make_shared<LiteralCachePlugin>());
 #if defined(__riscv) && __riscv_xlen == 64
   // JITLink's stock riscv64 call stub clobbers t3, which carries the ninth fastcc
   // argument; replace it with one that uses t1 (src/jit-riscv64.h, issue #246).
-  auto jit = builder.create();
-  if (!jit) return jit.takeError();
   if (auto err = emit_riscv64::install_jit_stubs(**jit)) return std::move(err);
   vsay(emit_riscv64::jit_stub_note());
-  return jit;
-#else
-  return builder.create();
 #endif
+  return jit;
 }
 
 // Register the baked library set (mode 8) into the current session and return its modules

@@ -151,6 +151,30 @@ else
 fi
 want   "unit: the assigned lambda got an ordinary counter label" "$LL" \
        '^define fastcc i64 @"mutlib:code_[0-9]+"'
+reject "unit: own call to assigned f is indirect" "$LL" \
+       'call fastcc i64 @"mutlib:code:f"'
+
+# A known local code label does not mean the procedure is initialized yet.
+mkdir -p "$TMP/stable"
+cat > "$TMP/stable/local.sld" <<'EOF'
+(define-library (stable local)
+  (import (scheme base))
+  (export first)
+  (begin
+    (define (wrapper x) (later x))
+    (define first (wrapper 1))
+    (define (later x) (+ x 1))))
+EOF
+printf '(import (stable local))\nfirst\n' > "$TMP/stable.scm"
+$RUN --emit -L "$TMP" "$TMP/stable.scm" > "$TMP/stable.ll" 2> "$TMP/stable.err"
+want "unit: own call to unassigned later uses its known label" "$TMP/stable.ll" \
+     'call fastcc i64 @"stable.local:code:later"'
+if $RUN -L "$TMP" "$TMP/stable.scm" > "$TMP/stable.out" 2> "$TMP/stable.err"; then
+  bad "unit: direct call ran before later was initialized"
+else
+  want "unit: calling later before initialization still traps" "$TMP/stable.err" \
+       'call.*procedure'
+fi
 
 # --- 6. the arms that must NOT have moved ------------------------------------
 # Each failure fixture gets its own throwaway manifest: a path preloads every library

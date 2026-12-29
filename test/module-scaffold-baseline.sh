@@ -1037,6 +1037,15 @@ REF=test/module-scaffold-baseline.sha256
 # demo-specific definitions that gain a checked flonum loop. Their generic
 # bodies match the previous bodies after the same normalization.
 
+# reduce-startup-literal-and-tensor-costs (#253, #260): all 84 hashes change
+# because the three baked modules use same-library direct calls and (scheme
+# base) adds a lazy literal slot. Of the other units, only nine demo programs
+# have changed bodies, all with lazy literal sites and the same function sets.
+# The (scheme cxr), (scheme file), and (scheme read) dependencies use direct
+# calls too. The before capture matches the previous manifest, and the demo
+# value suite passes with the new IR. Total capture: 142,705,492 -> 135,595,406
+# bytes. No demo is added or removed.
+
 # The shipped Chez-free front half emits the exact IR the JIT path would run.
 ensure_runner () {
   make emit >/dev/null 2>&1 || { echo "fatal: could not build emit"; exit 1; }

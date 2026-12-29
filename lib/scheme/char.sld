@@ -23,16 +23,16 @@
                 ((> cp b) (loop (+ mid 1) hi))
                 (else #t))))))
 
-    (define (uc-map table cp fallback)
-      (let loop ((lo 0) (hi (- (quotient (vector-length table) 2) 1)))
+    (define (uc-full-map-index table cp)
+      (let loop ((lo 0) (hi (- (quotient (vector-length table) 3) 1)))
         (if
           (> lo hi)
-          fallback
-          (let* ((mid (quotient (+ lo hi) 2)) (i (* mid 2)) (key (vector-ref table i)))
+          #f
+          (let* ((mid (quotient (+ lo hi) 2)) (i (* mid 3)) (key (vector-ref table i)))
             (cond
               ((< cp key) (loop lo (- mid 1)))
               ((> cp key) (loop (+ mid 1) hi))
-              (else (vector-ref table (+ i 1))))))))
+              (else i))))))
 
     (define (char-alphabetic? ch)
       (uc-in-ranges? %unicode-alphabetic (char->integer ch)))
@@ -55,8 +55,17 @@
                   (else (- cp zero))))))))
 
     (define (uc-simple table ch)
-      (let* ((cp (char->integer ch)) (m (uc-map table cp #f)))
-        (if m (integer->char (car m)) ch)))
+      (let ((cp (char->integer ch)))
+        (let loop ((lo 0) (hi (- (quotient (vector-length table) 2) 1)))
+          (if (> lo hi)
+              ch
+              (let* ((mid (quotient (+ lo hi) 2))
+                     (i (* mid 2))
+                     (key (vector-ref table i)))
+                (cond
+                  ((< cp key) (loop lo (- mid 1)))
+                  ((> cp key) (loop (+ mid 1) hi))
+                  (else (integer->char (vector-ref table (+ i 1))))))))))
     (define (char-upcase ch) (uc-simple %unicode-simple-up ch))
     (define (char-downcase ch) (uc-simple %unicode-simple-down ch))
     (define (char-foldcase ch) (uc-simple %unicode-simple-fold ch))
@@ -75,20 +84,32 @@
 
     ;; Prepend one forward mapping to a reverse accumulator.  Each output scalar is
     ;; consed exactly once; the final reverse/list->string makes construction linear.
-    (define (uc-prepend-reversed xs acc)
-      (if (null? xs)
+    (define (uc-prepend-reversed scalars i end acc)
+      (if (= i end)
           acc
-          (uc-prepend-reversed (cdr xs) (cons (integer->char (car xs)) acc))))
-    (define (uc-string-map table s)
-      (let loop ((i 0) (acc '()))
-        (if (= i (string-length s))
-            (list->string (reverse acc))
-            (let* ((cp (char->integer (string-ref s i)))
-                   (mapping (uc-map table cp (list cp))))
-              (loop (+ i 1) (uc-prepend-reversed mapping acc))))))
-    (define (string-upcase s) (uc-string-map %unicode-full-up s))
-    (define (string-downcase s) (uc-string-map %unicode-full-down s))
-    (define (string-foldcase s) (uc-string-map %unicode-full-fold s))
+          (uc-prepend-reversed scalars
+                               (+ i 1)
+                               end
+                               (cons (integer->char (vector-ref scalars i)) acc))))
+    (define (uc-string-map table scalars s)
+      (let ((length (string-length s)))
+        (let loop ((i 0) (acc '()))
+          (if (= i length)
+              (list->string (reverse acc))
+              (let* ((ch (string-ref s i))
+                     (index (uc-full-map-index table (char->integer ch))))
+                (if index
+                    (let ((start (vector-ref table (+ index 1)))
+                          (width (vector-ref table (+ index 2))))
+                      (loop (+ i 1)
+                            (uc-prepend-reversed scalars start (+ start width) acc)))
+                    (loop (+ i 1) (cons ch acc))))))))
+    (define (string-upcase s)
+      (uc-string-map %unicode-full-up %unicode-full-up-scalars s))
+    (define (string-downcase s)
+      (uc-string-map %unicode-full-down %unicode-full-down-scalars s))
+    (define (string-foldcase s)
+      (uc-string-map %unicode-full-fold %unicode-full-fold-scalars s))
 
     (define (uc-string-chain op a b rest)
       (if (not (op (string-foldcase a) (string-foldcase b)))

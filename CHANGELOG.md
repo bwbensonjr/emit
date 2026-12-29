@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.26.3
+
+### Changes
+
+- Standalone programs, `emit run`, and loaded libraries reuse quoted pair graphs after
+  first evaluation. Incremental REPL expressions retain their existing behavior.
+- The character libraries use static numeric Unicode tables, reducing emitted IR and
+  initialization work. Both changes address #253.
+- Fixed-arity calls through stable bindings in the same library use direct code labels.
+  This reduces dispatch in Malt tensor traversal. Addresses #260.
+
+### Fixes
+
+- Startup reads and hashes the executable's cache identity with less CPU work. Addresses #295.
+
 ## 0.26.2
 
 ### Fixes

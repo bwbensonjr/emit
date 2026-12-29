@@ -21,4 +21,6 @@
                 (cond
                   ((< cp a) (loop lo (- mid 1)))
                   ((> cp b) (loop (+ mid 1) hi))
-                  (else (vector-ref %unicode-general-category (+ i 2)))))))))))
+                  (else (vector-ref %unicode-category-names
+                                    (vector-ref %unicode-general-category
+                                                (+ i 2))))))))))))

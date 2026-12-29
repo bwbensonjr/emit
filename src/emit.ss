@@ -60,6 +60,9 @@
 (define str-table #f)
 (define slot-table '()) ; symbol name -> its interned-symbol cache slot (design D5)
 (define loc-table '()) ; file name -> its private C-string global (design D3)
+(define cache-pair-literals? #f)
+(define literal-slot-table #f)
+(define unit-fixed-calls #f)
 (define (reset-symbols!)
   (set! sym-globals '())
   (set! sym-table '())
@@ -68,6 +71,9 @@
   (set! flo-table '())
   (set! str-table #f)
   (set! slot-table '())
+  (set! cache-pair-literals? #f)
+  (set! literal-slot-table #f)
+  (set! unit-fixed-calls #f)
   (set! sym-n 0))
 (define (symbol-globals) (concat-strings (reverse sym-globals)))
 
@@ -570,7 +576,74 @@
   (set! *const-memo* #f)
   (set! *static-memo* #f)
   (set! *static-class* #f)
-  (encode-const* d))
+  (if (and cache-pair-literals?
+           (or (pair? d)
+               (and (vector? d) (not (vector-static? d)) (vector-reaches-pair? d))))
+      (encode-cached-pair-graph d)
+      (encode-const* d)))
+
+;; A vector can contain a pair through other vectors, including cycles. Pairs
+;; already qualify on their own, so a search can stop at the first one it sees.
+(define (vector-reaches-pair? root)
+  (let ([seen (make-eq-hash-table)])
+    (let visit ([d root])
+      (cond
+        [(pair? d) #t]
+        [(or (not (vector? d)) (hash-table-ref/default seen d #f)) #f]
+        [else (hash-table-set! seen d #t)
+              (let loop ([i 0])
+                (and (< i (vector-length d))
+                     (or (visit (vector-ref d i)) (loop (+ i 1)))))]))))
+
+;; Repeated emission of one source datum (e.g. ordinary and optional entries)
+;; uses the same slot. Distinct literal graphs are never structurally merged.
+(define (literal-slot d)
+  (unless literal-slot-table
+    (set! literal-slot-table (make-eq-hash-table))
+    (set! sym-globals (cons "declare ptr @rt_literal_cache_new(i64)\n" sym-globals)))
+  (or
+    (hash-table-ref/default literal-slot-table d #f)
+    (let ([slot (string-append "@.emit.litcache." (number->string sym-n))])
+      (set! sym-n (+ sym-n 1))
+      (set! sym-globals
+        (cons
+          (string-append
+            slot
+            " = private global ptr null, section \"__DATA,__emit_literal,zerofill\", align 8\n")
+          sym-globals))
+      (hash-table-set! literal-slot-table d slot)
+      slot)))
+
+(define (encode-cached-pair-graph d)
+  (let* ([slot (literal-slot d)]
+         [cell (fresh-temp)]
+         [empty (fresh-temp)]
+         [from current-bb]
+         [miss (fresh-bb "literal.init")]
+         [ready (fresh-bb "literal.ready")])
+    (emit! (string-append cell " = load ptr, ptr " slot))
+    (emit! (string-append empty " = icmp eq ptr " cell ", null"))
+    (emit! (string-append "br i1 " empty ", label %" miss ", label %" ready))
+    (start-bb miss)
+    (let* ([value (encode-const* d)] [new-cell (fresh-temp)] [built current-bb])
+      (emit!
+        (string-append new-cell " = call ptr @rt_literal_cache_new(i64 " value ")"))
+      (emit! (string-append "store ptr " new-cell ", ptr " slot))
+      (emit! (string-append "br label %" ready))
+      (start-bb ready)
+      (let* ([root (fresh-temp)] [value (fresh-temp)])
+        (emit! (string-append root
+                              " = phi ptr [ "
+                              cell
+                              ", %"
+                              from
+                              " ], [ "
+                              new-cell
+                              ", %"
+                              built
+                              " ]"))
+        (emit! (string-append value " = load i64, ptr " root))
+        value))))
 
 ;; Immediates encode inline to an operand with no emission.  Heap constants are
 ;; memoized by object identity; recursive aggregates publish their allocation
@@ -856,6 +929,22 @@
       (string-append "@" label)))
 
 ;; --- expression emission: ev returns an operand; et terminates the block ---
+(define (emit-closure-app f args env cp tail? tc?)
+  (let* ([aops (map-lr (lambda (a) (ev a env cp tc?)) args)]
+         [fop (ev f env cp tc?)]
+         [target
+           (and unit-fixed-calls
+                (match f
+                  [(global-ref ,name) (hash-table-ref/default unit-fixed-calls name #f)]
+                  [else #f]))])
+    (if (and target (= (caddr target) (length aops)))
+        (begin
+          ;; A library initializer can call this code before the callee's
+          ;; definition runs. Only its code-pointer lookup can be skipped.
+          (emit! (string-append "call void @rt_check_callable(i64 " fop ")"))
+          (emit-direct-app (cadr target) aops tail? tc? fop #f))
+        (emit-app fop aops tail? tc?))))
+
 (define (ev e env cp tc?)
   (match e
     [(const ,d) (encode-const d)]
@@ -933,9 +1022,7 @@
       (let* ([aops (map-lr (lambda (a) (ev a env cp tc?)) args)]
              [fop (ev f env cp tc?)])
         (emit-apply fop aops #f tc?))]
-    [(app ,f ,args) (let* ([aops (map-lr (lambda (a) (ev a env cp tc?)) args)]
-                           [fop (ev f env cp tc?)])
-                      (emit-app fop aops #f tc?))]
+    [(app ,f ,args) (emit-closure-app f args env cp #f tc?)]
     [(self-app ,label ,args) ; direct self-call (B-self)
       (let ([aops (map-lr (lambda (a) (ev a env cp tc?)) args)])
         (emit-self-app label aops #f tc? cp))]
@@ -958,9 +1045,7 @@
       (let* ([aops (map-lr (lambda (a) (ev a env cp tc?)) args)]
              [fop (ev f env cp tc?)])
         (emit-apply fop aops #t tc?))]
-    [(app ,f ,args) (let* ([aops (map-lr (lambda (a) (ev a env cp tc?)) args)]
-                           [fop (ev f env cp tc?)])
-                      (emit-app fop aops #t tc?))]
+    [(app ,f ,args) (emit-closure-app f args env cp #t tc?)]
     [(self-app ,label ,args) ; direct self-call in tail position
       (let ([aops (map-lr (lambda (a) (ev a env cp tc?)) args)])
         (emit-self-app label aops #t tc? cp))]
@@ -2559,6 +2644,7 @@
     [(program ,defs ,entry)
       (set! *arity* (max-arity defs))
       (reset-symbols!)
+      (set! cache-pair-literals? #t)
       ;; emit bodies first (populating the symbol-global accumulator), then
       ;; assemble with the private string constants prepended to the module.
       (let* ([body (concat-strings (map-lr (lambda (d) (emit-code-def d *arity*))
@@ -2886,6 +2972,7 @@
     [(program ,defs ,entry)
       (set! *arity* repl-arity)
       (reset-symbols!)
+      (set! cache-pair-literals? #t)
       (let* ([body (concat-strings (map-lr (lambda (d) (emit-code-def d *arity*))
                                            defs))]
              [ent (emit-entry/inits entry init-libs)]
@@ -2939,10 +3026,17 @@
                 (cons (list (quote program) cdefs (list (quote seq) marker e))
                       (fold-location-progs (cddr progs)))]))]))
 
-(define (emit-library-batch progs0 library-name)
+(define (emit-library-batch progs0 library-name known-procs)
   (define progs (fold-location-progs progs0))
   (reset-emit!)
   (reset-symbols!)
+  (set! cache-pair-literals? #t)
+  ;; The call interface is complete only after lowering the entire unit,
+  ;; including assignments in bodies and commands that follow the call site.
+  (set! unit-fixed-calls (make-eq-hash-table))
+  (for-each
+    (lambda (p) (when (null? (cdddr p)) (hash-table-set! unit-fixed-calls (car p) p)))
+    known-procs)
   (set! *emit-unit* library-name)
   ;; Ownership, not spelling, distinguishes local slots from imported targets.
   ;; Hygienic introduced names and source identifiers may contain colons.
