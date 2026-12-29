@@ -94,6 +94,17 @@ nothing is rerun. `pr` reuses the branch's open pull request and edits it in pla
 `--ready` until the archive is committed. Nothing in the handoff merges: **merging the reviewed
 versioned pull request is the release approval.**
 
+Before marking the draft ready, put a separate `Fixes #N` entry in its body for each issue
+that the change completes. Use `Refs #N` for partial fixes and record the remaining work on
+the issue. Run the following command from the change branch and compare GitHub's output
+with the intended closures.
+
+```sh
+gh pr view --json closingIssuesReferences --jq '.closingIssuesReferences[].number'
+```
+
+If an issue is missing or unexpected, update the draft and check the list again before `--ready`.
+
 ## Release lifecycle
 
 Reports from the handoff and from `follow` use these stages, and never report a later stage early:
