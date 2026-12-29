@@ -3671,7 +3671,25 @@ over release builds it arrives with 0.25.0 (0.081 s on 0.24.0, 0.084 s on 0.25.0
 time on the JIT side, under either memory policy; the program's own compile, admit and
 materialize steps are no slower. 0.26.0 adds about 1.4 ms more of the same kind (0.083 s to
 0.085 s, installed builds), equally under `EMIT_JIT_MEMORY=pages`, so not from the region
-chain. The cause was not found and it stays open on #295.
+chain. That release left the startup question open.
+
+**v0.26.3 follow-up.** The executable read and hash optimization in
+`reduce-startup-literal-and-tensor-costs` reduced the warm startup cost. A direct check of
+clean v0.23.0 and v0.26.3 installs on macOS 26.6.2 arm64 used LLVM 23.1.4 and libgc 8.2.12.
+`emit run -O2 hello.scm` printed `hello` and a newline in every run. Both releases ran outside
+a project manifest with the shared Emit cache disabled. Each cold sample used a fresh user
+cache directory, with the OS file cache warm. The two sessions reversed the alternating order.
+
+| Check | Pairs | Median paired wall change | Median paired user CPU change |
+| --- | ---: | ---: | ---: |
+| Cold, defaults | 60 | -145.1 ms | -86.1 ms |
+| Warm, defaults | 40 | -14.2 ms | -13.6 ms |
+| Cold, `--emit` | 24 | -208.0 ms | -153.2 ms |
+| Cold, pages on v0.26.3 | 24 | -149.7 ms | -95.7 ms |
+
+Deltas are v0.26.3 minus v0.23.0. The two cold default medians were -144.2 and -146.7 ms,
+with a pooled 95% median interval of -151.0 to -142.0 ms. The original regression did not
+reproduce. [Issue #295 closure evidence](https://github.com/bwbensonjr/emit/issues/295#issuecomment-8203552529) records the build commands and ordered cold deltas.
 
 ---
 
