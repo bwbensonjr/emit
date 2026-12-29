@@ -1,7 +1,7 @@
 {
-  "version": "0.26.2",
-  "tag": "v0.26.2",
-  "commit": "5316acb5520104aeddd9693526ecd0fe9af45984",
-  "archive_url": "https://github.com/bwbensonjr/emit/releases/download/v0.26.2/emit-0.26.2.tar.gz",
-  "sha256": "36e161e4085af896bc0482e1ce5a543f12b2b1097affabaadb8ae8077d2f1229"
+  "version": "0.26.3",
+  "tag": "v0.26.3",
+  "commit": "fbf1f85f6a2820f05801c437b64592f93e5a113c",
+  "archive_url": "https://github.com/bwbensonjr/emit/releases/download/v0.26.3/emit-0.26.3.tar.gz",
+  "sha256": "0f32a94b3fb0d559770834551a28ceda0f7d1f55f59f126701541c2ab3fca297"
 }
