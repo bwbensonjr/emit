@@ -11,7 +11,7 @@ The resulting plan goes to stdout; narration goes to stderr (docs/OUTPUT.md).
 """
 import argparse
 import io
-from importlib.machinery import SourceFileLoader
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -21,7 +21,16 @@ import zipfile
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parent.parent
-policy = SourceFileLoader("ci_policy", str(ROOT / "tools/ci-policy.py")).load_module()
+
+
+def load_module(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+policy = load_module("ci_policy", ROOT / "tools/ci-policy.py")
 
 WORKFLOW = "compatibility.yml"
 REQUIRED_JOB = "Required validation"
@@ -133,7 +142,7 @@ def repository():
 
 def dry_run_plan(sha, event):
     """Approximate the CI plan for SHA from its first-parent diff, for local inspection."""
-    classifier = SourceFileLoader("ci_classifier", str(ROOT / "tools/test-classify.py")).load_module()
+    classifier = load_module("ci_classifier", ROOT / "tools/test-classify.py")
     paths = subprocess.check_output(["git", "diff", "--name-only", "--no-renames", f"{sha}^1", sha],
                                     cwd=ROOT, text=True).split()
     tree = subprocess.check_output(["git", "rev-parse", f"{sha}^{{tree}}"], cwd=ROOT, text=True).strip()

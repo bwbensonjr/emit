@@ -1879,11 +1879,11 @@ pressing, since it is not specific to this change at all.
 
 ---
 
-## P17 — The artifact cache has no eviction
+## P17 — Writable artifact cache size
 
 **Related performance issue** [#256](https://github.com/bwbensonjr/emit/issues/256).
 
-**Status:** ☐ open
+**Status:** resolved in `fix-validation-and-release-reporting` (0.26.2).
 
 **Symptom.** Nothing ever removes a cache entry. Measured on a developer machine after a single
 `./run-all-tests.sh` plus a day's iteration: **398 files, 7.2 MB** in `~/Library/Caches/emit`.
@@ -1908,25 +1908,29 @@ files totaling 7,688,572 bytes across nine isolated caches: three profiles each 
 `(mylib)`, and `(scheme char)`. Objects dominate that number; metadata and last-written stamps are
 small. The Unicode table unit is the outlier at about 1.49 MB per profile.
 
-**Why it has not mattered yet.** 7.2 MB is nothing, the location is `$EMIT_CACHE`-overridable,
-and `rm -rf ~/Library/Caches/emit` is always safe — the cache is a pure accelerator, so deleting
-it costs one recompile and nothing else. That is the whole reason this is filed as debt rather
-than fixed with the change that created it.
+**Current baseline.** On macOS 26.6.2 arm64 with LLVM 23.1.4 and libgc 8.2.12, build
+`5ed345df` with `make emit`, copy the executable beside it, and append one newline byte to the
+copy to give it a distinct identity. Give both binaries the same empty `EMIT_CACHE` and set
+`EMIT_SHARED_CACHE` to the empty string. For each binary in first, second, first order, run
+`test/modules/prog-mylib.scm` with `emit run -O0` and `emit run -O1`, then build and run it with
+`emit build`. Use `--manifest test/modules/emit-libs.scm` for both commands. All invocations
+produced `142`. The repeated first binary reported portable, native, and pruned-entry reuse.
 
-**When it will matter.** A CI machine that builds many binaries, or a user who keeps a checkout
-for a year. The orphaning is the sharp edge: a stale `baked-` entry is 1 MB that can never be
-served again, because its key names a binary that no longer exists.
+| Cache files | First binary | After second binary | First binary again |
+| --- | ---: | ---: | ---: |
+| Baked portable | 3 / 1,718,143 bytes | 6 / 3,436,286 bytes | 6 / 3,436,286 bytes |
+| Full user portable | 6 / 14,507 bytes | 12 / 29,014 bytes | 12 / 29,014 bytes |
+| Pruned portable | 13 / 82,436 bytes | 26 / 164,872 bytes | 26 / 164,872 bytes |
+| Native | 16 / 1,124,054 bytes | 32 / 2,248,108 bytes | 32 / 2,248,108 bytes |
 
-**Fix sketch, cheapest first.** (1) On a successful store, unlink other entries of the same kind
-whose compiler digest is not the running one — precise, needs no policy, and reclaims exactly
-the orphans. (2) A total-size cap with LRU by mtime. (3) An `emit cache` verb (`--path`,
-`--clear`), which is also the discoverable answer to "where does this live?".
-
-**Value:** low — it is disk, not time, and the manual remedy is one `rm`. **Cost:** low–med —
-(1) is a few lines at one call site; (2) and (3) are policy and CLI surface.
-
-**OpenSpec change:** none — see `chez-free-unit-pipeline`'s design, which recorded this as an
-open question and deliberately left it out of scope.
+**Eviction.** The 256 MiB budget counts the larger of logical size and 4 KiB per recognized file.
+Oldest publication first preserves reuse across identities while the entries fit and requires
+no writes on cache hits. With two compilers populating a cache seeded with 400 MiB of sparse
+fixture payloads, the pressure test removed six files from the two oldest groups, reclaiming
+209,715,200 logical bytes. The pruning pass reported 213,742,784 bytes charged, including new
+publications observed at that point. Both invocations produced the same output. The sparse test
+measures logical retention under pressure and does not estimate a startup speedup or physical
+disk blocks released. Reproduce it with `bash tools/test.sh --suite artifact-cache-baked-set`.
 
 ---
 

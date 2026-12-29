@@ -1377,6 +1377,11 @@ user cache when it is unset; an ordinary command never modifies the install pref
 disposable. After confirming the resolved cache path, removing either its `native-` entries or the
 whole Emit cache is safe and only makes the next execution compile again.
 
+**Writable cache size.** Emit checks a 256 MiB budget after writing to the user cache. It
+charges at least 4 KiB per recognized cache file and evicts the oldest stored entry groups
+across portable and native artifacts when the cache is over budget. A cache miss after eviction
+uses the normal compile path. Cleanup is best effort, and verbose output reports what it removed.
+
 **The shared tier.** An installation may also carry a read-only **shared cache**,
 `share/emit/library-cache` (change: prebuilt-shared-stdlib-cache). The installed binary prepares
 it with `emit build --stdlib --shared` when it is installed.

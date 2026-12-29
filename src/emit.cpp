@@ -42,12 +42,14 @@
 #include "llvm/Support/Error.h"
 #include "llvm/TargetParser/Host.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <csetjmp>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <fstream>
 #include <sstream>
 #include <iostream>
@@ -61,6 +63,7 @@
 #include <unistd.h>
 #include <sys/wait.h>
 #include <sys/stat.h>
+#include <sys/file.h>
 #include <dirent.h>
 #include <limits.h>
 #include <fcntl.h>
@@ -1690,6 +1693,217 @@ static std::string shared_cache_location(std::string *origin = nullptr) {
   return manifest.empty() ? std::string() : dir_of(manifest) + "/library-cache";
 }
 
+static constexpr uint64_t kUserCacheBudget = 256ULL * 1024 * 1024;
+static constexpr uint64_t kUserCacheCheckInterval = 16ULL * 1024 * 1024;
+static uint64_t g_user_cache_written = 0;
+
+static bool lock_cache_directory(int fd, int operation) {
+  int result;
+  do { result = ::flock(fd, operation); } while (result < 0 && errno == EINTR);
+  return result == 0;
+}
+
+struct CacheFile {
+  std::string name;
+  struct stat info;
+  bool witness;
+};
+
+struct CacheGroup {
+  std::vector<CacheFile> files;
+  std::pair<time_t, long> newest{};
+};
+
+static std::pair<time_t, long> cache_file_mtime(const struct stat &info) {
+#ifdef __APPLE__
+  return {info.st_mtimespec.tv_sec, info.st_mtimespec.tv_nsec};
+#else
+  return {info.st_mtim.tv_sec, info.st_mtim.tv_nsec};
+#endif
+}
+
+static uint64_t cache_file_charge(const CacheFile &file) {
+  return std::max<uint64_t>(4096, file.info.st_size);
+}
+
+static bool cache_decimal(StringRef digits) {
+  return !digits.empty() && std::all_of(digits.begin(), digits.end(), [](char ch) {
+    return ch >= '0' && ch <= '9';
+  });
+}
+
+static bool consume_cache_digest(StringRef &key, bool allow_baked = false) {
+  auto [prefix, field] = key.rsplit('-');
+  key = prefix;
+  return (allow_baked && field == "baked") ||
+         (field.size() == 16 && std::all_of(field.begin(), field.end(), [](char ch) {
+           return (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f');
+         }));
+}
+
+// Recognize the exact filename fields before considering a file in a user-supplied
+// directory. Keep this allocation-free, including on cold stdlib preparation.
+static StringRef cache_file_key(StringRef name, bool &temporary, bool &witness) {
+  auto [key, suffix] = name.rsplit('.');
+  temporary = suffix.starts_with("tmp");
+  if (temporary) {
+    if (!cache_decimal(suffix.drop_front(3))) return {};
+    auto without_temp = key.rsplit('.');
+    key = without_temp.first;
+    suffix = without_temp.second;
+  }
+  bool native = key.starts_with("native-");
+  bool unit = key.starts_with(native ? "native-unit-" : "unit-");
+  bool shaken = key.starts_with("shake-");
+  witness = suffix == "stamp" || suffix == "artifact";
+  bool portable_payload = !native && (suffix == "ll" || suffix == "sources" ||
+                                     (unit && (suffix == "artifact" || suffix == "exports")));
+  if (native && suffix == "o") {
+    auto [stem, index] = key.rsplit('.');
+    if (!cache_decimal(index)) return {};
+    key = stem;
+  } else if (suffix != "stamp" && suffix != "meta" && !portable_payload) {
+    return {};
+  }
+
+  StringRef stem = key;
+  if ((native || unit || shaken) && !consume_cache_digest(key)) return {};
+  if (shaken && !consume_cache_digest(key, /*allow_baked=*/true)) return {};
+  if (!consume_cache_digest(key)) return {};
+  auto [kind, version] = key.rsplit('-');
+  if (!version.consume_front("v") || !cache_decimal(version)) return {};
+  if (unit || shaken) {
+    StringRef prefix = native ? "native-unit-" : (unit ? "unit-" : "shake-");
+    if (!kind.consume_front(prefix) || kind.size() < 2 || !kind.ends_with(":")) return {};
+  } else if (kind != (native ? "native-baked" : "baked")) {
+    return {};
+  }
+  return stem;
+}
+
+static uint64_t scan_cache(DIR *dir, std::map<std::string, CacheGroup> *groups = nullptr) {
+  const time_t temp_cutoff = std::time(nullptr) - 24 * 60 * 60;
+  uint64_t total = 0;
+  while (const dirent *item = ::readdir(dir)) {
+    StringRef name(item->d_name);
+    bool temporary, witness;
+    StringRef key = cache_file_key(name, temporary, witness);
+    if (key.empty()) continue;
+    CacheFile file{{}, {}, witness};
+    if (::fstatat(::dirfd(dir), item->d_name, &file.info, AT_SYMLINK_NOFOLLOW) != 0 ||
+        !S_ISREG(file.info.st_mode)) continue;
+    total += cache_file_charge(file);
+    if (!groups || (temporary && file.info.st_mtime >= temp_cutoff)) continue;
+    auto &group = (*groups)[(temporary ? name : key).str()];
+    group.newest = std::max(group.newest, cache_file_mtime(file.info));
+    file.name = name.str();
+    group.files.push_back(std::move(file));
+  }
+  return total;
+}
+
+static bool cache_file_unchanged(int fd, const CacheFile &file) {
+  struct stat current;
+  return ::fstatat(fd, file.name.c_str(), &current, AT_SYMLINK_NOFOLLOW) == 0 &&
+         S_ISREG(current.st_mode) && current.st_ino == file.info.st_ino &&
+         current.st_dev == file.info.st_dev && current.st_size == file.info.st_size &&
+         cache_file_mtime(current) == cache_file_mtime(file.info) &&
+         current.st_ctime == file.info.st_ctime;
+}
+
+static void prune_user_cache() {
+  if (!g_user_cache_written) return;
+  g_user_cache_written = 0;
+  auto begin = SteadyClock::now();
+  std::string path = cache_dir();
+  DIR *dir = ::opendir(path.c_str());
+  if (!dir) return;
+  int fd = ::dirfd(dir);
+  struct stat user, shared;
+  std::string shared_path = shared_cache_location();
+  if (::fstat(fd, &user) != 0 ||
+      (!shared_path.empty() && ::stat(shared_path.c_str(), &shared) == 0 &&
+       shared.st_dev == user.st_dev && shared.st_ino == user.st_ino) ||
+      !lock_cache_directory(fd, LOCK_EX)) {
+    ::closedir(dir);
+    return;
+  }
+
+  uint64_t total = scan_cache(dir);
+  uint64_t removed = 0;
+  size_t files = 0;
+  if (total > kUserCacheBudget) {
+    // Most caches fit. Allocate entry groups only on an actual eviction pass.
+    ::rewinddir(dir);
+    std::map<std::string, CacheGroup> groups;
+    total = scan_cache(dir, &groups);
+    std::vector<CacheGroup *> order;
+    for (auto &group : groups) order.push_back(&group.second);
+    std::stable_sort(order.begin(), order.end(), [](auto *a, auto *b) {
+      return a->newest < b->newest;
+    });
+    for (auto *group : order) {
+      if (total <= kUserCacheBudget) break;
+      auto &members = group->files;
+      if (!std::all_of(members.begin(), members.end(),
+                       [fd](const auto &file) { return cache_file_unchanged(fd, file); }))
+        continue;
+      // Readers check publication witnesses first. Stop before deleting payloads
+      // if a witness cannot be removed.
+      std::stable_partition(members.begin(), members.end(),
+                            [](const auto &file) { return file.witness; });
+      for (const auto &file : members) {
+        if (::unlinkat(fd, file.name.c_str(), 0) != 0) break;
+        total -= cache_file_charge(file);
+        removed += file.info.st_size;
+        ++files;
+      }
+    }
+  }
+  ::closedir(dir);
+  if (files || total > kUserCacheBudget)
+    vsay("cache: prune " + path + "  [" + std::to_string(files) + " files, " +
+         std::to_string(removed) + " bytes removed, " + std::to_string(total) +
+         " bytes charged, " + ms_text(elapsed_ms(begin, SteadyClock::now())) + "]");
+}
+
+// Publications hold a shared directory lock only while writing their files.
+// Cleanup takes the exclusive lock after the publishing scope has released it.
+class UserCachePublication {
+  int fd = -1;
+  bool user;
+
+public:
+  explicit UserCachePublication(bool cached = true)
+      : user(cached && g_cache_dir_override.empty()) {
+    if (!user) return;
+    fd = ::open(cache_dir().c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (fd >= 0 && !lock_cache_directory(fd, LOCK_SH)) {
+      ::close(fd);
+      fd = -1;
+    }
+  }
+
+  ~UserCachePublication() {
+    if (fd < 0) return;
+    ::close(fd);
+    if (g_user_cache_written >= kUserCacheCheckInterval) prune_user_cache();
+  }
+
+  bool available() const { return !user || fd >= 0; }
+
+  void wrote(size_t bytes) const {
+    if (!user) return;
+    // Scheme's exit can end the process without returning to the C++ command wrapper.
+    static const int registered = std::atexit(prune_user_cache);
+    (void)registered;
+    g_user_cache_written += std::max<size_t>(4096, bytes);
+  }
+
+  UserCachePublication(const UserCachePublication &) = delete;
+  UserCachePublication &operator=(const UserCachePublication &) = delete;
+};
+
 // The shared tier entries are READ from, before the user cache; never written by an
 // ordinary command.  "" when there is none -- disabled, not installed, or not a directory
 // -- in which case lookups skip it without a word.
@@ -1787,9 +2001,10 @@ static std::string cache_stamp_text(const std::string &kind, const std::string &
 
 // Write `text` to `path` through a temporary file and an atomic rename (design D8).  The
 // default suite runs many `emit` processes concurrently under EMIT_JOBS, so several race
-// to populate a cold cache; rename means a reader sees a whole file or none, and a loser
-// of the race overwrites with identical bytes.  No locking.
-static bool cache_write_atomic(const std::string &path, const std::string &text) {
+// to populate a cold cache; rename means a reader sees a whole file or none. The
+// publication lock coordinates with eviction and still allows parallel writers.
+static bool cache_write_atomic(const std::string &path, const std::string &text,
+                               const UserCachePublication &publication) {
   std::ostringstream tmp;
   tmp << path << ".tmp" << (long)getpid();
   {
@@ -1803,6 +2018,7 @@ static bool cache_write_atomic(const std::string &path, const std::string &text)
     ::remove(tmp.str().c_str());
     return false;
   }
+  publication.wrote(text.size());
   return true;
 }
 
@@ -2026,8 +2242,9 @@ static bool cache_store_entry(const std::string &stem, const std::string &what,
                               const std::string &extra,
                               const std::string &keys,
                               const std::string &sources,
-                              const std::vector<std::string> &modules) {
-  if (stem.empty()) return false;
+                              const std::vector<std::string> &modules,
+                              const UserCachePublication &publication) {
+  if (stem.empty() || !publication.available()) return false;
   rt_repl_set(15, keys.data(), (intptr_t)keys.size());
   intptr_t r = compiler_entry();
   if (status_of(r) != "ok") return false;
@@ -2038,10 +2255,12 @@ static bool cache_store_entry(const std::string &stem, const std::string &what,
     joined += modules[i];
   }
   // Stamp LAST: it is the completeness witness the reader checks first.
-  if (!cache_write_atomic(stem + ".ll", joined)) return false;
-  if (!cache_write_atomic(stem + ".meta", meta)) return false;
-  if (!sources.empty() && !cache_write_atomic(stem + ".sources", sources)) return false;
-  if (!cache_write_atomic(stem + ".stamp", cache_stamp_text(kind, label, extra))) return false;
+  if (!cache_write_atomic(stem + ".ll", joined, publication)) return false;
+  if (!cache_write_atomic(stem + ".meta", meta, publication)) return false;
+  if (!sources.empty() && !cache_write_atomic(stem + ".sources", sources, publication))
+    return false;
+  if (!cache_write_atomic(stem + ".stamp", cache_stamp_text(kind, label, extra), publication))
+    return false;
   g_cache_bytes += joined.size() + meta.size() + sources.size();
   vsay("cache: " + what + " stored -> " + stem + ".ll");
   return true;
@@ -2063,7 +2282,7 @@ static bool cache_load_baked_set(std::vector<std::string> &modules,
 
 static bool cache_store_baked_set(const std::vector<std::string> &modules) {
   return cache_store_entry(cache_stem(), "baked set", "baked", "", "",
-                    /*keys=*/"", /*sources=*/"", modules);
+                    /*keys=*/"", /*sources=*/"", modules, UserCachePublication());
 }
 
 // --- one library unit, compiled from disk (change: chez-free-unit-pipeline) ---
@@ -2133,12 +2352,14 @@ static bool make_artifact(const std::string &key, const std::string &path,
 }
 
 static bool publish_artifact(const std::string &stem, const std::string &ir,
-                             const std::string &exports, const ExplicitArtifact &artifact) {
+                             const std::string &exports, const ExplicitArtifact &artifact,
+                             const UserCachePublication &publication) {
+  if (!publication.available()) return false;
   // The sidecar authenticates both complete payloads. Interleaved producers can
   // cause a miss, but an old sidecar cannot admit a mixed generation.
-  return cache_write_atomic(stem + ".ll", ir) &&
-         cache_write_atomic(stem + ".exports", exports) &&
-         cache_write_atomic(stem + ".artifact", artifact_text(artifact)) &&
+  return cache_write_atomic(stem + ".ll", ir, publication) &&
+         cache_write_atomic(stem + ".exports", exports, publication) &&
+         cache_write_atomic(stem + ".artifact", artifact_text(artifact), publication) &&
          read_file(stem + ".ll") == ir && read_file(stem + ".exports") == exports &&
          read_file(stem + ".artifact") == artifact_text(artifact);
 }
@@ -2264,9 +2485,10 @@ static bool cache_store_unit(const std::string &key, const std::string &path,
   if (stem.empty()) return false;
   std::vector<std::string> modules;
   modules.push_back(ir);
+  UserCachePublication publication;
   cache_store_entry(stem, "library " + key, "unit", key, source_key_of(path),
-                    /*keys=*/key + "\n", manifest_text, modules);
-  return publish_artifact(stem, ir, exports, artifact);
+                    /*keys=*/key + "\n", manifest_text, modules, publication);
+  return publish_artifact(stem, ir, exports, artifact, publication);
 }
 
 // --- target-specific native object cache -----------------------------------
@@ -2339,11 +2561,15 @@ static bool native_entry_load(const std::string &stem, const std::string &identi
 static bool native_entry_store(const std::string &stem, const std::string &identity,
                                const std::vector<std::string> &objects) {
   if (stem.empty() || objects.empty() || cache_bypassed_for_dump()) return false;
+  UserCachePublication publication;
+  if (!publication.available()) return false;
   ::remove((stem + ".stamp").c_str());
   for (size_t i = 0; i < objects.size(); ++i)
-    if (!cache_write_atomic(stem + "." + std::to_string(i) + ".o", objects[i])) return false;
-  if (!cache_write_atomic(stem + ".meta", native_metadata(identity, objects))) return false;
-  return cache_write_atomic(stem + ".stamp", native_stamp(identity));
+    if (!cache_write_atomic(stem + "." + std::to_string(i) + ".o", objects[i], publication))
+      return false;
+  if (!cache_write_atomic(stem + ".meta", native_metadata(identity, objects), publication))
+    return false;
+  return cache_write_atomic(stem + ".stamp", native_stamp(identity), publication);
 }
 
 class NativeObjectAdapter final : public ObjectCache {
@@ -2840,7 +3066,7 @@ static void shake_units(std::vector<std::string> &modules,
     one.push_back(pruned);
     cache_store_entry(cache_entry_stem("shake", key, src_id + "-" + root_key),
                       "pruned " + key, "shake", key, src_id + "-" + root_key,
-                      /*keys=*/key + "\n", sources, one);
+                      /*keys=*/key + "\n", sources, one, UserCachePublication());
   }
 }
 
@@ -5026,7 +5252,8 @@ static int emit_lib(int argc, char **argv) {
   ensure_parent_dir(dir + "/x");             // make DIR itself
   std::string ll_path = dir + "/" + base + ".ll";
   std::string exp_path = dir + "/" + base + ".exports";
-  if (!publish_artifact(dir + "/" + base, prog_ir, exports_datum, artifact)) {
+  if (!publish_artifact(dir + "/" + base, prog_ir, exports_datum, artifact,
+                        UserCachePublication(false))) {
     std::cerr << "emit lib: cannot publish complete artifacts at " << dir + "/" + base << "\n";
     return 1;
   }
@@ -5352,4 +5579,13 @@ static int emit_main(int argc, char **argv) {
 // fix-arity-stack-and-scheme-time, design D2): the compiler, a JIT-run program, and the
 // REPL all execute Scheme, and a built executable enters through the same function, so
 // `emit run` reaches the same recursion depth as the program it delivers.
-int main(int argc, char **argv) { return rt_run_on_big_stack(emit_main, argc, argv); }
+static int emit_main_with_cache_maintenance(int argc, char **argv) {
+  int status = emit_main(argc, argv);
+  // Finish while the compiler thread is still registered and before process shutdown.
+  prune_user_cache();
+  return status;
+}
+
+int main(int argc, char **argv) {
+  return rt_run_on_big_stack(emit_main_with_cache_maintenance, argc, argv);
+}

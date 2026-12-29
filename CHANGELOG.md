@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.26.2
+
+### Fixes
+
+- CI proof reuse and its policy checks run on Python 3.15. Fixes #301.
+- Release handoff reports that an unchanged `VERSION` merge produced no release. Fixes #303.
+- Emit prunes older portable and native artifacts when its writable cache exceeds 256 MiB.
+  Fixes #256.
+
 ## 0.26.1
 
 ### Changes

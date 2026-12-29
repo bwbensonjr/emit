@@ -5,7 +5,6 @@ Responses are replayed, not fetched. Their shapes follow the real 0.11.0 records
 269b8b9 is associated with pull request #199, whose head 4fdd4d3 ran Source compatibility as run
 44898188684 in bwbensonjr/emit.
 """
-from importlib.machinery import SourceFileLoader
 import contextlib
 import io
 import json
@@ -16,9 +15,11 @@ import zipfile
 sys.dont_write_bytecode = True
 import unittest
 
+from path_import import load_module
+
 ROOT = Path(__file__).resolve().parent.parent
 os.environ["EMIT_VERBOSITY"] = "verbose"
-reuse = SourceFileLoader("ci_reuse_fixture", str(ROOT / "tools/ci-reuse.py")).load_module()
+reuse = load_module("ci_reuse_fixture", ROOT / "tools/ci-reuse.py")
 policy = reuse.policy
 
 REPO = "bwbensonjr/emit"
@@ -176,7 +177,7 @@ class ReuseTests(unittest.TestCase):
     def test_tag_with_unavailable_comparison_reuses_the_release_run(self):
         # ... but the current run's conservative flag does not block reuse. That flag is always set
         # for a tag, whose new ref has no comparison base (the v0.11.1 regression).
-        classifier = SourceFileLoader("classifier_reuse_fixture", str(ROOT / "tools/test-classify.py")).load_module()
+        classifier = load_module("classifier_reuse_fixture", ROOT / "tools/test-classify.py")
         fallback = classifier.classify_paths([], error="comparison unavailable: before is 0000000")
         tag = policy.plan(fallback, "tag", tree=TREE, sha=MERGE)
         release = executed(categories=["release"], archive=True)

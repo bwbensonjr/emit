@@ -97,6 +97,17 @@ got=$(EMIT_CACHE="$C5" "$TMP/emit-copy" run "$TMP/p.scm" 2>/dev/null)
 n5=$(ls "$C5" 2>/dev/null | grep -c '\.stamp$' || true)
 [ "$n5" -ge 2 ] && ok "a differing binary writes its own entry rather than reusing ($n5 stamps)" \
   || bad "expected a second entry for the differing binary, found $n5 stamp(s)"
+for binary in build/emit "$TMP/emit-copy"; do
+  EMIT_CACHE="$C5" EMIT_VERBOSITY=verbose "$binary" run "$TMP/p.scm" \
+    > "$TMP/reuse.out" 2> "$TMP/reuse.err"
+  if [ "$(cat "$TMP/reuse.out")" = "$WANT" ] &&
+     grep -q 'cache: baked set reused' "$TMP/reuse.err" &&
+     grep -q 'native object reused for baked set' "$TMP/reuse.err"; then
+    ok "${binary##*/} reuses its own portable and native entries below the budget"
+  else
+    bad "${binary##*/} lost cache reuse below the budget"
+  fi
+done
 
 # --- degradation ---------------------------------------------------------------------
 # Each of these must produce the right answer with no error, because the cache is never
@@ -241,6 +252,105 @@ got=$(EMIT_CACHE="$C12" $RUN "$TMP/p.scm" 2>/dev/null)
 ls "$C12"/*.tmp* >/dev/null 2>&1 \
   && bad "temporary files were left behind by the race" \
   || ok "the race left no temporary files"
+
+# Sparse files model pressure across generations and tiers without writing 400 MiB in CI.
+pressure="$TMP/pressure"
+shared="$TMP/shared"
+mkdir -p "$pressure" "$shared"
+old_portable=baked-v5-1111111111111111
+old_native=native-unit-ulib:-v1-2222222222222222-3333333333333333
+newer=shake-ulib:-v6-4444444444444444-baked-5555555555555555
+python3 - "$pressure" "$shared" "$old_portable" "$old_native" "$newer" <<'PY'
+import os
+from pathlib import Path
+import sys
+import time
+
+pressure, shared = map(Path, sys.argv[1:3])
+portable, native, newer = sys.argv[3:]
+
+for folder, stem, payload, size, age in (
+    (pressure, portable, ".ll", 100, 180000),
+    (pressure, native, ".0.o", 100, 150000),
+    (pressure, newer, ".ll", 200, 90000),
+    (shared, portable, ".ll", 300, 180000),
+):
+    for suffix, mib in ((payload, size), (".meta", 0), (".stamp", 0)):
+        path = folder / (stem + suffix)
+        with path.open("wb") as stream:
+            stream.truncate(mib * 1024 * 1024)
+        timestamp = time.time() - age
+        os.utime(path, (timestamp, timestamp))
+
+(pressure / "baked-not-an-entry.ll").write_text("unrelated")
+(pressure / (portable + ".ll.tmp1")).write_text("in progress")
+(pressure / "native-baked-v1-6666666666666666-7777777777777777.0.o").symlink_to(
+    shared / (portable + ".ll")
+)
+PY
+for binary in build/emit "$TMP/emit-copy"; do
+  EMIT_CACHE="$pressure" EMIT_SHARED_CACHE="$shared" EMIT_VERBOSITY=verbose \
+    "$binary" run "$TMP/p.scm" > "$TMP/${binary##*/}.out" 2> "$TMP/${binary##*/}.err" &
+  if [ "$binary" = build/emit ]; then
+    first_writer=$!
+  else
+    second_writer=$!
+  fi
+done
+writer_status=0
+wait "$first_writer" || writer_status=1
+wait "$second_writer" || writer_status=1
+if [ "$writer_status" = 0 ] &&
+   [ "$(cat "$TMP/emit.out")" = "$WANT" ] && [ "$(cat "$TMP/emit-copy.out")" = "$WANT" ]; then
+  ok "both compiler installations execute during cache pruning"
+else
+  bad "cache pruning disrupted a concurrent command"
+fi
+if [ ! -e "$pressure/$old_portable.ll" ] && [ ! -e "$pressure/$old_portable.meta" ] &&
+   [ ! -e "$pressure/$old_portable.stamp" ] && [ ! -e "$pressure/$old_native.0.o" ] &&
+   [ ! -e "$pressure/$old_native.meta" ] && [ ! -e "$pressure/$old_native.stamp" ] &&
+   [ -f "$pressure/$newer.ll" ] && [ -f "$pressure/$newer.stamp" ] &&
+   grep -q 'cache: prune .*6 files, 209715200 bytes removed' \
+     "$TMP/emit.err" "$TMP/emit-copy.err"; then
+  ok "256 MiB budget evicts both old groups and preserves the newer group"
+else
+  bad "portable and native eviction or reporting under pressure"
+fi
+if [ "$(cat "$pressure/baked-not-an-entry.ll")" = unrelated ] &&
+   [ "$(cat "$pressure/$old_portable.ll.tmp1")" = 'in progress' ] &&
+   [ -L "$pressure/native-baked-v1-6666666666666666-7777777777777777.0.o" ] &&
+   [ -f "$shared/$old_portable.ll" ] && [ -f "$shared/$old_portable.stamp" ]; then
+  ok "pruning leaves unrelated files, live temporaries, symlinks, and shared artifacts alone"
+else
+  bad "pruning touched a file outside its scope"
+fi
+got=$(EMIT_CACHE="$shared" EMIT_SHARED_CACHE="$shared/." $RUN "$TMP/p.scm" 2>/dev/null)
+if [ "$got" = "$WANT" ] && [ -f "$shared/$old_portable.ll" ]; then
+  ok "pruning skips a writable path that aliases the shared cache"
+else
+  bad "pruning touched the shared cache through an alias"
+fi
+
+exit_cache="$TMP/exit-cache"
+mkdir -p "$exit_cache"
+python3 - "$exit_cache/$old_portable.ll" <<'PY'
+import os
+import sys
+
+with open(sys.argv[1], "wb") as stream:
+    stream.truncate(300 * 1024 * 1024)
+os.utime(sys.argv[1], (1, 1))
+PY
+printf '(import (scheme base) (scheme process-context)) (exit 7)\n' > "$TMP/exit.scm"
+exit_status=0
+EMIT_CACHE="$exit_cache" EMIT_SHARED_CACHE= $RUN "$TMP/exit.scm" >/dev/null 2>"$TMP/exit.err" \
+  || exit_status=$?
+if [ "$exit_status" = 7 ] && [ ! -e "$exit_cache/$old_portable.ll" ]; then
+  ok "Scheme exit reports its status and completes cache maintenance"
+else
+  bad "Scheme exit status or cache maintenance (status $exit_status)"
+  cat "$TMP/exit.err"
+fi
 
 echo
 echo "artifact cache: $pass passed, $fail failed"
