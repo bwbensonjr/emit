@@ -48,7 +48,7 @@
         (loop (+ i 3)
               (cons (list (vector-ref table i)
                           (vector-ref table (+ i 1))
-                          (vector-ref table (+ i 2)))
+                          (vector-ref %unicode-category-names (vector-ref table (+ i 2))))
                     out)))))
 
 (define (active-ranges cp ranges)

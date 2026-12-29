@@ -2643,7 +2643,7 @@
                                                defined-names
                                                import-env-alist)])
         (list
-          (emit-library-batch progs name)
+          (emit-library-batch progs name (unit-procs))
           (export-table-datum
             name
             export-table
@@ -2711,7 +2711,7 @@
         ;; reachability graph models, and an importer that reached the macro is exactly
         ;; what put its referenced bindings in `keep-roots` (design D6).  So the pruned
         ;; table carries the same interface the whole table does.
-        (list (emit-library-batch progs name)
+        (list (emit-library-batch progs name (unit-procs))
               (export-table-datum
                 name
                 export-table

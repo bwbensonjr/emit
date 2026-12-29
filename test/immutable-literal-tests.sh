@@ -112,9 +112,88 @@ check symbol-vector \
   '"vector-set!: immutable vector"'
 check quoted-pairs \
   '(define (q) (quote (1 2)))
-   (set-car! (q) 9)
-   (write (q))' \
-  '(1 2)'
+   (let ((value (q)))
+     (set-car! value 9)
+     (write value))' \
+  '(9 2)'
+say "quoted pair cache: shared cyclic graph and fresh cons (run and build)"
+check quoted-pair-cache "$(cat test/hot-path/quoted-pair-cache.scm)" '(#f #t #t #t #t 7 3)'
+check_build quoted-pair-cache '(#f #t #t #t #t 7 3)'
+cat > "$TMP/quoted-pair-owner.scm" <<'EOF'
+(define (pick use?) (if use? '(1 2) '(3 4)))
+(pick #t)
+(pick #t)
+0
+EOF
+for policy in packed pages; do
+  if EMIT_JIT_MEMORY="$policy" EMIT_JIT_TEST_TRACE=1 EMIT_VERBOSITY=quiet \
+      build/emit run --no-prelude "$TMP/quoted-pair-owner.scm" \
+        > "$TMP/quoted-pair-owner.out" 2> "$TMP/quoted-pair-owner.err" &&
+      [ "$(cat "$TMP/quoted-pair-owner.out")" = 0 ] &&
+      [ "$(grep '^jit literal cache:' "$TMP/quoted-pair-owner.err")" = \
+        'jit literal cache: released 1 roots' ]; then
+    ok "quoted-pair cache released only the reached site ($policy)"
+  else
+    bad "quoted-pair cache ownership ($policy)"
+    tail -5 "$TMP/quoted-pair-owner.err"
+  fi
+done
+mkdir -p "$TMP/lib/literal"
+cat > "$TMP/lib/literal/live.sld" <<'EOF'
+(define-library (literal live)
+  (import (scheme base))
+  (export kept)
+  (begin (define (kept) '(kept . live))))
+EOF
+cat > "$TMP/lib/literal/broken.sld" <<'EOF'
+(define-library (literal broken)
+  (import (scheme base) (literal live))
+  (export failed)
+  (begin
+    (define (reached) '(before . failure))
+    (reached)
+    (kept)
+    (define failed (error "literal initializer failed"))))
+EOF
+cat > "$TMP/library-owner.repl" <<'EOF'
+(import (literal live))
+(define saved (kept))
+(import (literal broken))
+(eq? saved (kept))
+EOF
+for policy in packed pages; do
+  cache="$TMP/library-cache-$policy"
+  for state in cold warm fallback; do
+    if [ "$state" = fallback ]; then
+      for object in "$cache"/native-unit-literal.broken:*.o; do
+        [ -f "$object" ] && printf 'truncated' > "$object"
+      done
+    fi
+    case "$state" in
+      cold|fallback) native_event='generated' ;;
+      warm) native_event='reused' ;;
+    esac
+    if EMIT_CACHE="$cache" EMIT_SHARED_CACHE='' EMIT_JIT_MEMORY="$policy" \
+        EMIT_JIT_TEST_TRACE=1 EMIT_VERBOSITY=verbose build/emit repl -L "$TMP/lib" \
+          < "$TMP/library-owner.repl" > "$TMP/library-owner.out" 2> "$TMP/library-owner.err" &&
+        [ "$(cat "$TMP/library-owner.out")" = '#t' ] &&
+        grep -q "native object $native_event for library literal.broken:" "$TMP/library-owner.err" &&
+        grep -q 'library init trap: literal initializer failed' "$TMP/library-owner.err" &&
+        [ "$(grep '^jit literal cache:' "$TMP/library-owner.err")" = \
+          "$(printf 'jit literal cache: released 1 roots\njit literal cache: released 1 roots')" ]; then
+      ok "quoted-pair library owners survive init failure and release at exit ($policy, $state)"
+    else
+      bad "quoted-pair library ownership ($policy, $state)"
+      tail -10 "$TMP/library-owner.err"
+    fi
+  done
+done
+repl prompt-quoted-pairs '(#t #f 2)' <<'EOF'
+(define (q) '(1 2))
+(define saved q)
+(define (q) '(2 3))
+(list (equal? (saved) '(1 2)) (eq? (saved) (saved)) (car (q)))
+EOF
 check empty-range \
   '(write (list (msg (lambda () (string-fill! "abc" #\z 1 1)))
                (msg (lambda () (vector-copy! #() 0 #())))))' \
