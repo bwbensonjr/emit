@@ -74,6 +74,20 @@ Avoid an unbounded output buffer that turns a printer benchmark into a buffer
 growth benchmark. Verify the bytes using a separate correctness run or bounded
 capture, then time the unchanged work with the declared sink.
 
+For application traversal, hold inputs and arithmetic fixed while comparing
+registration disabled, registration without rendering, and an explicit rendering
+case. Include a program without the application dependency. Use link maps and
+section sizes to identify the roots keeping renderer code in the delivered
+binary. Report those bytes separately from traversal allocations, registration
+CPU, and callback CPU.
+
+For command startup, compare outside any project manifest and separate cold
+misses from warmed caches. Account for wall and process CPU across front-end
+work, host and JIT setup, cache access, object admission and materialization,
+initializers, guest execution, and shutdown. Report any residual against external
+process measurements. Where applicable compare both JIT memory policies with
+identical inputs. Confirm the end-to-end effect in an uninstrumented build.
+
 ## Measure mechanisms and execution separately
 
 Use instrumented builds for allocation counts, requested bytes, graph capacity,

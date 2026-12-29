@@ -1698,7 +1698,15 @@ timings, raw samples, and the compiler-IR byte-identity hash are in the change's
 
 **Related performance issue** [#253](https://github.com/bwbensonjr/emit/issues/253).
 
-**Kind:** speed + size · **Value:** low–med · **Cost:** med · **OpenSpec change:** `immutable-literals-and-hot-path-sweep` (half B, vectors and bytevectors) · ☑ done for vectors and bytevectors of constants; pairs and vectors holding a symbol or pair stay open
+**Kind:** speed + size · **Value:** low–med · **Cost:** med · **OpenSpec changes:** `immutable-literals-and-hot-path-sweep` (constant vectors and bytevectors), `reduce-startup-literal-and-tensor-costs` (owned pair graphs).
+
+Standalone programs, `emit run`, and loaded library instances now lazily construct each
+reached pair-containing graph once. For 100,000 evaluations of a four-pair site the
+allocation probe counted four pair constructors instead of 400,000; the small standalone
+executable grew by 8 bytes with Mach-O zero-fill storage. Incremental prompt code still
+constructs pair graphs on each evaluation. See the [quoted-pair measurements](../openspec/changes/archive/2026-12-29-reduce-startup-literal-and-tensor-costs/measurements.md#quoted-pair-ownership-and-lowering)
+for collector ownership, teardown, and lowering measurements. The original observations
+below describe the earlier implementation.
 
 A quoted **pair, vector, or bytevector** is not a constant in the emitted code — it is a
 *constructor call sequence* that runs every time control reaches it. `encode-const`
@@ -2241,6 +2249,11 @@ and must peak at least 4x above.
 `defer-manifest-library-init` (fix 1, landed) · ☐ — **fix 1 is done and measured below**; the
 item stays open on fixes 2 and 3, which are what remains of REPL startup.
 
+`reduce-startup-literal-and-tensor-costs` addresses the data representation in fix 3.
+The `(scheme char)` native object falls from about 1.11 MB to 315 KB, and the `(emit char)`
+object from 533 KB to 92 KB. Numeric table rows are static; only the bounded category
+vocabulary needs interning. See the [Unicode measurements](../openspec/changes/archive/2026-12-29-reduce-startup-literal-and-tensor-costs/measurements.md#unicode-import-smoke-comparison).
+
 **Symptom.** `emit repl` in this repository takes **2.21 s** to reach a usable prompt, and
 **1.82 s** of that is a single library the session never imports. Measured arm64 darwin, best of
 five, `HEAD` = a68046e, one trivial form on stdin, warm cache throughout:
@@ -2604,10 +2617,13 @@ for every pull request, not only release pull requests, was declined. Numbers in
 
 **Related performance issue** [#260](https://github.com/bwbensonjr/emit/issues/260).
 
-**OpenSpec change:** `improve-writer-performance` isolates generic writer costs;
-tensor traversal and renderer-retention optimization remain unscheduled. The
-original measurements below come from the combined custom-writer and tensor-object
-implementation.
+**OpenSpec changes:** `improve-writer-performance` isolates generic writer costs;
+`reduce-startup-literal-and-tensor-costs` reduces traversal dispatch. Fixed-arity calls
+through stable library-local bindings bypass the closure code-pointer load while retaining
+the callable check. The registered renderer remains reachable through its type descriptor.
+See [Malt traversal and retained renderer code](../openspec/changes/archive/2026-12-29-reduce-startup-literal-and-tensor-costs/measurements.md#malt-traversal-and-retained-renderer-code)
+for the separate CPU, allocation, and link-map comparisons. The original measurements
+below come from the combined custom-writer and tensor-object implementation.
 
 Malt moved to the [emit-packages](https://github.com/bwbensonjr/emit-packages) collection after these measurements; its
 library paths below are now under that repository's `lib/`, and the measurement
@@ -3559,6 +3575,13 @@ codepoint eagerly where an ASCII string keeps no index.
 
 **Status:** ☑ done · **Kind:** memory · **OpenSpec change:** `retention-output-and-jit-fixes`
 (evidence: its [`measurements.md`](../openspec/changes/archive/2026-12-22-retention-output-and-jit-fixes/measurements.md)).
+
+The separate process-startup residual in #295 was traced in part to repeated per-process
+work reading and hashing the executable. `reduce-startup-literal-and-tensor-costs`
+uses LLVM's bulk read and keeps the same cache identity bytes. With and without the
+read change on the same compiler snapshot, paired warm packed wall time fell by
+24 to 29 ms across two sessions. See the [startup phase attribution](../openspec/changes/archive/2026-12-29-reduce-startup-literal-and-tensor-costs/measurements.md#startup-phase-attribution-and-candidate)
+for `pages`, `--emit`, and production controls.
 
 **Symptom.** A program that called `read` 2,000,000 times peaked at 133 MB, against 3.4 MB for
 the same loop calling `read-char`, and its live heap grew by about 16 bytes per call. A library
