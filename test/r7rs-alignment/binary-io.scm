@@ -28,7 +28,7 @@
 (show (guard (e (#t 'malformed)) (utf8->string (bytevector 255))))
 (define path "alignment-bytes.bin")
 ;; A binary output file port that is flushed and still open reads back through a binary
-;; input port.  It runs first, so the write below leaves the tracked file as committed.
+;; input port.
 (define fo2 (open-binary-output-file path))
 (write-u8 1 fo2)
 (write-bytevector (bytevector 2 3 4 5) fo2 1 3)
