@@ -1859,6 +1859,30 @@
       "legacy": []
     },
     {
+      "id": "repl-redefinition-chez",
+      "label": "REPL redefinition stores into the existing session global",
+      "command": [
+        "chez",
+        "--libdirs",
+        "src",
+        "--script",
+        "test/repl-redefinition-tests.ss"
+      ],
+      "profiles": [
+        "units"
+      ],
+      "categories": [
+        "compiler",
+        "runtime"
+      ],
+      "isolation": "readonly",
+      "chez": true,
+      "coverage": [
+        "repl-redefinition-chez"
+      ],
+      "legacy": []
+    },
+    {
       "id": "reader-refill-chez",
       "label": "reader refill: piecewise input reads as whole",
       "command": [

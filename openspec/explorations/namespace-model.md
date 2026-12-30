@@ -22,9 +22,12 @@ maps a free identifier to `(global-ref sym)` via a flat `name→sym` alist, or e
 ```
   BATCH        every top-level define -> its own symbol; one letrec; whole program.
   REPL         make-repl-env = #(name->sym alist, generation)
-               each define -> a GENERATION-mangled symbol  x.g0, x.g1, ...
-               redefinition allocates a fresh generation; earlier-compiled forms keep
-               the symbol they captured, later forms resolve to the newest (parse.ss:210).
+               each new name -> a GENERATION-mangled symbol  x.g0, x.g1, ...
+               redefining a session global stores into its existing generation, so
+               every form, earlier-compiled ones included, sees the new value; only a
+               name not yet a session global (new, imported, primitive, a macro) gets
+               a fresh generation (`repl-define-slot!`, parse.ss; change
+               repl-redefinition-in-place, #306).
                per-form modules: defined globals get slots; referenced-but-not-defined
                globals are emitted as `external global` and resolve across the JITDylib.
 ```
@@ -67,7 +70,7 @@ because a symbol name is the **cross-unit ABI**.
 
 ```
   REPL session names   ── GENERATION-mangled (x.g0, x.g1)
-                          ephemeral, session-local, supports redefinition.
+                          ephemeral, session-local, redefined in place.
                           Fine because nothing OUTSIDE a session imports from it.
 
   Module export names   ── DETERMINISTIC, module-qualified (e.g.  lib:name  or  hash)
@@ -140,9 +143,10 @@ library. No rework of resolution or emission.
   characters / long library names)? Must be LLVM-symbol-legal and collision-free.
 - **Library identity**: how `(import (foo bar))` maps to an on-disk `.exports`/`.ll` (search
   path) vs. a session-loaded module.
-- **Redefinition vs. imports in the REPL**: can a session `define` shadow an imported name?
-  (Flat REPL already lets a later define win; imports should follow the same last-wins-in-
-  session rule, leaving the library's own binding intact.)
+- **Redefinition vs. imports in the REPL** (resolved): a session `define` of an imported name
+  creates a session global, so later forms use it while earlier forms and the library keep the
+  library's binding (`cross-unit-direct-calls` D4). Later definitions of that name update the
+  session global in place (`repl-redefinition-in-place` D2).
 - **Prelude partitioning timing**: keep the monolithic implicit prelude for v0 and split into
   `(scheme *)` libraries later, or split up front?
 - **Macro export representation** in `.exports`: serialized `syntax-rules` source (matches the

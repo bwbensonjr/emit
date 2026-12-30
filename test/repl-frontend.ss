@@ -53,16 +53,20 @@
          (repl-lower-form env '(+ x 1))
          '(primcall %+ (global-ref x.g0) (const 1))))
 
-;; 2. Redefinition: a later form uses the newest generation.
+;; 2. Redefinition stores into the name's existing session global, so every form
+;;    -- including one compiled earlier -- sees the new value (change:
+;;    repl-redefinition-in-place).
 (let ([env (make-repl-env)])
   (reset-counter!)
   (repl-lower-form env '(define y 1))
-  (repl-lower-form env '(define y 2))
-  (check "y resolves to latest generation y.g1"
-         (repl-env-lookup env 'y) 'y.g1)
-  (check "sum uses the latest y.g1"
+  (check "redefinition stores into the existing y.g0"
+         (repl-lower-form env '(define y 2))
+         '(global-set! y.g0 (const 2)))
+  (check "y still resolves to y.g0"
+         (repl-env-lookup env 'y) 'y.g0)
+  (check "sum uses y.g0"
          (repl-lower-form env '(+ y y))
-         '(primcall %+ (global-ref y.g1) (global-ref y.g1))))
+         '(primcall %+ (global-ref y.g0) (global-ref y.g0))))
 
 ;; 3. Forward reference is rejected.
 (let ([env (make-repl-env)])
@@ -80,14 +84,14 @@
                                     (eq? (cadr t) 'f.g0)
                                     (mentions? 'f.g0 (caddr t)))))))
 
-;; 5. A value definition registers after its init, so the init sees the previous
-;;    binding: (define w 10) then (define w (+ w 1)) reads the old w.g0.
+;; 5. A value definition's init sees the previous binding: (define w 10) then
+;;    (define w (+ w 1)) reads w.g0 and stores the sum back into it.
 (let ([env (make-repl-env)])
   (reset-counter!)
   (repl-lower-form env '(define w 10))
-  (check "value redefinition reads previous generation"
+  (check "value redefinition reads and stores the existing generation"
          (repl-lower-form env '(define w (+ w 1)))
-         '(global-set! w.g1 (primcall %+ (global-ref w.g0) (const 1)))))
+         '(global-set! w.g0 (primcall %+ (global-ref w.g0) (const 1)))))
 
 ;; 6. The whole front-end pipeline lowers a form to L-code carrying the global
 ;;    nodes (no unbound-variable crash from `lower`).

@@ -300,6 +300,21 @@ else
   bad "REPL: redefinition/captured binding (got: $(printf '%s' "$out" | tr '\n' '/'))"
 fi
 
+# --- a second redefinition stores into the session global, never the library's slot -------
+# (change: repl-redefinition-in-place, design D2).  The first `car` shadows the import with a
+# session global; the second stores into that global.  use-car, compiled before either, keeps
+# (scheme base)'s car, so no store reached the library's slot; use-car2, compiled against the
+# session global, sees the second definition.
+out="$(printf '%s\n' '(define (use-car p) (car p))' '(define (car x) 99)' \
+        '(define (use-car2 p) (car p))' '(define (car x) 98)' \
+        '(list (car (list 1 2)) (use-car2 (list 1 2)) (use-car (list 1 2)))' \
+        | EMIT_VERBOSITY=quiet build/emit repl 2>/dev/null | tr -d ' >' | grep -v '^$')"
+if [ "$out" = "(98981)" ]; then
+  ok "REPL: a second redefinition updates the session global and leaves the library's car"
+else
+  bad "REPL: second redefinition of car (got: $(printf '%s' "$out" | tr '\n' '/'))"
+fi
+
 # --- the optional-argument entry (change: immutable-literals-and-hot-path-sweep, D7) ----
 # A variadic body that only takes its rest list apart gets a minimum + 1 entry, advertised
 # as a sixth call-row field; a known call with exactly that count builds no rest list.

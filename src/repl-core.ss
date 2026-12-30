@@ -387,6 +387,12 @@
         ;; program does (design D3); `lower` consults the table before the form's single
         ;; location.  Every other form clears it, so no entry outlives its group.
         (set-toplevel-locations! (if group? (toplevel-form-locations forms) (quote ())))
+        ;; A definition of a name that is already a session global stores into that
+        ;; global (change: repl-redefinition-in-place, design D1), so map each such
+        ;; renamed target to it before anything registers a generation.
+        (repl-map-session-targets! old-bindings
+                                   (frontend-source-aliases expanded)
+                                   forms)
         (for-each
           (lambda (f)
             (let ([names (cond
@@ -401,11 +407,17 @@
                  (append
                    ;; Each redefined name's new generation starts out holding the value
                    ;; it replaces, so a piece that reads the name before the group's own
-                   ;; `define` of it runs sees that value rather than an empty slot.
-                   (map
-                     (lambda (c)
-                       (list 'global-set! (repl-env-lookup *repl-env* (car c)) (cdr c)))
-                     carries)
+                   ;; `define` of it runs sees that value rather than an empty slot.  A
+                   ;; session global redefined in place already holds it, so its carry
+                   ;; would store the slot into itself and is left out (change:
+                   ;; repl-redefinition-in-place, design D4).
+                   (fold-right (lambda (c acc)
+                                 (let ([slot (repl-env-lookup *repl-env* (car c))])
+                                   (if (equal? (cdr c) (list 'global-ref slot))
+                                       acc
+                                       (cons (list 'global-set! slot (cdr c)) acc))))
+                               (quote ())
+                               carries)
                    (map-lr (lambda (f) (repl-lower-form* *repl-env* f (not group?)))
                            (if group? (repl-group-order forms carries) forms)))]
                [il (let loop ([es ils])
@@ -449,6 +461,43 @@
             (set! *repl-n* (+ *repl-n* 1))
             (cons (quote ok) (cons (car m) (cadr m)))))))))
 
+;; Map each target a form defines whose SOURCE name is a session global to that global
+;; (change: repl-redefinition-in-place, design D1).  The expander renames a redefined
+;; binder to a fresh target (`%binding.N.f`) and aliases the source name to it, so the
+;; environment does not know the target yet.  With the target mapped to the session
+;; global, `repl-define-slot!` finds the slot and stores into it, and a value
+;; definition's initializer reads the previous value from it (issue #312).  BINDINGS are
+;; the session's bindings before the form: a `session` runtime row is a session global;
+;; an imported, primitive, or macro row is not, and its target gets a fresh generation.
+(define (repl-map-session-targets! bindings aliases forms)
+  (define (source-name-of target)
+    (let loop ([as aliases])
+      (cond
+        [(null? as) target]
+        [(eq? (cdar as) target) (caar as)]
+        [else (loop (cdr as))])))
+  (define (session-global target)
+    (let ([b (repl-binding-lookup bindings (source-name-of target))])
+      (and b
+           (eq? (cadr b) (quote runtime))
+           (pair? (caddr b))
+           (eq? (car (caddr b)) (quote session))
+           (cadddr b))))
+  (for-each
+    (lambda (f)
+      (for-each
+        (lambda (target)
+          (let ([sym (session-global target)])
+            (when (and sym (not (eq? (repl-env-lookup *repl-env* target) sym)))
+              (vector-set! *repl-env*
+                           0
+                           (cons (cons target sym) (vector-ref *repl-env* 0))))))
+        (cond
+          [(define-name f) => list]
+          [(record-type-form? f) (record-type-binding-names f)]
+          [else (quote ())])))
+    forms))
+
 ;; The names a group (a top-level `begin`, or a run of definitions `load` compiled
 ;; together) redefines, each paired with the IL of the value its SOURCE name meant
 ;; before the group (change: load-fidelity-and-port-reclamation, design D4).  The
@@ -460,7 +509,10 @@
 ;; A redefined binder reaches here under the expander's fresh target
 ;; (`%binding.N.ev`); ALIASES maps the source name back to it, and BINDINGS -- the
 ;; session's bindings before this form -- say what that source name meant:
-;;   - runtime (a session generation or an imported library slot): its global;
+;;   - runtime (a session generation or an imported library slot): its global.  A session
+;;     generation is redefined in place (change: repl-redefinition-in-place, design D4), so
+;;     its carry stores nothing and the group leaves it out; the carry still marks the name
+;;     as already bound, which keeps its definition in source order (`repl-group-order`);
 ;;   - primitive: the primitive's first-class value, lowered as a bare reference;
 ;;   - a macro, or nothing at all: no prior value, so the generation starts empty
 ;;     and calling it before its `define` runs still traps.

@@ -99,6 +99,15 @@ cat > "$tmp/redefine-new.scm" <<'SCHEME'
 (define saved-proc evolving-proc)
 (define evolving-proc (lambda () 20))
 SCHEME
+# A reload reaches procedures loaded earlier (change: repl-redefinition-in-place): the
+# second file redefines `patched`, and `patch-caller` from the first file calls the new one.
+cat > "$tmp/reload-first.scm" <<'SCHEME'
+(define (patched) 1)
+(define (patch-caller) (patched))
+SCHEME
+cat > "$tmp/reload-second.scm" <<'SCHEME'
+(define (patched) 2)
+SCHEME
 cat > "$tmp/escape.scm" <<'SCHEME'
 (dynamic-wind
   (lambda () (set! wind-before (+ wind-before 1)))
@@ -139,6 +148,9 @@ loaded-char-result
 (load "$tmp/redefine-old.scm")
 (load "$tmp/redefine-new.scm")
 (list (saved-proc) (evolving-proc))
+(load "$tmp/reload-first.scm")
+(load "$tmp/reload-second.scm")
+(list 'reloaded (patch-caller))
 (load "$tmp/increment.scm")
 (load "$tmp/increment.scm")
 (list 'repeated load-counter)
@@ -172,7 +184,7 @@ SCHEME
 "$emit" repl < "$tmp/repl.in" > "$tmp/repl.out" 2> "$tmp/repl.err"
 
 for expected in 40 42 '#t' '(repeated 2)' '(runtime-count 1)' \
-  '(reader-count 2)' '(compile-count 3)' '(10 20)' caught reader-caught \
+  '(reader-count 2)' '(compile-count 3)' '(10 20)' '(reloaded 2)' caught reader-caught \
   compile-caught type-caught arity-caught library-caught missing-caught; do
   if has_line "$tmp/repl.out" "$expected"; then :; else
     bad "REPL expected output line $expected"
