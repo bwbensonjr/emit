@@ -1203,9 +1203,10 @@ This does not add a source-language operand evaluation-order guarantee.
   which an importer learns a label — enforces by recording a label only for a binding no unit can
   reassign after `__init`. Three things make that hold on every path: assignment to an *imported*
   binding is a compile error, so no unit writes another unit's slot; a binding a unit assigns
-  **itself** has its call row withheld (below); and a REPL redefinition binds a fresh *program*
-  global rather than touching the library's slot (a REPL *session* global is assignable — issue #5
-  — but that is a program slot, not a unit's). The third is a prerequisite any future
+  **itself** has its call row withheld (below); and a REPL definition of an imported name binds a
+  fresh *program* global rather than touching the library's slot (a REPL *session* global is
+  assignable, by `set!` (issue #5) and by a redefinition that stores into it in place (issue
+  #306), but that is a program slot, not a unit's). The third is a prerequisite any future
   library-reload feature would have to revisit.
 - **A library may `set!` its own top-level binding** — R7RS §5.3.1: a definition introduces a
   mutable location, so a library procedure may reassign a name its own library defines, and every

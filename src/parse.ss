@@ -844,10 +844,12 @@
 ;;   (global-ref  sym)      -- load the current value of a persistent global
 ;;   (global-set! sym e)    -- store e into a persistent global slot (its value)
 ;;
-;; `sym` is a *generation-mangled* symbol (e.g. x.g0, x.g1): redefining a name
-;; allocates a fresh generation, so later forms resolve the name to the newest
-;; binding while already-compiled forms keep the symbol they captured.  The
-;; environment maps user names -> current mangled symbol.
+;; `sym` is a *generation-mangled* symbol (e.g. x.g0, x.g1).  The environment maps
+;; user names -> current mangled symbol.  Redefining a name that is already a
+;; session global stores into its existing generation, as a `set!` would, so every
+;; form -- including one compiled earlier -- sees the new value (change:
+;; repl-redefinition-in-place, issue #306).  Only a name that is not yet a session
+;; global (new, imported, primitive, or a macro) allocates a fresh generation.
 
 ;; #(name->sym alist, generation, first-entry index of the alist).  The index rides in the
 ;; vector so that it lasts as long as the environment does: across a REPL session's host
@@ -959,12 +961,30 @@
         (error 'repl "cannot assign to an imported binding" name)]
       [(eq? (binding-kind b) 'primitive)
         (error 'repl "cannot assign to a primitive" name)]
+      ;; a session global is `n.gN` and is never advertised in an export table, so
+      ;; it needs no record.
+      [(session-global-sym b name) => (lambda (sym) `(global-set! ,sym ,rhs))]
       [else
-        ;; a unit's own top-level binding is spelled by its plain name; a session
-        ;; global is `n.gN` and is never advertised in an export table, so it needs
-        ;; no record.
-        (when (eq? (binding-sym b) name) (add-unit-assigned! name))
-        `(global-set! ,(binding-sym b) ,rhs)])))
+        ;; a unit's own top-level binding is spelled by its plain name.
+        (add-unit-assigned! name)
+        `(global-set! ,name ,rhs)])))
+
+;; The session global a binding B of NAME denotes, or #f: a binding of this unit's
+;; own whose symbol is not the name itself, which only `repl-env-define!` produces.
+;; It is the case `assign-global` admits as ordinary mutation, and the one test a
+;; redefinition at the prompt uses to decide whether it may store into the existing
+;; slot (change: repl-redefinition-in-place, design D2).  An imported binding is
+;; never one, so no redefinition writes another unit's slot -- the invariant
+;; cross-unit direct calls rest on.
+(define (session-global-sym b name)
+  (and (eq? (binding-kind b) 'local) (not (eq? (binding-sym b) name)) (binding-sym b)))
+
+;; The slot a top-level `define` of NAME at the prompt stores into: the name's
+;; existing session global when it has one (design D1), otherwise a fresh
+;; generation.
+(define (repl-define-slot! env name)
+  (let ([b (scope-resolve env name)])
+    (or (and b (session-global-sym b name)) (repl-env-define! env name))))
 
 ;; Post-rename resolution: a bare symbol that is not bound by an enclosing
 ;; lambda/let/letrec is a top-level reference.  Map each through the typed scope
@@ -1025,12 +1045,14 @@
 ;; echoes nothing at the REPL; any other form is just its own expression.
 ;;
 ;; Generation timing mirrors batch `build-program`'s letrec-vs-let split: a
-;; lambda definition registers its new symbol BEFORE its init is resolved, so a
+;; lambda definition registers its symbol BEFORE its init is resolved, so a
 ;; self-reference recurses into the new binding; a value definition registers
 ;; AFTER, so its init sees the previous binding (e.g. (define x (+ x 1))).
-;; register? #t (interactive): a define allocates a fresh generation, and a
-;; value init is resolved BEFORE the new symbol exists (so it reads the previous
-;; binding).  register? #f (group load, e.g. the prelude): the name was already
+;; register? #t (interactive): a define takes its slot from `repl-define-slot!` --
+;; the name's existing session global, or a fresh generation -- and a value init
+;; is resolved BEFORE the slot is registered (so it reads the previous binding;
+;; for an existing session global the slot is the same one, read before the store).
+;; register? #f (group load, e.g. the prelude): the name was already
 ;; pre-registered by `repl-register-define!`, so its current symbol is reused and
 ;; all sibling names in the group are visible to every body -- letrec* semantics.
 (define (repl-lower-form* env form register?)
@@ -1041,10 +1063,10 @@
       (let* ([nd (normalize-define form)] [name (car nd)] [init (cadr nd)])
         (cond
           [(not register?) `(global-set! ,(repl-env-lookup env name) ,(prep init))]
-          [(lambda-init? init) (let ([sym (repl-env-define! env name)])
+          [(lambda-init? init) (let ([sym (repl-define-slot! env name)])
                                  `(global-set! ,sym ,(prep init)))]
           [else (let ([init-il (prep init)])
-                  `(global-set! ,(repl-env-define! env name) ,init-il))]))]
+                  `(global-set! ,(repl-define-slot! env name) ,init-il))]))]
     [(record-type-form? form)
       ;; a define-record-type introduces several mutually-visible persistent
       ;; globals (descriptor, constructor, predicate, accessors/mutators): register
@@ -1053,7 +1075,7 @@
       ;; (A raw `begin` would bypass parse-body's begin->seq desugaring, so build the
       ;; seq chain directly over the already-prepped global-set! nodes.)
       (let ([binds (record-type-bindings form)])
-        (for-each (lambda (b) (repl-env-define! env (car b))) binds)
+        (for-each (lambda (b) (repl-define-slot! env (car b))) binds)
         (let loop ([bs binds])
           (let ([node `(global-set! ,(repl-env-lookup env (car (car bs)))
                                     ,(prep (cadr (car bs))))])
@@ -1063,9 +1085,10 @@
 (define (repl-lower-form env form) (repl-lower-form* env form #t))
 
 ;; Pre-register a define's name without lowering it (group-load phase 1), so a
-;; group of mutually recursive top-level defines can all see one another.
+;; group of mutually recursive top-level defines can all see one another.  A name
+;; that is already a session global keeps its slot, as at the prompt.
 (define (repl-register-define! env form)
-  (repl-env-define! env (car (normalize-define form))))
+  (repl-define-slot! env (car (normalize-define form))))
 
 ;; ---- alpha-rename: make every bound variable globally unique ----
 (define (rename-program e) (rename e '()))

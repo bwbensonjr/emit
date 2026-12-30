@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.27.0
+
+### BREAKING
+
+- At the REPL prompt, a `define` of a name you already defined now updates that definition in
+  place, so procedures and macros entered earlier use the new one. Before, they kept calling the
+  old definition, unlike `load`, `emit run`, and `emit build` of the same definitions. The prompt
+  now gives the same answer as those paths and as Chez Scheme, Guile, and Racket. To keep an old
+  version, save it as a value first, as in `(define old-f f)`, or give the new definition another
+  name. Defining an imported name such as `abs` still creates your own binding, and forms entered
+  before it keep the library's. Fixes #306.
+
+### Changes
+
+- A redefinition at the prompt no longer allocates a new global, so a session that redefines a
+  procedure many times stops growing by one global per definition, and a replaced value can be
+  collected. Recorded as P44 in `docs/PERFORMANCE.md`.
+
+### Fixes
+
+- `(define x (+ x 1))` after `(define x 1)` at the prompt reads the previous value instead of
+  failing with `unbound variable %binding.0.x`. Fixes #312.
+- A redefinition whose initializer raises an error keeps the previous value, instead of leaving
+  the name bound to `0`. A first definition that raises still binds the name to `0` (#310).
+- Two scratch files that the R7RS alignment tests write in the current directory are no longer
+  tracked in the repository.
+
 ## 0.26.3
 
 ### Changes

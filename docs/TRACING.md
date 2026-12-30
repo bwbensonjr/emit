@@ -148,9 +148,9 @@ about themselves, and trace lines are output your program asked for.
 - **`trace` names only bindings you own.** Chez rebinds an imported name and warns. Emit refuses at
   compile time, and `trace-procedure` covers that case.
 - **The bracketed depth is the actual depth.** Chez prints one less.
-- **Redefinition at the REPL.** A later `(define (fact ...))` creates a new binding that is not
-  traced, while the old one keeps its traced value. `(trace)` may still list `fact`. Run
-  `(trace fact)` again to trace the new definition.
+- **Redefinition at the REPL.** A later `(define (fact ...))` replaces the traced value with the
+  new, untraced definition, for every caller, including procedures entered earlier. `(trace)` may
+  still list `fact`. Run `(trace fact)` again to trace the new definition.
 
 Tracing wraps a value, not a name. A traced procedure you saved elsewhere, as in
 `(define saved fact)`, stays traced after `(untrace fact)`.

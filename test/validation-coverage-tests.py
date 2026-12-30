@@ -71,6 +71,7 @@ class CoverageTests(unittest.TestCase):
             "flonum-loop-units-chez": {"units"},
             "global-roots-units-chez": {"units"},
             "repl-session-index-chez": {"units"},
+            "repl-redefinition-chez": {"units"},
             "reader-refill-chez": {"units"},
             "runtime-diagnostics": {"full"},
             "hot-path": {"full"},
@@ -84,7 +85,7 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(set(by_id["srfi-27-install"]["coverage"]),
                          {"srfi-27-installed", "package-installed-roots"})
         units = {s["id"] for s in suites if "units" in s["profiles"]}
-        self.assertEqual(len(units), 22)
+        self.assertEqual(len(units), 23)
         self.assertEqual(units, {s["id"] for s in suites if s["isolation"] == "readonly"})
         for suite in suites:
             self.assertTrue(suite["coverage"], suite["id"])

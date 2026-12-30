@@ -86,9 +86,11 @@ printf '(map (lambda (x) (* x x)) (quote (1 2 3 4)))\n' >"$TMP/baked.scm"
 cat >"$TMP/session.scm" <<'EOF'
 (define (square n) (* n n))
 (square 9)
+(define (use-square n) (square n))
 (define old square)
 (define square (lambda (n) (+ n 10)))
 (square 1)
+(use-square 1)
 (old 3)
 (define p (cons 1 2))
 (define v (vector 3 4))
@@ -105,11 +107,14 @@ for level in -O0 -O1 -O2; do
   capture_ok "run $level baked-library call" "baked-$level" 0 '(1 4 9 16)' empty
 done
 
-for level in -O1 -O2; do
+# A caller compiled before the redefinition (`use-square`) calls the new definition, and the
+# saved value (`old`) keeps the old one, at every profile alike (change:
+# repl-redefinition-in-place).
+for level in -O0 -O1 -O2; do
   capture_file "repl-$level" "$TMP/session.scm" env EMIT_VERBOSITY=quiet \
     "$EMIT" repl "$level"
   capture_ok "repl $level lookup/redefinition/heap identity" "repl-$level" 0 \
-    "$(printf '81\n11\n9\n(1 4 #t)')" repl
+    "$(printf '81\n11\n11\n9\n(1 4 #t)')" repl
 done
 
 echo

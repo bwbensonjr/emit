@@ -156,6 +156,17 @@ if [ "$(repl_trace_lines "$TMP/set.err" | tr '\n' ' ')" = '|(sq 3) |9 ' ] \
 else
   bad "REPL trace without an import"; cat "$TMP/set.out" "$TMP/set.err" >&2
 fi
+# A later define replaces the traced value everywhere (change: repl-redefinition-in-place):
+# use-sq, compiled before the trace, calls the traced sq once, then the new untraced sq.
+printf '%s\n' '(define (sq n) (* n n))' '(define (use-sq n) (sq n))' '(trace sq)' '(use-sq 3)' \
+  '(define (sq n) (+ n 100))' '(use-sq 3)' > "$TMP/redefine.in"
+"$EMIT" repl "${LIBS[@]}" < "$TMP/redefine.in" > "$TMP/redefine.out" 2> "$TMP/redefine.err"
+if [ "$(repl_trace_lines "$TMP/redefine.err" | tr '\n' ' ')" = '|(sq 3) |9 ' ] \
+    && grep -qx 9 "$TMP/redefine.out" && grep -qx 103 "$TMP/redefine.out"; then
+  ok "a redefinition replaces a traced procedure for callers compiled earlier"
+else
+  bad "REPL redefinition after trace"; cat "$TMP/redefine.out" "$TMP/redefine.err" >&2
+fi
 printf '%s\n' 'trace-lambda' 'trace-procedure' '(import (emit trace))' '((trace-lambda z () 1))' \
   > "$TMP/only.in"
 "$EMIT" repl "${LIBS[@]}" < "$TMP/only.in" > "$TMP/only.out" 2> "$TMP/only.err"

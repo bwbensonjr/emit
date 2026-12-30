@@ -76,6 +76,38 @@ check redefinition --no-prelude "4" <<'EOF'
 (+ y y)
 EOF
 
+# --- a redefinition stores into the existing session global (change:
+# repl-redefinition-in-place, issue #306).  Earlier procedures and macros see the new
+# definition; a value saved first keeps the old one; a shadowed import keeps the library's
+# binding only for forms compiled before the shadow.
+check redefinition-reaches-earlier-forms "" "(2 2 1 2)" <<'EOF'
+(define (step) 1)
+(define (run) (step))
+(define saved step)
+(define-syntax call-step (syntax-rules () ((_) (step))))
+(define (step) 2)
+(list (run) (step) (saved) (call-step))
+EOF
+check redefinition-of-shadowed-import "" "(3 1 1)" <<'EOF'
+(define (f x) (abs x))
+(define (abs x) 0)
+(define (g x) (abs x))
+(define (abs x) 1)
+(list (f -3) (g -3) (abs -3))
+EOF
+# A redefinition whose initializer traps leaves the previous value (#310, its
+# redefinition half), and an initializer may read the value it replaces (#312).
+check redefinition-trap-keeps-value "" "$(printf '!trap: car: not a pair: got the empty list\n1')" <<'EOF'
+(define x 1)
+(define x (car '()))
+x
+EOF
+check redefinition-reads-previous-value "" "2" <<'EOF'
+(define x 1)
+(define x (+ x 1))
+x
+EOF
+
 check heap-persist --no-prelude "1" <<'EOF'
 (define p (cons 1 2))
 (car p)
@@ -349,7 +381,9 @@ check group-defined-twice-is-one-variable "" "(1 2)" <<'EOF'
 (begin (define x 1) (define y x) (define x 2))
 (list y x)
 EOF
-check group-earlier-forms-keep-capture "" "1" <<'EOF'
+# A group's redefinition stores into the existing session global, so a procedure compiled
+# earlier sees it (change: repl-redefinition-in-place).
+check group-earlier-forms-observe-redefinition "" "2" <<'EOF'
 (define (g) 1)
 (define (h) (g))
 (begin (define (g) 2))

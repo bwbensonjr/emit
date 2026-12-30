@@ -3693,6 +3693,42 @@ reproduce. [Issue #295 closure evidence](https://github.com/bwbensonjr/emit/issu
 
 ---
 
+## P44 — Each REPL redefinition allocated a new global
+
+**Related issue** [#306](https://github.com/bwbensonjr/emit/issues/306), a semantics change whose
+evaluation asked for these figures.
+
+**Status:** ☑ done · **Kind:** memory · **OpenSpec change:** `repl-redefinition-in-place`
+(evidence: its `measurements.md`).
+
+**Symptom.** Every `define` of a name already defined at the prompt allocated a new generation
+global, `name.gN`, with its own root-table entry. The previous value stayed reachable through the
+old global for the rest of the session, even when nothing could call it.
+
+**Cause.** The REPL treated a redefinition as a new binding, so that forms compiled earlier kept
+the old one. Issue #306 changed that contract: a redefinition now stores into the name's existing
+session global, as `set!` already did, so earlier callers see the new definition and the old value
+is garbage once nothing else holds it.
+
+**Measured.** macOS arm64 (Apple M3), LLVM 23.1.4, `build/emit repl` at the default `-O1`. Each
+session defines `f` and a caller, redefines `f` N times, then calls the caller 1,000,000 times.
+Medians of 3 runs before, 5 after:
+
+| | before, N = 1,000 | before, N = 4,000 | after, N = 1,000 | after, N = 4,000 |
+|---|---:|---:|---:|---:|
+| generation globals defined | 1,006 | 4,006 | 6 | 6 |
+| peak RSS | 81.6 MB | 91.3 MB | 79.9 MB | 83.9 MB |
+| ns per caller call | 8 | 7 | 8 | 8 |
+| JIT code (r-x) | 372,172 B | 780,172 B | 380,172 B | 812,172 B |
+| JIT data (rw-) | 236,720 B | 692,720 B | 228,720 B | 660,720 B |
+
+Per redefinition, peak RSS growth fell from about 3.2 KB to between 0.9 and 1.3 KB (the 3-run and
+5-run measurements), and the global count no longer grows. The call cost is unchanged, because a call to a session global already loaded the
+slot at each call. Time per redefinition form, about 2.9 ms, is the cost of compiling and
+materializing a form and is unchanged. JIT code (about 140 bytes) and data (about 144 bytes) per
+redefinition are also unchanged, because each form still materializes its own module and nothing
+reclaims a superseded procedure's code.
+
 ## Maintaining this file
 
 Keep existing P headings and anchors when updating the historical record. Preserve

@@ -242,8 +242,11 @@ Emit 0.2.0 (embedded compiler, ORC/LLJIT, LLVM 22.1.0).  ^D to exit.
 - A **compile error** is reported and the session rolls back, so a typo does not end your session.
   A **runtime trap** (say an arity error) is isolated the same way, and reported once as a
   `!trap:` line (see [When a program fails](#when-a-program-fails)).
-- **Redefinition works**: a later `define` of the same name shadows the earlier one for subsequent
-  forms.
+- **Redefinition updates in place**: a later `define` of a name you already defined replaces its
+  value, so procedures you entered earlier call the new definition, as they do when the same
+  definitions are loaded or built. A value you saved first, as in `(define old-f f)`, keeps the old
+  procedure. Defining a name you imported, such as `abs`, creates your own binding; forms entered
+  before it keep the library's.
 - References resolve to **earlier forms only** — mutually recursive top-level definitions entered
   as separate forms will not find each other, though they work inside one program compiled as a
   whole.
